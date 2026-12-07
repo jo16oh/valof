@@ -31,12 +31,17 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-vague-disable`               | a disable comment leaving out the rules it silences, or its scope                                                                                | error   |
 | `no-unused-disable`              | a disable comment naming a rule that reports nothing there                                                                                       | warning |
 
-A rule warns where the code around the finding still works, and errors where a Val is broken: two
-types the checker stops distinguishing, a name that has to agree with another and does not, or a
-member that the types promise but that runs differently or is missing. `no-vague-disable` errors for
-a reason of its own. A comment naming no rule silences every one, a rule added next year included.
-`no-internal-import` errors for a reason of its own too. Code a project writes never needs
-`valof/internal/*`, and an import from it can break in any release.
+- **Warning**: the code around the finding still works.
+- **Error**: a Val is broken—two types the checker stops distinguishing, a name that has to agree
+  with another and does not, or a member that the types promise but that runs differently or is
+  missing.
+
+Two rules error for reasons of their own:
+
+- `no-vague-disable`: a comment naming no rule silences every rule, including rules added in future
+  releases.
+- `no-internal-import`: project code never needs `valof/internal/*`, and imports from it can break
+  in any release.
 
 The severity is what the [plugin](linting.md#plugin-for-eslint-and-oxlint) sets, and a project can
 give any rule its own. The [command](linting.md#cli) prints every finding the same way and exits 1
@@ -75,14 +80,14 @@ Three settings, each off by default, make the rule report more:
 
 ## Disable comments
 
-Silence one line with a comment above it,
+Silence one line with a comment above it:
 
 ```ts,ignore
 // valof-lint-disable-next-line no-unused-member -- public API
 shout: (u) => u.toUpperCase(),
 ```
 
-or a whole file with one anywhere in it:
+Silence a whole file with a comment anywhere in it:
 
 ```ts
 // valof-lint-disable-whole-file no-unused-member -- every export here is public API
@@ -159,7 +164,7 @@ so a later run only re-parses the files that changed. Set `VALOF_LINT_CACHE=0` t
 ## Spreading a Val under `no-misused-spread`
 
 `no-misused-spread`, a type-aware rule in typescript-eslint and in Oxlint, reports
-`{ ...user, extra: 1 }` as spreading a class instance. A Val is a plain object at run time, so the
+`{ ...user, extra: 1 }` as spreading a class instance. A Val is a plain object at runtime, so the
 spread loses nothing. Allow Valof's brand class, `Phantom`:
 
 ```js

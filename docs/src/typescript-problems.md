@@ -247,7 +247,7 @@ const admin = Admin.seal({ name: "root", level: 9 });
 User.greet(admin); // type error: greet belongs to User
 ```
 
-`Admin` holds the `name` that `greet` reads, and `User.greet` rejects it anyway. Collecting behavior
+`Admin` holds the `name` that `greet` reads, yet `User.greet` rejects it anyway. Collecting behavior
 and sharing it are still two different things.
 
 A trait declares shared fields and functions once. Each implementing Val lists the trait in its

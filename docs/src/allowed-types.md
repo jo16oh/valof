@@ -30,13 +30,16 @@ an [enum](enums.md) of those types instead of their union. Its tag distinguishes
 A field that holds no Val may be a union of one array or object type with `null` or primitives, as
 `string[] | null` or `string | string[]`. A union of objects is rejected.
 
-Every key is required. Type a field that may hold nothing as `T | undefined` or `T | null`, so the
-key stays present on the value. Where a payload has many `T | undefined` fields that callers usually
-pass as `undefined`, a [`create`](custom-constructors.md#generate-fields-with-create) can set those
-fields, so callers pass only the other fields. An array element cannot be `undefined`, since
-`JSON.stringify` writes it as `null`. A tuple keeps its positions and its length. For a tuple whose
-last elements may be missing, declare a union of tuples, as
-`[number, number] | [number, number, number]`.
+- **Every key is required.** Type a field that may hold nothing as `T | undefined` or `T | null`, so
+  the key stays present on the value.
+- **Defaulting `undefined` fields.** Where a payload has many `T | undefined` fields that callers
+  usually pass as `undefined`, a [`create`](custom-constructors.md#generate-fields-with-create) can
+  set those fields so callers pass only the other fields.
+- **No `undefined` in arrays.** An array element cannot be `undefined`, since `JSON.stringify`
+  writes it as `null`.
+- **Fixed-length tuples.** A tuple keeps its positions and its length. For a tuple whose last
+  elements may be missing, declare a union of tuples, as
+  `[number, number] | [number, number, number]`.
 
 ```ts
 // @errors: 2344
@@ -47,8 +50,9 @@ type Profile = Val<"Profile", { name: string; bio: string | undefined }>; // ✓
 type Draft = Val<"Draft", { name: string; bio?: string }>; // a key cannot be optional
 ```
 
-A payload cannot contain a type parameter, and a Val's brand cannot be one. To declare several Vals
-with the same payload, share it with `Payload`:
+A payload cannot contain a type parameter, and a Val's brand cannot be one.
+
+To declare several Vals with the same payload, share it with `Payload`:
 
 ```ts
 import { Val, type Payload } from "valof";
@@ -80,10 +84,10 @@ Val.unwrap(post).tags.sort(); // ✓ returns a mutable `string[]`
 Neither a class instance nor a function can be a payload. `Date`, the `Temporal` types, `Map` and
 `Set` are all classes. See [Dates](patterns.md#dates) and [Map / Set](patterns.md#map--set) instead.
 
-A class instance can still be passed to a seal. `seal` accepts an instance of any class whose fields
-match the payload. A payload type can also name a class with no methods as a field's type. The copy
-that the seal and `patch` make would drop a getter, and the types do not show which classes have
-one, so sealing any class instance throws in development.
+Because TypeScript is structurally typed, the type checker cannot reject every class: `seal` accepts
+an instance of any class whose fields match the payload, and a payload type can name a class with no
+methods as a field's type. The copy that `seal` and `patch` make would drop a getter, and the types
+do not show which classes have one, so sealing any class instance throws in development.
 
 ## A type that references itself
 

@@ -27,8 +27,8 @@ The third declares the functions. They become members of every companion that im
 and they take the value first.
 
 `Self` stands for the implementing Val, and may appear only as a member's first parameter. A member
-cannot be generic, because a box ([`dyn`](#hold-values-of-different-types-together)) gives each
-member one signature.
+cannot be generic, because dynamic dispatch ([`dyn`](#hold-values-of-different-types-together))
+gives each member a single signature.
 
 ## Implement it on a Val
 
@@ -258,26 +258,25 @@ party.map((p) => p.value.name); // ["alice", "root"]: the value, typed as the tr
 
 A box already holds the value, so its members take only the arguments after it. `p.value` returns
 the value, typed `Impl<Greetable>`. The trait's fields are readable on it, and the Val's own fields
-are not. `p.value.id` is a type error, because `dyn` drops the concrete type. A trait member cannot
-be named `value`.
+are not: `p.value.id` is a type error, because `dyn` drops the concrete type.
 
-A box is not a Val. It has no `patch`, and a payload cannot hold one.
+Rules for `dyn` and boxes:
 
-`dyn` takes only a value of the companion's own type, and only a trait that type declares. A
-companion whose type declares no trait has no `dyn`. Neither `.impl` nor `implTrait` can register a
-member named `dyn`.
-
-An enum boxes a trait it declares through its own companion:
-`Cmd.dyn<Describable>(Cmd.Add.create({ id: "c1", n: 2 }))`. A trait one variant declares is boxed
-through that variant: `Item.Book.dyn<Named>(book)`. A variant cannot declare a trait that the enum
-already declares, so each trait has one implementation to box.
-
-A function over boxes is registered on the trait's companion, with `.implAssoc`. `implTrait` does
-not copy it onto a Val.
+- A box is not a Val. It has no `patch`, and a payload cannot hold one.
+- `dyn` takes only a value of the companion's own type, and only a trait that type declares. A
+  companion whose type declares no trait has no `dyn`.
+- A trait member cannot be named `value`, and neither `.impl` nor `.implTrait` can register a member
+  named `dyn`.
+- An enum boxes a trait it declares through its own companion:
+  `Cmd.dyn<Describable>(Cmd.Add.create({ id: "c1", n: 2 }))`. A trait one variant declares is boxed
+  through that variant: `Item.Book.dyn<Named>(book)`. A variant cannot declare a trait that the enum
+  already declares, so each trait has one implementation to box.
+- A function over boxes is registered on the trait's companion, with `.implAssoc`. `implTrait` does
+  not copy it onto a Val.
 
 ## Implement several traits
 
-Intersect them in the declaration, and implement each in its own step:
+Intersect them in the declaration, and implement each in its own step:[^empty-payload]
 
 ```ts
 import { Trait, Val, type Self } from "valof";
@@ -306,3 +305,7 @@ Write `&`, not `|`, inside `Impl`. `Impl<Greetable & Weighed>` accepts a value i
 Intersect the traits in `dyn`'s type argument to box a value for several at once.
 `Crate.dyn<Greetable & Weighed>(crate)` has the members of both, and is assignable to a
 `Dyn<Greetable>`. No two traits on one Val may declare the same member name.
+
+[^empty-payload]:
+    `Record<never, never>` represents an empty object payload, because `{}` in TypeScript accepts
+    any non-nullish value.

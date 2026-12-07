@@ -87,11 +87,14 @@ Shop.patch(shop, (s) => {
 });
 ```
 
-The recipe runs synchronously. Once it returns, reading or writing the draft throws. An async recipe
-is a type error. So is a recipe whose parameter type declares a key writable where the draft keeps
-it read-only, such as `(d: { id: string }) => …` where `id` is
-[`Unpatchable`](custom-constructors.md#restrict-the-companion-with-options). Leave the parameter
-type to inference. To reuse a change, write it as a member in
+The recipe runs synchronously, and an async recipe is a type error. Once it returns, reading or
+writing the draft throws.
+
+Leave the parameter type to inference. A recipe whose parameter type declares a key writable where
+the draft keeps it read-only, such as `(d: { id: string }) => …` where `id` is
+[`Unpatchable`](custom-constructors.md#restrict-the-companion-with-options), is a type error.
+
+To reuse a change, write it as a member in
 [`.impl`](adding-functions.md#add-functions-that-take-the-val), which receives `patch`.
 
 Like [`seal`](immutability.md#vals-are-immutable), `patch` reuses what is already inside the Val. It

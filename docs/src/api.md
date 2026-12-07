@@ -56,6 +56,8 @@ only where `implCreate` registered one, and `patch` only for a Val that holds an
 | `User.[member](first, ...rest)` | runs a member registered with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                                  |
 | `User.[member](...rest)(first)` | the same, with the first argument last, for a member taking more than one argument                                                 |
 
+### `Val.Record`
+
 A `Val.Record`'s builder takes the same steps, and its companion has no `seal` and no `patch`. The
 seal registered with `.implSeal` receives the object the entries fold into, and the function passed
 to `.implCreate` returns entries. `Val.Record.companion` accepts only `PrivateCreate`, in its second
@@ -77,7 +79,7 @@ these members:
 
 | Type                    | Description                                                                       |
 | ----------------------- | --------------------------------------------------------------------------------- |
-| `Val<K, T>`             | a branded value type                                                              |
+| `Val<K, T, Tr?>`        | a branded value type, optionally implementing traits `Tr`                         |
 | `SeedOf<V>`             | the payload accepted by seals                                                     |
 | `PayloadOf<V>`          | the payload, with the brand removed at every depth                                |
 | `Payload<T>`            | marks a type as meant for a payload, and checks it against the allowed-type rules |

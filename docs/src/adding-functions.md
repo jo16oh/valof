@@ -88,7 +88,8 @@ chained like class methods. Instead, pass the value through a `pipe` function (V
 use one from a library or write your own).
 
 A member taking more than one argument can be called with the value last, which is the form `pipe`
-expects. A member taking only the value is passed as it is:
+expects. `patch`, a trait's member taking more than one argument, an enum's `match` and
+`[Tag].match` can be called either way too. A member taking only the value is passed as it is:
 
 ```ts
 import { Val } from "valof";
@@ -118,9 +119,6 @@ pipe(
   User.displayName,
 ); // "b"
 ```
-
-`patch`, a trait's member taking more than one argument, an enum's `match` and `[Tag].match` can be
-called either way too.
 
 A member cannot have optional, default, or rest parameters. Pass `undefined` where an argument has
 no value.

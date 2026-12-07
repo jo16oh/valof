@@ -54,7 +54,7 @@ It enforces the conventions through types and linting.
 > For background on individual features, see
 > [TypeScript Problems Valof Addresses](typescript-problems.md).
 
-## Examples
+## Example
 
 ```ts
 import { Enum, Trait, Val, type Dyn, type Self } from "valof";

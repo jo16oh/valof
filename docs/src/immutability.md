@@ -79,7 +79,7 @@ const seed = { name: "alice", address: { city: "Osaka" } } as const;
 const profile = Profile.seal.nocopy(seed);
 ```
 
-The common trap is a mutable alias behind a readonly view:
+The common trap is a mutable alias behind a readonly view:[^seedof]
 
 ```ts
 import { Val, type SeedOf } from "valof";
@@ -99,6 +99,8 @@ mutable.address.city = "Tokyo";
 
 Mutable views, casts, accessors and proxies can still break the `.nocopy` contract. The default
 seal's `.nocopy` requires deeply readonly input. In development, Valof validates and freezes the
-payload. In production, it trusts the contract. `patch` still copies.
+payload; in production, it trusts the caller to uphold the contract.
 
-`.nocopy` makes the caller responsible for the contract.
+`patch` has no `.nocopy` variant and always copies the paths it changes.
+
+[^seedof]: `SeedOf<V>` is the payload type that `V`'s seal accepts.

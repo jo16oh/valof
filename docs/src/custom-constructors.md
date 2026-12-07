@@ -37,7 +37,7 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library can parse a wider input before calling the default seal:
+A schema library can parse a wider input before calling the default seal:[^seedof]
 
 ```ts
 import { Val, type SeedOf } from "valof";
@@ -227,6 +227,9 @@ still receives `seal` and `create`, so the companion's own members can build the
 
 ## Parse, don't validate
 
+The pieces above—`.implSeal`, `.implCreate` and `.implAssoc`—work together to separate decoding from
+sealing.
+
 A validator checks its input but returns no more precise value:
 
 ```ts
@@ -292,3 +295,5 @@ Parsing includes validation, but preserves its result in a more precise type. In
 words,
 [parse, don't **(just)** validate](https://speakerdeck.com/twada/growing-reliable-code-php-conference-fukuoka-2025?slide=101).
 The `Interval` type can now represent only valid intervals.
+
+[^seedof]: `SeedOf<V>` is the payload type that `V`'s seal accepts.
