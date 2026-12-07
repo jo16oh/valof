@@ -36,9 +36,9 @@ Solid works the same way with `createSignal`, and takes the comparison directly:
 your code a proxy in place of the value. `patch` rebuilds a changed value and its parents, and keeps
 the untouched branches by reference. Given a proxy, it copies those branches as well.
 
-Values are frozen in development, so Vue skips them and `ref` behaves like `shallowRef` until you
-build for production. In production, a write through Vue's `ref` or Solid's `createStore` mutates
-the value instead of throwing.
+Values are frozen in [development](installation.md#development-and-production), so Vue skips them
+and `ref` behaves like `shallowRef` until you build for production. In production, a write through
+Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 
 | framework |                                       |
 | --------- | ------------------------------------- |

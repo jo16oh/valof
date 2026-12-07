@@ -48,7 +48,8 @@ const renamed = Profile.seal({ ...profile, name: "bob" });
 renamed.address === profile.address; // true: not copied again
 ```
 
-`readonly` exists only in the type system. In development, Valof also freezes values, so a write
+`readonly` exists only in the type system. In
+[development](installation.md#development-and-production), Valof also freezes values, so a write
 that uses a cast to bypass the type throws where it happens. Production builds skip the freeze. Some
 generic object utilities, such as `Object.assign`, write to a Val without a cast. See
 [Caveats](caveats.md#generic-object-utilities-can-bypass-readonly-and-sealing).

@@ -88,7 +88,8 @@ Neither a class instance nor a function can be a payload. `Date`, the `Temporal`
 Because TypeScript is structurally typed, the type checker cannot reject every class. `seal` accepts
 an instance of any class whose fields match the payload, and a payload type can name a class with no
 methods as a field's type. The copy that `seal` and `patch` make would drop a getter, and the types
-do not show which classes have one, so sealing any class instance throws in development.
+do not show which classes have one, so sealing any class instance throws in
+[development](installation.md#development-and-production).
 
 ## A type that references itself
 
