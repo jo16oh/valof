@@ -116,7 +116,7 @@ As with `match`, every tag in the argument's type needs a handler, or `_` handle
 ## Share fields across variants
 
 The third type argument of `Enum` is the shape, which lists the fields that every variant has. A
-[trait](traits.md) takes the same shape, as its second type argument.
+[trait](traits.md) takes a shape too, as its second type argument.
 
 ```ts
 import { Enum } from "valof";

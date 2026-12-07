@@ -37,8 +37,8 @@ your code a proxy in place of the value. `patch` rebuilds a changed value and it
 the untouched branches by reference. Given a proxy, it copies those branches as well.
 
 Values are frozen in development, so Vue skips them and `ref` behaves like `shallowRef` until you
-build for production. A write through Vue's `ref` or Solid's `createStore` then mutates the value
-instead of throwing.
+build for production. In production, a write through Vue's `ref` or Solid's `createStore` mutates
+the value instead of throwing.
 
 | framework |                                       |
 | --------- | ------------------------------------- |
@@ -50,8 +50,8 @@ instead of throwing.
 ## Return payloads across serialization boundaries
 
 **Return the payload, not the value.** A generated client derives its response type from the
-handler, so a Val there arrives on the other side already typed as one, without having passed
-through the seal.
+handler, so a Val the handler returns arrives on the other side already typed as one, without having
+passed through the seal.
 
 ```ts
 import { Val, type PayloadOf } from "valof";
@@ -104,19 +104,19 @@ const copy: PayloadOf<Post> = Val.unwrap(post);
 
 `PayloadOf` and `Val.unwrap` both remove the brand of a nested Val.
 
+Seal at the boundary, because the two sides deploy separately. The value was sealed by whichever
+build the server is running, and that seal may be older than yours.
+
 Persistence helpers can also return a value typed as a Val that never passed through the seal.
 [Jotai's `atomWithStorage`](https://github.com/pmndrs/jotai/blob/main/docs/utilities/storage.mdx),
 for example, parses stored JSON and returns it as the type inferred from its initial value. Store a
 `PayloadOf<User>`, then seal it after reading.
 
-Seal at the boundary, because the two sides deploy separately. The value was sealed by whichever
-build the server is running, and that seal may be older than yours.
-
 ## Map / Set
 
-Declare a `Val.Record` with a companion of its own. A record keyed by any string is a type error in
-a payload, because a variable whose type lists fewer entries can hold unchecked values under the
-keys it leaves out. For a set, hold `true` under each key.
+Declare a `Val.Record` with a companion of its own. A `Record<string, T>` is a type error in a
+payload, because a variable whose type lists fewer entries can hold unchecked values under the keys
+it leaves out. For a set, hold `true` under each key.
 
 ```ts
 import { Val } from "valof";
@@ -155,8 +155,9 @@ object keyed by its keys, so `equals` and JSON treat it as a plain object. Read 
 > `Object.entries` and `Object.values` return every property an object holds, including those its
 > static type leaves out, and give every value the type of the listed values, or `any` for an
 > interface. A record built from either can hold values its type does not describe, whatever calls
-> come between, `new Map(…)` included. Build the entries from sealed values, such as another record's
-> `entries`, and check each entry of data from outside, such as parsed JSON.
+> the entries pass through before `fromEntries`, `new Map(…)` included. Build the entries from
+> sealed values, such as another record's `entries`, and check each entry of data from outside, such
+> as parsed JSON.
 
 To take data from outside, register a seal that takes a `Record<string, unknown>`, as on a Val
 ([Validate in the seal](custom-constructors.md#validate-in-the-seal)). `fromEntries` then takes
@@ -175,6 +176,9 @@ type Kids = Val.Record<"Kids", string, Rec<Node>>;
 ```
 
 ## Dates
+
+`Date` and the `Temporal` types are classes, so a Val cannot hold them. Hold the time as a number,
+such as milliseconds since the epoch, and convert it in a companion member:
 
 ```ts
 import { Val } from "valof";

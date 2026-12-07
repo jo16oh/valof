@@ -19,8 +19,8 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-unimplemented-trait`         | a Trait a Val, an Enum or a variant declares that its companion does not implement                                                               | error   |
 | `no-companion-mismatch`          | a companion, or a variant, bound to a name other than its own                                                                                    | error   |
 | `no-split-companion`             | a companion for a type that another file declares                                                                                                | error   |
-| `no-bypassed-companion`          | a `Val.of` for a type whose companion is how it is built                                                                                         | warning |
-| `no-inferred-val-of`             | a `Val.of` that names no type, taking one from its target                                                                                        | warning |
+| `no-bypassed-companion`          | a `Val.of` for a type whose companion is declared                                                                                                | warning |
+| `no-inferred-val-of`             | a `Val.of` with no type argument, which infers the type from its target                                                                          | warning |
 | `no-internal-import`             | an import or a re-export from `valof/internal/*`                                                                                                 | error   |
 | `no-hidden-shared-state-in-impl` | state declared in a function passed to `.impl`, `.implTrait` or `.implAssoc`                                                                     | warning |
 | `no-aliased-draft`               | a recipe's draft passed to a function, bound to a name, put in an array or an object, or copied by a rest element; a recipe with type parameters | error   |
@@ -51,7 +51,7 @@ not tree-shaken, and knip does not report it when it becomes unused.
 array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. A union of Vals and a
 function type pass. It is off until a project turns it on.
 
-Name a type meant for a payload with `Payload`. It may appear inside a Valof type, and in the
+Mark a type meant for a payload with `Payload`. It may appear inside a Valof type, and in the
 function passed to `implSeal` or `implCreate`.
 
 ```ts
@@ -151,7 +151,7 @@ A single file given as the project is refused, because a duplicate brand needs t
 seen.
 
 A `!path` is excluded wherever it is written, and is removed from the run rather than only from the
-report, so what a generated tree declares no longer applies to the rest.
+report.
 
 The plugin and the command keep what they learn from each file in `node_modules/.cache/valof-lint`,
 so a later run parses again only the files that changed. With `VALOF_LINT_CACHE=0`, they keep
@@ -179,7 +179,7 @@ export default [
 
 Oxlint accepts the same option under `typescript/no-misused-spread`.
 
-Oxlint still reports a value typed as a whole enum, such as `Shape`, and both linters report a value
-typed as a trait. The fields of such a value are not all known, so avoid spreading it. Spread the
-variant that [`Shape.match`](enums.md#match-on-the-tag) passes to a handler, and read the fields a
-trait declares by name.
+Oxlint still reports a spread of a value typed as a whole enum, such as `Shape`, and both linters
+report a spread of a value typed as a trait. The fields of such a value are not all known, so avoid
+spreading it. Spread the variant that [`Shape.match`](enums.md#match-on-the-tag) passes to a
+handler, and read the fields a trait declares by name.

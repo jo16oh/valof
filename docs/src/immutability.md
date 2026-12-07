@@ -29,34 +29,23 @@ The copy skips anything already inside a Val, such as a nested Val or a branch t
 existing Val:
 
 ```ts
-// @errors: 2540
+// @errors: 2339 2540
 import { Val } from "valof";
 
 // ---cut---
-type Profile = Val<"Profile", { name: string; address: { city: string } }>;
+type Profile = Val<"Profile", { name: string; address: { city: string }; tags: string[] }>;
 const Profile = Val.companion<Profile>().build();
 
-const raw = { name: "alice", address: { city: "Osaka" } };
+const raw = { name: "alice", address: { city: "Osaka" }, tags: [] };
 const profile = Profile.seal(raw);
 
 profile.address.city = "Tokyo"; // type error: Vals are deeply readonly
+profile.tags.push("typescript"); // type error: tags is readonly
 raw.address.city = "Tokyo";
 profile.address.city; // "Osaka"
 
 const renamed = Profile.seal({ ...profile, name: "bob" });
 renamed.address === profile.address; // true: not copied again
-```
-
-`Val` makes the payload deeply readonly:
-
-```ts
-// @errors: 2339
-import { Val } from "valof";
-// ---cut---
-type Post = Val<"Post", { tags: string[] }>;
-
-declare const post: Post;
-post.tags.push("typescript"); // type error: tags is readonly
 ```
 
 `readonly` exists only in the type system. In development, Valof also freezes values, so a write
@@ -108,7 +97,8 @@ const profile = Profile.seal.nocopy(seed);
 mutable.address.city = "Tokyo";
 ```
 
-`readonly` is only a guardrail. Mutable views, casts, accessors and proxies can still break this
-contract. The default seal's `nocopy` requires deeply readonly input. `Val.of.nocopy<V>` and custom
-seals leave the responsibility to their callers and implementations. In development, Valof validates
-and freezes the payload. In production, it trusts the contract. `patch` still copies.
+Mutable views, casts, accessors and proxies can still break the `.nocopy` contract. The default
+seal's `.nocopy` requires deeply readonly input. In development, Valof validates and freezes the
+payload. In production, it trusts the contract. `patch` still copies.
+
+`.nocopy` makes the caller responsible for the contract.

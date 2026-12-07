@@ -93,7 +93,7 @@ these members:
 | `.implSeal(f)`                        | adds a seal. `E.seal` runs it before the tag selects a variant     |
 | `.implCreate(f)`                      | registers `E.create`                                               |
 | `.implCreate.noseal(f)`               | the same, bypassing the seal for a payload it always accepts       |
-| `.impl(f)`                            | adds the members `f` returns, which take the union                 |
+| `.impl(f)`                            | adds the members `f` returns, which take the union first           |
 | `.implTrait(Tr, f?)`                  | implements a trait the enum declares                               |
 | `.implAssoc(f)`                       | adds the members `f` returns, which do not take the union first    |
 | `.[VariantName].implSeal(f)`          | replaces that variant's seal                                       |
@@ -133,7 +133,7 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `E.match(handlers)(value)`                            | the same, with the value last                                                                                                                |
 | `E.match(value, { [Otherwise]: f })`                  | the same as `_`, for an enum with a variant named `_`                                                                                        |
 | `E[Tag].match(tag, handlers)`                         | matches on a tag string, the same way                                                                                                        |
-| `E[Tag].match(handlers)(tag)`                         | the same, with the tag last, for every tag                                                                                                   |
+| `E[Tag].match(handlers)(tag)`                         | the same, with the tag last                                                                                                                  |
 | `E[Tag].key`                                          | the tag field's name                                                                                                                         |
 | `E.seal(payload)`                                     | builds the variant that the payload's tag selects. Removed by `PrivateSeal`                                                                  |
 | `E.create(...args)`                                   | creates a payload with the function registered with `.implCreate(f)`, then passes it to `E.seal`                                             |
@@ -162,12 +162,12 @@ argument. They apply to the enum and every variant. To configure a specific vari
 
 | Step                    | Description                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------------ |
-| `Trait.companion<Tr>()` | starts the trait's own implementation                                                |
+| `Trait.companion<Tr>()` | starts a trait's companion                                                           |
 | `.impl(f)`              | implements the members `f` returns, once                                             |
 | `.implAssoc(f)`         | adds the members `f` returns, which do not take a value implementing the trait first |
 | `.build()`              | ends the chain, and returns the companion                                            |
 
-Members registered with `implAssoc` are not copied onto a Val by `implTrait`.
+`implTrait` does not copy the members registered with `implAssoc` onto a Val's companion.
 
 ## Trait Companion
 

@@ -5,7 +5,7 @@
 
 ## Declare what Vals share
 
-A trait declares the fields and the functions:
+A trait declares the fields and functions that several Vals share:
 
 ```ts
 import { Trait, type Self } from "valof";
@@ -27,8 +27,8 @@ The third declares the functions. They become members of every companion that im
 and they take the value first.
 
 `Self` stands for the implementing Val, and may appear only as a member's first parameter. A member
-cannot be generic, because a box gives each member one signature (see
-[Hold values of different types together](#hold-values-of-different-types-together)).
+cannot be generic, because a box ([`dyn`](#hold-values-of-different-types-together)) gives each
+member one signature.
 
 ## Implement it on a Val
 
@@ -69,13 +69,13 @@ trait's members as the second.
 A trait adds the fields it requires to the payload, so the `User` payload includes `name` without
 listing it. A payload cannot list one of them again.
 
-The `no-unimplemented-trait` rule in [valof-lint](linting.md) reports a Val that declared a trait
-and never implemented it.
+The `no-unimplemented-trait` rule in [valof-lint](linting.md) reports a Val that declares a trait
+and does not implement it.
 
 ## Give a default implementation
 
-Every Val writing its own `greet` repeats the same line. A trait can implement a member itself,
-reading the shape alone, and that becomes the default for every Val that does not replace it:
+Every Val writing its own `greet` repeats the same line. A trait can implement a member itself, from
+the shape alone. That implementation becomes the default for every Val that does not replace it:
 
 ```ts
 import { Trait, Val, type Self } from "valof";
@@ -109,8 +109,9 @@ User.greet(User.seal({ id: "a", name: "alice" })); // "Hi, alice"
 Admin.greet(Admin.seal({ name: "root", level: 9 })); // "Sir root"
 ```
 
-The function returns the members the trait does not implement, as both Vals return `toWire`. It may
-also return a default to replace it, as `Admin` replaces `greet`.
+The function passed to `implTrait` returns the members the trait does not implement, as both Vals
+return `toWire`. It may also return a member the trait implements, to replace the default, as
+`Admin` replaces `greet`.
 
 ## Forbid replacing a default with `Final`
 
@@ -215,7 +216,7 @@ Item.Book.named(Item.Book.create({ label: "Dune", pages: 412 })); // "Dune, 412 
 ## Hold values of different types together
 
 A companion's `dyn` pairs a value with the companion's implementation of a trait, so values of
-different types share an array. `dyn` takes the trait as its type argument, as in
+different types can be stored in one array. `dyn` takes the trait as its type argument, as in
 `User.dyn<Greetable>(user)`. The box it returns drops the concrete type and keeps only the trait.
 This is inspired by Rust's `Box<dyn Trait>`:
 

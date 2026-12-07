@@ -60,7 +60,7 @@ const changed = Profile.patch(profile, (p) => {
 
 ## Companion objects
 
-A TypeScript type does not create a value namespace. Its functions are usually standalone:
+Typical TypeScript code without classes looks like this:
 
 ```ts
 type User = { id: string; name: string; nickname?: string };
@@ -104,8 +104,7 @@ the payload, and the seal turns the payload into a Val. A companion has one `sea
 `patch` and the `.implAssoc` members pass their payloads to it.[^noseal] A custom seal returns a
 validated, normalized Val or its failure, so the result type records that parsing succeeded.
 
-Start with `Val.companion<V>()` and register the checks with `.implSeal`. The resulting `.seal`
-returns the value or the seal's failure.
+Start with `Val.companion<V>()` and register the checks with `.implSeal`.
 [Custom Constructors and Invariants](custom-constructors.md) explains schemas, normalization,
 generated fields and `.implAssoc`:
 
@@ -168,14 +167,14 @@ function draw(shape: Shape) {
 }
 ```
 
-A triangle draws nothing, and no type says so. You write the check yourself: `assertNever(shape)`
-under a `default`, and a `break` closing every case. `strict` reports neither a missing case nor a
-missing `break`. `noFallthroughCasesInSwitch` catches the second, and the lint rule
-`switch-exhaustiveness-check`, in typescript-eslint and in Oxlint, catches the first. Both are off
-until you enable them.
+A triangle draws nothing, and no type error reports it. You write the check yourself:
+`assertNever(shape)` under a `default`, and a `break` closing every case. `strict` reports neither a
+missing case nor a missing `break`. `noFallthroughCasesInSwitch` catches the second, and the lint
+rule `switch-exhaustiveness-check`, in typescript-eslint and in Oxlint, catches the first. Both are
+off until you enable them.
 
 Declare variants in `Enum<...>` and create their companion with `Enum.companion<E>().build()`.
-`companion.match(value, handlers)` requires a handler for every variant, or `_` for the rest.
+`Shape.match(value, handlers)` requires a handler for every variant, or `_` for the rest.
 [Enums](enums.md#declare-the-variants) covers shared fields, custom seals and tags:
 
 ```ts
@@ -208,8 +207,8 @@ function greet(greetable: { name: string }): string {
 }
 ```
 
-The parameter is the contract, written again in every function that wants it. Rename a field and the
-type remains valid. The function remains valid. Only a call fails.
+The parameter is the contract, written again in every function that wants it. Rename a field and
+both the type and the function remain valid. Only a call fails.
 
 The error lands away from the type that broke it:
 
@@ -227,7 +226,7 @@ greet(user); // type error: User has no `name` any more
 ```
 
 A companion collects one Val's functions, but does not declare behavior shared by other Vals. A
-trait declares shared fields and functions once. Each implementing Val points to that declaration,
+trait declares shared fields and functions once. Each implementing Val lists the trait in its type,
 so a renamed field fails at the Val that broke the contract.
 
 ```ts
@@ -269,4 +268,4 @@ const User = Val.companion<User>()
   .build();
 ```
 
-[^noseal]: A `create` registered with `.implCreate.noseal` skips the seal in production.
+[^noseal]: In production, `create` skips the seal where `.implCreate.noseal` registered it.

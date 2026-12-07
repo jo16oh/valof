@@ -29,8 +29,8 @@ const Age = Val.companion<Age>()
 The custom seal receives the default seal as its second argument, and brands and copies the payload
 through it.
 
-`Age.seal.nocopy(value)` runs exactly the same validation and normalization, but does not copy the
-payload passed to the default `seal` inside the custom seal. It carries the caller contract
+`Age.seal.nocopy(value)` runs the same validation and normalization as `Age.seal`, but does not copy
+the payload passed to the default `seal` inside the custom seal. It carries the caller contract
 described in [Immutability](immutability.md#avoid-a-copy-with-nocopy).
 
 Valof provides no `Result` type. Use one from a library such as
@@ -73,8 +73,8 @@ Type the parameter `Record<string, unknown>`, so each value read from it is `unk
 checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor can it
 be `object`, because each value read from it is `any`.
 
-The schema runs on every derivation, not just the first parse. Reject unknown keys yourself. A patch
-is merged as given, so an undeclared key survives unless the seal removes it.
+The schema runs on every `patch`, not just the first parse. Reject unknown keys yourself. A patch is
+merged as given, so an undeclared key survives unless the seal removes it.
 
 ## Normalize in the seal
 
@@ -120,8 +120,8 @@ User.create(fields); // Result<User>
 `create.nocopy(...args)` reuses the registered create function and seal, but does not copy the
 payload. It carries the same caller contract as `seal.nocopy`.
 
-**A seal must be idempotent.** `patch` on a Val that holds an object payload and any registered
-`create` pass their payloads through your seal. Sealing a value's own payload must return that
+**A seal must be idempotent.** Any registered `create`, and `patch` on a Val that holds an object
+payload, pass their payloads through your seal. Sealing a value's own payload must return that
 value. **Generate an id or timestamp in `create`, not in `seal`**.
 
 ## Bypass the seal in `create`
@@ -195,8 +195,8 @@ Options in the second type argument of `Val.companion` restrict what the compani
 Any of them can be combined.
 
 `create` can generate an id. `PrivateSeal` removes `seal` from the companion, so a caller cannot
-pass an id of their own. `Unpatchable` makes keys read-only in the draft `patch` passes, so an id
-keeps the value `create` generated:
+pass an id of their own. `Unpatchable` makes keys read-only in the draft that `patch` passes, so an
+id keeps the value `create` generated:
 
 ```ts
 // @errors: 2339 2540
@@ -247,7 +247,7 @@ wire format into a Val takes two steps:
 2. **Seal** the payload into the Val: check the invariants, normalize, and brand. Only the seal does
    this, because `create`, `patch` and the `.implAssoc` members pass their payloads to it.
 
-`Interval.parse` takes both steps, and `create` and `patch` reach the same seal:
+`Interval.parse` takes both steps, and `create` and `patch` pass their payloads to the same seal:
 
 ```ts
 import { Val } from "valof";

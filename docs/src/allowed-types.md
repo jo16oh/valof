@@ -18,21 +18,25 @@ Only these can be a payload:
 A record keyed by any string, such as `Record<string, Money>`, is not a payload. Declare a
 [`Val.Record`](patterns.md#map--set) for it.
 
-A field holding a Val may be a union only with `null`, as `User | null`.
-[`equals`](utilities.md#equals) compares structurally, so in a field of `Dollar | Yen` it would find
-a `Dollar` of 1 equal to a `Yen` of 1. Declare an [enum](enums.md) of those types instead. Its tag
-distinguishes the variants. Any other field may hold `null` or a primitive beside one other kind, as
-`string[] | null` or `string | string[]`. A union of objects is rejected, and so is a field holding
-an [`Impl`](traits.md#implement-it-on-a-val). A tuple keeps its positions and its length. Valof
-treats one with a rest element (`[string, ...number[]]`) as an array instead, since a fixed length
-is what distinguishes the two.
+Since [`equals`](utilities.md#equals) compares structurally, a field has these limits:
+
+- A field holding a Val may be a union only with `null`, as `User | null`.
+- A field cannot hold an [`Impl`](traits.md#implement-it-on-a-val).
+
+In a field typed `Dollar | Yen`, `equals` would find a `Dollar` of 1 equal to a `Yen` of 1. Declare
+an [enum](enums.md) of those types instead of their union. Its tag distinguishes the variants. An
+`Impl` field has the same problem, since any Val implementing its trait fits it.
+
+A field that holds no Val may be a union of one array or object type with `null` or primitives, as
+`string[] | null` or `string | string[]`. A union of objects is rejected.
 
 Every key is required. Type a field that may hold nothing as `T | undefined` or `T | null`. The
 value keeps the key. Where a payload has many `T | undefined` fields that callers usually pass as
 `undefined`, a [`create`](custom-constructors.md#generate-fields-with-create) can set those fields,
 so callers pass only the other fields. An array element cannot be `undefined`, since
-`JSON.stringify` writes it as `null`. For a tuple whose last elements may be missing, declare a
-union of tuples, as `[number, number] | [number, number, number]`.
+`JSON.stringify` writes it as `null`. A tuple keeps its positions and its length. For a tuple whose
+last elements may be missing, declare a union of tuples, as
+`[number, number] | [number, number, number]`.
 
 ```ts
 // @errors: 2344
@@ -67,7 +71,7 @@ declare const post: Post;
 // ---cut---
 type Post = Val<"Post", { tags: string[] }>; // not `readonly string[]`
 
-post.tags; // readonly string[] all the same
+post.tags; // still readonly string[]
 Val.unwrap(post).tags.sort(); // ✓ returns a mutable `string[]`
 ```
 
@@ -76,8 +80,10 @@ Val.unwrap(post).tags.sort(); // ✓ returns a mutable `string[]`
 Neither a class instance nor a function can be a payload. `Date`, the `Temporal` types, `Map` and
 `Set` are all classes. See [Dates](patterns.md#dates) and [Map / Set](patterns.md#map--set) instead.
 
-A class of plain fields is the one TypeScript cannot distinguish from an object, and sealing one
-throws in development.
+A class instance can still be passed to a seal. `seal` accepts an instance of any class whose fields
+match the payload. A payload type can also name a class with no methods as a field's type. The copy
+that the seal and `patch` make would drop a getter, and the types do not show which classes have
+one, so sealing any class instance throws in development.
 
 ## A type that references itself
 
