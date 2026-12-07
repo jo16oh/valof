@@ -87,9 +87,10 @@ Vals are plain data, and their companions are collections of members, so compani
 chained like class methods. Instead, pass the value through a `pipe` function (Valof ships none, so
 use one from a library or write your own).
 
-A member taking more than one argument can be called with the value last, which is the form `pipe`
-expects. `patch`, a trait's member taking more than one argument, an enum's `match` and
-`[Tag].match` can be called either way too. A member taking only the value is passed as it is:
+An `.impl` member taking more than one argument can be called with the value last, which is the form
+`pipe` expects. `patch`, a trait's member taking more than one argument, an enum's `match` and
+`[Tag].match` can be called either way too. An `.implAssoc` member taking more than one argument can
+be called with its first argument last. A member taking only the value is passed as it is:
 
 ```ts
 import { Val } from "valof";
