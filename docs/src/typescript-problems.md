@@ -78,8 +78,9 @@ The type name appears in each function name to keep related functions recognizab
 also repeats the type annotation for its first parameter.
 
 A class provides a namespace for its functions, but also turns each value into a class instance.
-Keeping its instances immutable requires `readonly` on every field and nested property. Its JSON
-shape depends on property enumerability unless you write and maintain a `toJSON` mapping.
+Keeping its instances immutable requires `readonly` on every field and nested property. An instance
+passed through JSON or `structuredClone` becomes a plain object without its methods, so code that
+receives one must rebuild the instance.
 
 A [companion object](adding-functions.md) collects the constructor and functions under the type's
 name while values remain plain data. `Val.companion<V>().impl(() => ({ ... })).build()` creates it.
@@ -127,19 +128,20 @@ every variant, or `_` for the rest.
 
 ### A hand-written union scatters the set
 
-TypeScript already models a closed set as a discriminated union, and a base type for the fields
+TypeScript already models a closed set as a discriminated union, and an intersection adds the fields
 every variant holds:
 
 ```ts
 type Base = { id: string };
-type Circle = Base & { _tag: "Circle"; r: number };
-type Square = Base & { _tag: "Square"; side: number };
-type Shape = Circle | Square;
+type Circle = { _tag: "Circle"; r: number };
+type Square = { _tag: "Square"; side: number };
+type Shape = Base & (Circle | Square);
 ```
 
-Adding `Triangle` is three edits: a new type, a new arm on the union, and `& Base` again. Forget the
-last one and the declaration still compiles. TypeScript reports the error at the first `shape.id`,
-not at the variant missing `& Base`.
+Adding `Triangle` takes two edits, a new type and a new arm on the union. `Circle` alone lacks `id`,
+so the parameter of a function that takes one variant is typed `Base & Circle`. In an enum, a new
+variant is one key in its declaration, and [`VariantOf`](enums.md#use-a-variants-type) includes the
+shared fields.
 
 ### A new variant breaks a `switch` silently
 
@@ -225,6 +227,9 @@ declare const user: User;
 greet(user); // type error: User has no `name` any more
 ```
 
+Where each type extends a named interface, the type declares the contract. A function taking that
+interface still accepts any value holding a `name`.
+
 A companion collects one Val's functions, but does not declare behavior shared by other Vals:
 
 ```ts
@@ -247,13 +252,14 @@ const admin = Admin.seal({ name: "root", level: 9 });
 User.greet(admin); // type error: greet belongs to User
 ```
 
-`Admin` holds the `name` that `greet` reads, yet `User.greet` rejects it anyway. Collecting behavior
-and sharing it are still two different things.
+`Admin` holds the `name` that `greet` reads, yet `User.greet` rejects it. Collecting behavior and
+sharing it are still two different things.
 
 A trait declares shared fields and functions once. Each implementing Val lists the trait in its
-type, so a renamed field fails at the Val that broke the contract. Declare a `Trait`, add it to a
-Val's third type argument, then register its members with `.implTrait`.
-[Traits](traits.md#declare-what-vals-share) covers defaults, enums and `dyn`:
+type, so a renamed field fails at the Val that broke the contract. A function taking
+[`Impl<Describable>`](traits.md#implement-it-on-a-val) accepts only a Val that declares
+`Describable`. Declare a `Trait`, add it to a Val's third type argument, then register its members
+with `.implTrait`. [Traits](traits.md#declare-what-vals-share) covers defaults, enums and `dyn`:
 
 ```ts
 import { Trait, Val, type Self } from "valof";

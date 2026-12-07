@@ -37,7 +37,7 @@ A union of two object types, or of an array and an object type, is rejected.
   usually pass as `undefined`, a [`create`](custom-constructors.md#generate-fields-with-create) can
   set those fields so callers pass only the other fields.
 - **No `undefined` in arrays.** An array element cannot be `undefined`, since `JSON.stringify`
-  writes it as `null`.
+  writes it as `null` without an error.
 - **Fixed-length tuples.** A tuple keeps its positions and its length. For a tuple whose last
   elements may be missing, declare a union of tuples, as
   `[number, number] | [number, number, number]`.
