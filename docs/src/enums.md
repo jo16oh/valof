@@ -298,6 +298,10 @@ variant from its tag. `PrivateCreate` removes `create`, whether it is the defaul
 registered with `.implCreate`. On the enum, it removes `Order.create` and every variant's `create`.
 In `VariantOptions`, it removes that variant's `create`.
 
+Each variant's default `create` takes every field except the tag, `id` included, so `PrivateSeal`
+alone does not stop callers from choosing an `id`. Add `PrivateCreate` too, or register a `create`
+that generates the `id` for each variant with `.implCreate`.
+
 ## Use a variant's type
 
 `VariantOf` is the type of one variant.

@@ -20,15 +20,16 @@ A record keyed by any string, such as `Record<string, Money>`, is not a payload.
 
 Since [`equals`](utilities.md#equals) compares structurally, a field has these limits:
 
-- A field holding a Val may be a union only with `null`, as `User | null`.
+- A field holding a Val may be a union only with `null` or `undefined`, as `User | null`.
 - A field cannot hold an [`Impl`](traits.md#implement-it-on-a-val).
 
 In a field typed `Dollar | Yen`, `equals` would find a `Dollar` of 1 equal to a `Yen` of 1. Declare
 an [enum](enums.md) of those types instead of their union. Its tag distinguishes the variants. An
 `Impl` field has the same problem, since any Val implementing its trait fits it.
 
-A field that holds no Val may be a union of one array or object type with `null` or primitives, as
-`string[] | null` or `string | string[]`. A union of objects is rejected.
+In a field that holds no Val, a union may combine `null`, primitives and arrays, or `null`,
+primitives and one object type, as `string[] | null`, `string | string[]` or `string[] | number[]`.
+A union of two object types, or of an array and an object type, is rejected.
 
 - **Every key is required.** Type a field that may hold nothing as `T | undefined` or `T | null`, so
   the key stays present on the value.
@@ -84,7 +85,7 @@ Val.unwrap(post).tags.sort(); // ✓ returns a mutable `string[]`
 Neither a class instance nor a function can be a payload. `Date`, the `Temporal` types, `Map` and
 `Set` are all classes. See [Dates](patterns.md#dates) and [Map / Set](patterns.md#map--set) instead.
 
-Because TypeScript is structurally typed, the type checker cannot reject every class: `seal` accepts
+Because TypeScript is structurally typed, the type checker cannot reject every class. `seal` accepts
 an instance of any class whose fields match the payload, and a payload type can name a class with no
 methods as a field's type. The copy that `seal` and `patch` make would drop a getter, and the types
 do not show which classes have one, so sealing any class instance throws in development.

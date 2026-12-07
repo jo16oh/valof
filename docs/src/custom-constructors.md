@@ -71,7 +71,7 @@ const User = Val.companion<User>()
 
 Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the seal
 checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor can it
-be `object`, because each value read from it is `any`.
+be `object`, because `Object.entries` and `Object.values` type each of its values as `any`.
 
 The schema runs on every `patch`, not just the first parse. Reject unknown keys yourself. A patch is
 merged as given, so an undeclared key survives unless the seal removes it.
@@ -227,8 +227,7 @@ still receives `seal` and `create`, so the companion's own members can build the
 
 ## Parse, don't validate
 
-The pieces above—`.implSeal`, `.implCreate` and `.implAssoc`—work together to separate decoding from
-sealing.
+`.implSeal`, `.implCreate` and `.implAssoc` work together to separate decoding from sealing.
 
 A validator checks its input but returns no more precise value:
 
