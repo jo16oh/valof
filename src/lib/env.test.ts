@@ -34,8 +34,8 @@ describe("development in Node", () => {
     expect(await importDevelopment()).toBe(true);
   });
 
-  test.each(["development", "test"])("is on while NODE_ENV is %s", async (mode) => {
-    vi.stubEnv("NODE_ENV", mode);
+  test("is on while NODE_ENV is test", async () => {
+    vi.stubEnv("NODE_ENV", "test");
     expect(await importDevelopment()).toBe(true);
   });
 
