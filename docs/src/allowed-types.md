@@ -30,10 +30,10 @@ an [enum](enums.md) of those types instead of their union. Its tag distinguishes
 A field that holds no Val may be a union of one array or object type with `null` or primitives, as
 `string[] | null` or `string | string[]`. A union of objects is rejected.
 
-Every key is required. Type a field that may hold nothing as `T | undefined` or `T | null`. The
-value keeps the key. Where a payload has many `T | undefined` fields that callers usually pass as
-`undefined`, a [`create`](custom-constructors.md#generate-fields-with-create) can set those fields,
-so callers pass only the other fields. An array element cannot be `undefined`, since
+Every key is required. Type a field that may hold nothing as `T | undefined` or `T | null`, so the
+key stays present on the value. Where a payload has many `T | undefined` fields that callers usually
+pass as `undefined`, a [`create`](custom-constructors.md#generate-fields-with-create) can set those
+fields, so callers pass only the other fields. An array element cannot be `undefined`, since
 `JSON.stringify` writes it as `null`. A tuple keeps its positions and its length. For a tuple whose
 last elements may be missing, declare a union of tuples, as
 `[number, number] | [number, number, number]`.

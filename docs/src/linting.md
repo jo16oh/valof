@@ -153,9 +153,8 @@ seen.
 A `!path` is excluded wherever it is written, and is removed from the run rather than only from the
 report.
 
-The plugin and the command keep what they learn from each file in `node_modules/.cache/valof-lint`,
-so a later run parses again only the files that changed. With `VALOF_LINT_CACHE=0`, they keep
-nothing there.
+The plugin and the command cache what they learn from each file in `node_modules/.cache/valof-lint`,
+so a later run only re-parses the files that changed. Set `VALOF_LINT_CACHE=0` to disable the cache.
 
 ## Spreading a Val under `no-misused-spread`
 

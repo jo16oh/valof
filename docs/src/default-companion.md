@@ -60,10 +60,9 @@ const changed = Shop.patch(shop, (s) => {
 });
 ```
 
-`patch` passes a draft of the payload to the recipe, the function it takes. An assignment changes
-that field, and every other field stays as it was. A plain object field is a draft too, so an
-assignment can change a field inside it, as `s.owner.contact.email` does. Each assignment must match
-the field's type.
+`patch` passes a draft of the payload to the recipe function. An assignment changes that field, and
+every other field stays as it was. A plain object field is a draft too, so an assignment can change
+a field inside it, as `s.owner.contact.email` does. Each assignment must match the field's type.
 
 A nested Val and an array are read-only in the draft, so assign a new value to their field. Derive a
 nested Val with its own `patch`, so its own seal checks the change:
@@ -92,8 +91,8 @@ The recipe runs synchronously. Once it returns, reading or writing the draft thr
 is a type error. So is a recipe whose parameter type declares a key writable where the draft keeps
 it read-only, such as `(d: { id: string }) => …` where `id` is
 [`Unpatchable`](custom-constructors.md#restrict-the-companion-with-options). Leave the parameter
-type to inference. To reuse a change, write it as a member that calls `patch`, which
-[the function passed to `.impl` receives](adding-functions.md#add-functions-that-take-the-val).
+type to inference. To reuse a change, write it as a member in
+[`.impl`](adding-functions.md#add-functions-that-take-the-val), which receives `patch`.
 
 Like [`seal`](immutability.md#vals-are-immutable), `patch` reuses what is already inside the Val. It
 copies only the path to what changed, and untouched branches keep their reference identity:

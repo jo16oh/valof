@@ -83,9 +83,9 @@ to `.impl`, so its members can build the Val. A member that builds the Val is a 
 
 ## Call a member with the value last
 
-Vals are plain data, and their companions are collections of members. So a companion member cannot
-be chained like a class method. Instead, pass the value through a `pipe` function (Valof ships none,
-so use one from a library or write your own).
+Vals are plain data, and their companions are collections of members, so companion members cannot be
+chained like class methods. Instead, pass the value through a `pipe` function (Valof ships none, so
+use one from a library or write your own).
 
 A member taking more than one argument can be called with the value last, which is the form `pipe`
 expects. A member taking only the value is passed as it is:
@@ -122,5 +122,5 @@ pipe(
 `patch`, a trait's member taking more than one argument, an enum's `match` and `[Tag].match` can be
 called either way too.
 
-A member cannot have an optional, a default or a rest parameter. Pass `undefined` where an argument
-has no value.
+A member cannot have optional, default, or rest parameters. Pass `undefined` where an argument has
+no value.

@@ -67,7 +67,7 @@ inside a Val, so use `.nocopy` only where profiling shows the copy is a bottlene
 > production.
 > Prefer the default copy whenever there is doubt.
 
-Only when you can make that guarantee, use `.nocopy`:
+Use `.nocopy` only when you can make that guarantee:
 
 ```ts
 import { Val } from "valof";

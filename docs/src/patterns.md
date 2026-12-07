@@ -200,8 +200,8 @@ export const UnixEpochMs = Val.companion<UnixEpochMs>()
 
 ## Large integers
 
-A payload may hold a `bigint`. `JSON.stringify` throws on one, so on a JSON route the response body
-holds a decimal string in its place.
+A payload may hold a `bigint`. `JSON.stringify` throws on `bigint`, so on a JSON route convert it to
+a decimal string in the response body.
 
 ```ts
 import { Val, type PayloadOf } from "valof";

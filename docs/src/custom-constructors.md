@@ -120,9 +120,9 @@ User.create(fields); // Result<User>
 `create.nocopy(...args)` reuses the registered create function and seal, but does not copy the
 payload. It carries the same caller contract as `seal.nocopy`.
 
-**A seal must be idempotent.** Any registered `create`, and `patch` on a Val that holds an object
-payload, pass their payloads through your seal. Sealing a value's own payload must return that
-value. **Generate an id or timestamp in `create`, not in `seal`**.
+**A seal must be idempotent.** Both `create` and `patch` pass their payloads through your seal.
+Sealing a value's own payload must return that value. **Generate an id or timestamp in `create`, not
+in `seal`**.
 
 ## Bypass the seal in `create`
 

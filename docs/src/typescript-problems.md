@@ -138,8 +138,8 @@ type Shape = Circle | Square;
 ```
 
 Adding `Triangle` is three edits: a new type, a new arm on the union, and `& Base` again. Forget the
-last one and the declaration still compiles. TypeScript reports it at the first `shape.id`, not at
-the variant missing `& Base`.
+last one and the declaration still compiles. TypeScript reports the error at the first `shape.id`,
+not at the variant missing `& Base`.
 
 ### A new variant breaks a `switch` silently
 
@@ -207,7 +207,7 @@ function greet(greetable: { name: string }): string {
 }
 ```
 
-The parameter is the contract, written again in every function that wants it. Rename a field and
+The parameter is the contract, written again in every function that needs it. Rename a field and
 both the type and the function remain valid. Only a call fails.
 
 The error lands away from the type that broke it:
@@ -225,9 +225,7 @@ declare const user: User;
 greet(user); // type error: User has no `name` any more
 ```
 
-A companion collects one Val's functions, but does not declare behavior shared by other Vals. A
-trait declares shared fields and functions once. Each implementing Val lists the trait in its type,
-so a renamed field fails at the Val that broke the contract.
+A companion collects one Val's functions, but does not declare behavior shared by other Vals:
 
 ```ts
 // @errors: 2345
@@ -252,8 +250,10 @@ User.greet(admin); // type error: greet belongs to User
 `Admin` holds the `name` that `greet` reads, and `User.greet` rejects it anyway. Collecting behavior
 and sharing it are still two different things.
 
-Declare a `Trait`, add it to a Val's third type argument, then register its members with
-`.implTrait`. [Traits](traits.md#declare-what-vals-share) covers defaults, enums and `dyn`:
+A trait declares shared fields and functions once. Each implementing Val lists the trait in its
+type, so a renamed field fails at the Val that broke the contract. Declare a `Trait`, add it to a
+Val's third type argument, then register its members with `.implTrait`.
+[Traits](traits.md#declare-what-vals-share) covers defaults, enums and `dyn`:
 
 ```ts
 import { Trait, Val, type Self } from "valof";

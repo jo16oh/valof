@@ -163,7 +163,7 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | Step                    | Description                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | `Trait.companion<Tr>()` | starts a trait's companion                                                           |
-| `.impl(f)`              | implements the members `f` returns, once                                             |
+| `.impl(f)`              | implements the members `f` returns                                                   |
 | `.implAssoc(f)`         | adds the members `f` returns, which do not take a value implementing the trait first |
 | `.build()`              | ends the chain, and returns the companion                                            |
 

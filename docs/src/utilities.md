@@ -42,9 +42,9 @@ type User = Val<"User", { id: string; name: string }>;
 Val.of<User>({ id: "a", name: "alice" });
 ```
 
-If the type has a companion, use its `seal` instead. **`Val.of` skips the seal's checks as an escape
-hatch**. [Linting](linting.md) reports misuse of it, such as calling `Val.of` on a type that has a
-companion or omitting the type argument.
+If the type has a companion, use its `seal` instead. **`Val.of` is an escape hatch that skips the
+seal's checks.** [Linting](linting.md) reports misuse of it, such as calling `Val.of` on a type that
+has a companion or omitting the type argument.
 
 ## `Val.unwrap`
 

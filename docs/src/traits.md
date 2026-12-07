@@ -146,8 +146,8 @@ from the function to replace it. Returning `shout` is an error.
 
 The trait's companion exposes its `Final` members, but not its defaults. `Greetable.shout(user)` can
 be called, and `Greetable.greet` is a type error, because calling a default through the trait would
-run it even for a Val that replaced it. Call a default through the Val's companion, which
-dispatches.
+run it even for a Val that replaced it. Call a default through the Val's companion instead, which
+runs that Val's implementation.
 
 A default calling a `Final` member references the trait and annotates its return type:
 
@@ -175,7 +175,7 @@ const Greetable = Trait.companion<Greetable>()
 ## Implement traits on an enum
 
 An [enum](enums.md) implements each trait it declares over the union, with one `implTrait` per
-trait. What differs per variant is a `match` inside the implementation:
+trait. What differs per variant is handled with `match` inside the implementation:
 
 ```ts
 import { Enum, Trait, type Self } from "valof";
