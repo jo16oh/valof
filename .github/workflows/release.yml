@@ -219,11 +219,11 @@ jobs:
       - name: Add this version
         run: |
           rm -rf "site/$TAG"
-          cp -r docs/book/html "site/$TAG"
+          cp -R docs/book/html "site/$TAG"
           # A prerelease is reachable by its tag, but it is not what `latest/` means.
           case "$TAG" in
             *-*) ;;
-            *) rm -rf site/latest && cp -r docs/book/html site/latest ;;
+            *) rm -rf site/latest && cp -R docs/book/html site/latest ;;
           esac
           node docs/tools/version-index/main.ts site
           touch site/.nojekyll
