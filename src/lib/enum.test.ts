@@ -1078,6 +1078,24 @@ describe("traits", () => {
       expectTypeOf<SeedFor<Item, "Pen">>().toEqualTypeOf<{ readonly ink: string }>();
     });
 
+    test("a trait with no members cannot be boxed, and says so rather than naming a variant", () => {
+      type Counted = Trait<"Counted", Record<never, never>, { counted: (self: Self) => number }>;
+      const Counted = Trait.companion<Counted>().build();
+      type Marker = Trait<"Marker", { mark: string }>;
+      const Marker = Trait.companion<Marker>().build();
+      type Marked = Enum<"Marked", { A: { n: number } }, Counted & Marker>;
+      const Marked = Enum.companion<Marked>()
+        .implTrait(Counted, () => ({ counted: (m) => m._tag.length }))
+        .implTrait(Marker)
+        .build();
+      const a = Marked.A.create({ n: 1, mark: "m" });
+
+      expect(Marked.dyn<Counted>(a).counted()).toBe(1);
+      expectTypeOf<Parameters<typeof Marked.dyn<Marker>>[0]>().toEqualTypeOf<
+        Invalid<"a trait with no members has nothing to box">
+      >();
+    });
+
     test("one every variant declares on its own boxes through each variant, not the union", () => {
       type Tagged = Enum<"Tagged", { A: { n: number } & Named; B: { s: string } & Named }>;
       const Tagged = Enum.companion<Tagged>()

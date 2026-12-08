@@ -4135,6 +4135,13 @@ describe("building", () => {
         Mixed.dyn<Named>(mixed);
         // @ts-expect-error nor boxed together with one that has members
         Mixed.dyn<Greetable & Named>(mixed);
+        // The reason is the trait's, so it does not tell the caller to call `.implTrait`.
+        expectTypeOf<Parameters<typeof Mixed.dyn<Named>>[0]>().toEqualTypeOf<
+          Invalid<"a trait with no members has nothing to box">
+        >();
+        expectTypeOf<Parameters<typeof Mixed.dyn<Greetable & Named>>[0]>().toEqualTypeOf<
+          Invalid<"a trait with no members has nothing to box">
+        >();
       });
 
       test("but the same trait cannot be implemented twice", () => {
