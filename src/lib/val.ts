@@ -798,52 +798,18 @@ type Opened<T> = [T] extends [never]
  */
 export type SeedOf<V extends AnyVal> = DeepReadonly<Declared<V>, true>;
 
-/** A conservative, structural guard for the default `nocopy` constructor. */
 type Equal<X, Y> =
   (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
 
 type ReadonlyKey<T, K extends keyof T> = Equal<Pick<T, K>, Readonly<Pick<T, K>>>;
 
 /**
- * `nocopy` accepts only evidence that is immutable all the way down. This cannot prove there is
- * no mutable alias: a readonly view can still have one.
- *
- * A field typed `T | undefined` is checked as `T`.
+ * The default seal without the copy. Like a cast, it is the caller's word that nothing else holds
+ * the payload, so it takes a mutable one too: a value from a library need not be cast to readonly
+ * first.
  */
-type IsNocopyable<T> = [T] extends [AnyVal]
-  ? true
-  : [T] extends [Primitive]
-    ? true
-    : [T] extends [ReadonlyArray<infer E>]
-      ? T extends unknown[]
-        ? false
-        : number extends T["length"]
-          ? false extends IsNocopyable<E>
-            ? false
-            : true
-          : false extends {
-                [I in keyof T]: IsNocopyable<Exclude<T[I], undefined>>;
-              }[number]
-            ? false
-            : true
-      : [T] extends [object]
-        ? false extends {
-            [K in keyof T]-?: ReadonlyKey<T, K> extends true
-              ? IsNocopyable<Exclude<T[K], undefined>>
-              : false;
-          }[keyof T]
-          ? false
-          : true
-        : false;
-
-type NocopyArgument<T> =
-  IsNocopyable<T> extends true ? unknown : Invalid<"nocopy requires a deeply readonly payload">;
-
 // Exported, as `Sync` and `Drafts` are, so a user's `.d.ts` references it through `valof/internal/val`.
-// Printed in full, its recursive check is deeper than declaration emit prints.
-export type Nocopy<V extends AnyVal> = <const T extends SeedOf<V>>(
-  value: T & NocopyArgument<T>,
-) => V;
+export type Nocopy<V extends AnyVal> = (value: SeedOf<V>) => V;
 
 /**
  * The recipe `patch` takes: a function that assigns to a {@link Draft} of the payload.
@@ -1108,7 +1074,7 @@ type SealMethod<V extends AnyVal, F> = {
    */
   seal: [F] extends [undefined]
     ? ((value: SeedOf<V>) => V) & {
-        /** Brands the payload without copying it. It must be readonly all the way down. */
+        /** Brands the payload without copying it. The caller answers for nothing else holding it. */
         nocopy: Nocopy<V>;
       }
     : WithoutDefaultSeal<F> & {
@@ -2207,8 +2173,6 @@ export const of = /* @__PURE__ */ Object.assign(own as Of, {
   /**
    * Uses a payload without copying it. The caller must ensure it will not change.
    */
-  // With an explicit `V`, TypeScript cannot also infer the argument's precise readonlyness, so
-  // this cannot require a deeply readonly payload as the default seal's `nocopy` does.
   nocopy: adopt as Of,
 });
 

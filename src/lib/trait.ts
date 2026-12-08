@@ -463,22 +463,39 @@ export type DynStep<V, Held, Elsewhere extends string, Split extends string = El
   value: [Tr] extends [never]
     ? Invalid<"name the trait to box as: `.dyn<Trait>(value)`">
     : [NamesOf<Tr>] extends [TraitsOf<V>]
-      ? [NamesOf<Tr>] extends [Held]
-        ? [V] extends [Impl<Tr>]
-          ? V
-          : Invalid<"this type does not declare the trait">
-        : [Extract<NamesOf<Tr>, Held>] extends [never]
-          ? Invalid<Elsewhere>
-          : Invalid<Split>
+      ? [Memberless<Tr>] extends [never]
+        ? [NamesOf<Tr>] extends [Held]
+          ? [V] extends [Impl<Tr>]
+            ? V
+            : Invalid<"this type does not declare the trait">
+          : [Extract<NamesOf<Tr>, Held>] extends [never]
+            ? Invalid<Elsewhere>
+            : Invalid<Split>
+        : Invalid<"a trait with no members has nothing to box">
       : Invalid<"this type does not declare the trait">,
 ) => Boxed<Tr>;
 
+/** The names among `Tr`'s traits that declare no members. */
+type Memberless<Tr extends AnyTrait> = {
+  [K in NamesOf<Tr>]: [keyof BrandsOf<Tr>[K]] extends [never] ? K : never;
+}[NamesOf<Tr>];
+
 /**
- * The traits of `V` whose every member `T` holds: those `implTrait` registered. A companion boxes only these.
+ * The traits of `V` that declare members and whose every member `T` holds: those `implTrait`
+ * registered. A companion boxes only these.
+ *
+ * A trait with no members is left out. Every companion holds all of none, so the check cannot tell
+ * whether `implTrait` ran, and a box of it would hold nothing to call.
  */
 export type ImplementedOf<V, T> =
   V extends TraitPhantom<infer B>
-    ? { [K in keyof B]: [keyof B[K]] extends [keyof T] ? K : never }[keyof B]
+    ? {
+        [K in keyof B]: [keyof B[K]] extends [never]
+          ? never
+          : [keyof B[K]] extends [keyof T]
+            ? K
+            : never;
+      }[keyof B]
     : never;
 
 /**
