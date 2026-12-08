@@ -98,9 +98,9 @@ const profile = Profile.seal.nocopy(seed);
 mutable.address.city = "Tokyo";
 ```
 
-Mutable views, casts, accessors and proxies can still break the `.nocopy` contract. The default
-seal's `.nocopy` requires deeply readonly input. In development, Valof validates and freezes the
-payload; in production, it trusts the caller to uphold the contract.
+`.nocopy` accepts a mutable payload, not only a readonly one, so a value from a library needs no
+cast. You uphold the guarantee, as you do with `as`. In development, Valof validates and freezes the
+payload; in production, it trusts you that nothing else mutates it.
 
 `patch` has no `.nocopy` variant and always copies the paths it changes.
 
