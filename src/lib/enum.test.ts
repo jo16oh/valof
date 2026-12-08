@@ -90,6 +90,17 @@ describe("the declaration", () => {
     expect([created, checked, copied].map(Object.isFrozen)).toEqual([true, true, false]);
   });
 
+  test("`nocopy` on the default gates takes a mutable payload, as a Val's does", () => {
+    type Shape = Enum<"Shape", { Circle: { r: number; tags: string[] } }>;
+    const Shape = Enum.companion<Shape>().build();
+    const sealed = { _tag: "Circle" as const, r: 2, tags: ["x"] };
+    const created = { r: 3, tags: ["y"] };
+
+    expect(Shape.Circle.seal.nocopy(sealed)).toBe(sealed);
+    expect(Shape.Circle.create.nocopy(created)).toMatchObject(created);
+    expect(Object.isFrozen(sealed.tags)).toBe(true);
+  });
+
   test("a variant with no fields takes an object, and nothing else", () => {
     type Signal = Enum<"Signal", { Stop: {}; Go: { speed: number } }>;
     const Signal = Enum.companion<Signal>().build();

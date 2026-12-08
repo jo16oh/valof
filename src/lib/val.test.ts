@@ -92,33 +92,22 @@ describe("Val", () => {
       expect(Object.isFrozen(raw.tags)).toBe(true);
     });
 
-    test("requires a deeply readonly default seal's input", () => {
+    test("takes a mutable payload too: the caller answers for it, as with a cast", () => {
       type NocopyUser = Val<"NocopyUser", { id: string; tags: string[]; nested: { n: number } }>;
       const NocopyUser = Val.companion<NocopyUser>().build();
-      const readonly: {
-        readonly id: string;
-        readonly tags: readonly string[];
-        readonly nested: { readonly n: number };
-      } = {
-        id: "a",
-        tags: ["one"],
-        nested: { n: 1 },
-      };
       const mutable = { id: "a", tags: ["one"], nested: { n: 1 } };
       const mutableArray: {
         readonly id: string;
         readonly tags: string[];
         readonly nested: { readonly n: number };
       } = { id: "a", tags: ["one"], nested: { n: 1 } };
-      NocopyUser.seal.nocopy(readonly);
-      // @ts-expect-error writable properties are not ownership evidence
-      NocopyUser.seal.nocopy(mutable);
-      // @ts-expect-error mutable arrays are not ownership evidence
-      NocopyUser.seal.nocopy(mutableArray);
-      NocopyUser.seal.nocopy({ id: "a", tags: ["one"], nested: { n: 1 } });
+
+      expect(NocopyUser.seal.nocopy(mutable)).toBe(mutable);
+      expect(NocopyUser.seal.nocopy(mutableArray)).toBe(mutableArray);
+      expect(Object.isFrozen(mutable.tags)).toBe(true);
     });
 
-    test("accepts a readonly field that may be undefined, and readonly tuples", () => {
+    test("accepts a field that may be undefined, and tuples, readonly or not", () => {
       type WithUndefined = Val<"WithUndefined", { name: string; nickname: string | undefined }>;
       const WithUndefined = Val.companion<WithUndefined>().build();
       const undefinedSeed: SeedOf<WithUndefined> = { name: "a", nickname: undefined };
@@ -130,7 +119,6 @@ describe("Val", () => {
 
       WithUndefined.seal.nocopy(undefinedSeed);
       WithTuple.seal.nocopy(tupleSeed);
-      // @ts-expect-error mutable tuples are not ownership evidence
       WithTuple.seal.nocopy(mutableTuple);
     });
 
@@ -147,7 +135,7 @@ describe("Val", () => {
       expect(Names.seal.nocopy(seed)).toBe(seed);
     });
 
-    test("stops the readonly type check at a nested Val", () => {
+    test("keeps a nested Val as it is", () => {
       type Address = Val<"Address", { street: string }>;
       type Customer = Val<"Customer", { address: Address }>;
       const Customer = Val.companion<Customer>().build();
@@ -4115,6 +4103,38 @@ describe("building", () => {
         expectTypeOf<Parameters<typeof Half.dyn<Weighed>>[0]>().toEqualTypeOf<
           Invalid<"the companion does not implement this trait; add `.implTrait(Trait)`">
         >();
+      });
+
+      test("a trait with no members gives the companion no `dyn`, since there is nothing to box", () => {
+        type Named = Trait<"Named", { name: string }>;
+        const Named = Trait.companion<Named>().build();
+        type Tagged = Val<"Tagged", { id: string }, Named>;
+        const Bare = Val.companion<Tagged>().build();
+        const Implemented = Val.companion<Tagged>().implTrait(Named).build();
+        const tagged = Val.of<Tagged>({ id: "1", name: "a" });
+
+        expectTypeOf(Bare).not.toHaveProperty("dyn");
+        expectTypeOf(Implemented).not.toHaveProperty("dyn");
+        expect("dyn" in Bare).toBe(false);
+        // @ts-expect-error the type has no `dyn`, whether or not `.implTrait(Named)` was called
+        expect(() => Bare.dyn<Named>(tagged)).toThrow(TypeError);
+      });
+
+      test("beside a trait with members, one without cannot be boxed", () => {
+        type Named = Trait<"Named", { name: string }>;
+        const Named = Trait.companion<Named>().build();
+        type Mixed = Val<"Mixed", { id: string }, Greetable & Named>;
+        const Mixed = Val.companion<Mixed>()
+          .implTrait(Greetable, () => ({ toWire: (m, sep) => `${m.id}${sep}` }))
+          .implTrait(Named)
+          .build();
+        const mixed = Val.of<Mixed>({ id: "1", name: "a" });
+
+        expect(Mixed.dyn<Greetable>(mixed).greet()).toBe("Hi, a");
+        // @ts-expect-error a trait with no members is never implemented
+        Mixed.dyn<Named>(mixed);
+        // @ts-expect-error nor boxed together with one that has members
+        Mixed.dyn<Greetable & Named>(mixed);
       });
 
       test("but the same trait cannot be implemented twice", () => {
