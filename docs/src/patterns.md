@@ -29,7 +29,7 @@ setShop(
 useEffect(() => showMap(shop.city), [shop.city]); // the patch did not touch `city`: no re-run
 ```
 
-Solid works the same way with `createSignal`, and takes the comparison directly:
+Solid works the same way with `createSignal`, and accepts `equals` as its comparison:
 `createSignal(user, { equals })`.
 
 **Svelte and Vue are deeply reactive by default, so ask for a shallow container.** A deep one gives
@@ -146,8 +146,9 @@ const more = Tags.set(tags, "rare", true);
   earlier one with the same key.
 - A record's companion has no `seal`. A seal registered with `.implSeal` receives the object the
   entries fold into.
-- `set` and `delete` pass a new value to the seal and return what it returns, or return the value
-  itself where nothing changes.
+- `set` and `delete` pass the new value to the seal and return what it returns. Where nothing
+  changes, they pass the value they received, so without a seal registered with `.implSeal` they
+  return that same value.
 - The value is a plain object keyed by its keys, so `equals` and JSON treat it as a plain object.
 - Read it with `keys`, `values` and `entries`, which keep the key and value types that
   `Object.keys`, `Object.values` and `Object.entries` lose.
@@ -155,8 +156,8 @@ const more = Tags.set(tags, "rare", true);
 <!-- prettier-ignore -->
 > [!WARNING]
 > `Object.entries` and `Object.values` return every property an object holds, including those its
-> static type leaves out. They type every value using only the listed properties—or as `any` for an
-> interface—so a record built from either can hold values its type does not describe, even after
+> static type leaves out. They type every value using only the listed properties (or as `any` for an
+> interface), so a record built from either can hold values its type does not describe, even after
 > `new Map(…)`. Build entries from sealed values, such as another record's `entries`, and check each
 > entry of external data, such as parsed JSON.
 
