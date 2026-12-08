@@ -31,7 +31,7 @@ const Note = Val.companion<Note>()
   .build();
 
 // "fail" reports that it did not pass; "reject" fails before it has a report.
-type Stub = Val<"Stub", { name: string; outcome: "pass" | "fail" | "reject" | "throw" }, Check>;
+type Stub = Val<"Stub", { outcome: "pass" | "fail" | "reject" | "throw" }, Check>;
 const Stub = Val.companion<Stub>()
   .implTrait(Check, () => ({
     run: async (stub) => {
@@ -39,8 +39,7 @@ const Stub = Val.companion<Stub>()
       if (stub.outcome === "throw") throw new Error(`${stub.name} crashed`);
       if (stub.outcome === "reject") return R.fail(new StalePinError({ pin: stub.name }));
       return R.succeed(
-        Report.dyn(
-          Note,
+        Note.dyn<Report>(
           Note.seal({ text: `${stub.name} report`, fails: stub.outcome === "fail" }),
         ),
       );
@@ -49,7 +48,7 @@ const Stub = Val.companion<Stub>()
   .build();
 
 function check(name: string, outcome: Stub["outcome"]) {
-  return Check.dyn(Stub, Stub.seal({ name, outcome }));
+  return Stub.dyn<Check>(Stub.seal({ name, outcome }));
 }
 
 describe("run", () => {

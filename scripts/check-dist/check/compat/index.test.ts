@@ -57,13 +57,21 @@ const PASSING = LineResult.seal({ version: "5.9.3", failures: [] });
 const FAILING = LineResult.seal({ version: "6.0.3", failures: ["    the declaration changes x"] });
 
 test("fails on a TypeScript line with a failure, naming its version", () => {
-  const report = CompatReport.seal({ blocks: 1, fixtures: 1, pin: PIN, lines: [PASSING, FAILING] });
+  const report = CompatReport.seal({
+    blocks: 1,
+    fixtures: 1,
+    pin: PIN,
+    scripts: 1,
+    lines: [PASSING, FAILING],
+  });
   expect(CompatReport.passed(report)).toBe(false);
   expect(CompatReport.render(report).split("\n")).toContain(
     "the declarations do not typecheck, or change a type, on 6.0.3",
   );
   expect(
-    CompatReport.passed(CompatReport.seal({ blocks: 1, fixtures: 1, pin: PIN, lines: [PASSING] })),
+    CompatReport.passed(
+      CompatReport.seal({ blocks: 1, fixtures: 1, pin: PIN, scripts: 1, lines: [PASSING] }),
+    ),
   ).toBe(true);
 });
 
@@ -74,7 +82,7 @@ test("says whether it checked the scripts, or skipped them on a pin that builds 
         blocks: 68,
         fixtures: 2,
         pin: PIN,
-        ...(scripts === undefined ? {} : { scripts }),
+        scripts,
         lines: [FAILING],
       }),
     );

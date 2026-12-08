@@ -8,7 +8,7 @@ function build(gzip: number) {
   const mode = (gzip: number) =>
     Build.seal({ sizes: Sizes.seal({ minified: 0, gzip, brotli: 0 }), library: 0 });
   return BuildResult.seal({
-    imports: Imports.seal({}),
+    imports: Imports.fromEntries([]),
     readsNodeEnv: false,
     production: mode(gzip),
     development: mode(gzip * 2),
@@ -17,8 +17,18 @@ function build(gzip: number) {
 
 test("budgets a base bundle by its size, and any other by what it adds", () => {
   const base = build(1000);
-  const val = Bundle.seal({ name: "Val", base: true, imports: Imports.seal({}), budget: 1024 });
-  const enumBundle = Bundle.seal({ name: "Enum", imports: Imports.seal({}), budget: 500 });
+  const val = Bundle.seal({
+    name: "Val",
+    base: true,
+    imports: Imports.fromEntries([]),
+    budget: 1024,
+  });
+  const enumBundle = Bundle.seal({
+    name: "Enum",
+    base: false,
+    imports: Imports.fromEntries([]),
+    budget: 500,
+  });
 
   expect(BundleSize.budget(BundleSize.create(val, base, base))).toEqual({
     name: "Val",
@@ -35,7 +45,7 @@ test("budgets a base bundle by its size, and any other by what it adds", () => {
 });
 
 describe("problems", () => {
-  const imports = Imports.seal({ "./dist/index.js": ["Val.companion"] });
+  const imports = Imports.fromEntries([["./dist/index.js", ["Val.companion"]]]);
   const kept = (readsNodeEnv: boolean, development: number) => {
     const mode = (minified: number) =>
       Build.seal({ sizes: Sizes.seal({ minified, gzip: 0, brotli: 0 }), library: 10 });
@@ -57,7 +67,7 @@ describe("problems", () => {
 
   test("names a bundle that adds nothing to the base", () => {
     const base = kept(false, 200);
-    const enumBundle = Bundle.seal({ name: "Enum", imports, budget: 500 });
+    const enumBundle = Bundle.seal({ name: "Enum", base: false, imports, budget: 500 });
     const added = (library: number) =>
       BundleSize.create(
         enumBundle,

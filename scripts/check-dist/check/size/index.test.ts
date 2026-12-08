@@ -36,7 +36,7 @@ afterAll(async () => {
 function build(gzip: number) {
   const mode = Build.seal({ sizes: Sizes.seal({ minified: 0, gzip, brotli: 0 }), library: 0 });
   return BuildResult.seal({
-    imports: Imports.seal({}),
+    imports: Imports.fromEntries([]),
     readsNodeEnv: false,
     production: mode,
     development: mode,
@@ -45,7 +45,12 @@ function build(gzip: number) {
 
 function report(gzip: number, claims: Claims, write = false) {
   const base = build(gzip);
-  const val = Bundle.seal({ name: "Val", base: true, imports: Imports.seal({}), budget: 1024 });
+  const val = Bundle.seal({
+    name: "Val",
+    base: true,
+    imports: Imports.fromEntries([]),
+    budget: 1024,
+  });
   return SizeReport.seal({
     measurement: Measurement.seal({
       base,
@@ -80,7 +85,7 @@ test("passes on a claim that --write rewrote", () => {
 });
 
 test("fails on a build that keeps development code and a bundle that adds nothing, before its budgets", () => {
-  const imports = Imports.seal({ "./dist/index.js": ["Val.companion"] });
+  const imports = Imports.fromEntries([["./dist/index.js", ["Val.companion"]]]);
   const result = (gzip: number, library: number, keeps: boolean) => {
     const mode = (minified: number) =>
       Build.seal({ sizes: Sizes.seal({ minified, gzip, brotli: 0 }), library });
@@ -92,8 +97,8 @@ test("fails on a build that keeps development code and a bundle that adds nothin
     });
   };
   const base = result(1000, 10, true);
-  const enumBundle = Bundle.seal({ name: "Enum", imports, budget: 500 });
-  const traitBundle = Bundle.seal({ name: "Trait", imports, budget: 50 });
+  const enumBundle = Bundle.seal({ name: "Enum", base: false, imports, budget: 500 });
+  const traitBundle = Bundle.seal({ name: "Trait", base: false, imports, budget: 50 });
   const kept = "production keeps the development branches: import { Val.companion }";
   const report = SizeReport.seal({
     measurement: Measurement.seal({

@@ -1,11 +1,11 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Result as R } from "@praha/byethrow";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 
-import { SourceExports } from "./round-trip.ts";
+import { RoundTrip, SourceExports } from "./round-trip.ts";
 
 let directory: string;
 
@@ -44,6 +44,26 @@ test.each([
 test("fails on a directory with no `tsconfig.json`", () => {
   const result = SourceExports.read(directory, []);
   expect(R.isFailure(result) && result.error.message).toContain("tsconfig.json");
+});
+
+test("names each export whose comparison fails once, and rethrows an error elsewhere", async () => {
+  const file = await module("export const a = 1;\nexport const b = 2;\n");
+  const read = SourceExports.read(directory, [file]);
+  if (R.isFailure(read)) throw read.error;
+  const project = join(directory, "round-trip", "p");
+  const trip = await RoundTrip.write(read.value, join(directory, "dts"), project);
+  const lines = (await readFile(join(project, "index.ts"), "utf8")).split("\n");
+  const failing = (stdout: string) => async () => {
+    throw Object.assign(new Error("tsc failed"), { stdout });
+  };
+  const at = (line: number) => `round-trip/p/index.ts(${line},1): error TS2344\n`;
+
+  const b = lines.findIndex((line) => line.includes("S0.b")) + 1;
+  await expect(RoundTrip.differs(trip, failing(at(b) + at(b)))).resolves.toEqual(["module.ts: b"]);
+  await expect(RoundTrip.differs(trip, failing(at(1)))).rejects.toThrow("tsc failed");
+  await expect(
+    RoundTrip.differs(trip, failing("error TS5083: Cannot read file 'tsconfig.json'.\n")),
+  ).rejects.toThrow("tsc failed");
 });
 
 async function module(source: string): Promise<string> {
