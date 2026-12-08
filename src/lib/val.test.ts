@@ -2340,6 +2340,18 @@ describe("Val.Record", () => {
     Val.Record.companion<Prices>().implAssoc(({ seal }) => ({ sealed: () => seal }));
   });
 
+  test("has no `implTrait` step, since a record declares no trait", () => {
+    expectTypeOf(Val.Record.companion<Prices>()).not.toHaveProperty("implTrait");
+    expectTypeOf(Val.Record.companion<Prices>().impl(() => ({}))).not.toHaveProperty("implTrait");
+    expectTypeOf(Val.Record.companion<Prices>().implAssoc(() => ({}))).not.toHaveProperty(
+      "implTrait",
+    );
+    // @ts-expect-error a record declares no trait
+    void Val.Record.companion<Prices>().implTrait;
+    // The step stays on a Val's builder.
+    expectTypeOf(Val.companion<Money>()).toHaveProperty("implTrait");
+  });
+
   test("is built by its own companion, and has no `patch`", () => {
     // @ts-expect-error a record is built by `Val.Record.companion`
     Val.companion<Prices>();
