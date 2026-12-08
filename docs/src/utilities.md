@@ -24,8 +24,7 @@ The comparison:
 - ignores keys whose value is `undefined` (`{ a: undefined }` equals `{}`)
 - treats `NaN` as equal to `NaN`, and `-0` as equal to `0`
 
-The first argument fixes the Val type accepted by the second, so comparing values with different
-brands is a type error.
+The two arguments must be Vals of the same type.
 
 `equals` always compares the stored structure. When different inputs mean the same value, normalize
 them in the [seal](custom-constructors.md#normalize-in-the-seal). When the comparison means
@@ -33,7 +32,7 @@ something other than value equality, give it a name in the companion.
 
 ## `Val.of`
 
-Brands a payload with the type named explicitly.
+`Val.of` brands a payload with the type given as its type argument.
 
 ```ts
 import { Val } from "valof";
@@ -43,14 +42,14 @@ type User = Val<"User", { id: string; name: string }>;
 Val.of<User>({ id: "a", name: "alice" });
 ```
 
-If the type has a `seal` of its own, use that instead. **`Val.of` skips the checks as an escape
-hatch**. [Linting](linting.md) reports misuse of it, such as calling `Val.of` on a type that has a
-companion or specifying no type.
+If the type has a companion, use its `seal` instead. **`Val.of` is an escape hatch that skips the
+seal's checks.** [Linting](linting.md) reports misuse of it, such as calling `Val.of` on a type that
+has a companion or omitting the type argument.
 
 ## `Val.unwrap`
 
-A plain, mutable deep copy of the payload, to pass to code that does not know about `readonly`. It
-strips the brand at every depth.
+`Val.unwrap` returns a plain, mutable deep copy of the payload, for code that does not know about
+`readonly`. It strips the brand at every depth.
 
 ```ts
 // @errors: 2339

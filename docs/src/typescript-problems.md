@@ -60,7 +60,7 @@ const changed = Profile.patch(profile, (p) => {
 
 ## Companion objects
 
-A TypeScript type does not create a value namespace. Its functions are usually standalone:
+Typical TypeScript code without classes looks like this:
 
 ```ts
 type User = { id: string; name: string; nickname?: string };
@@ -78,8 +78,9 @@ The type name appears in each function name to keep related functions recognizab
 also repeats the type annotation for its first parameter.
 
 A class provides a namespace for its functions, but also turns each value into a class instance.
-Keeping its instances immutable requires `readonly` on every field and nested property. Its JSON
-shape depends on property enumerability unless you write and maintain a `toJSON` mapping.
+Keeping its instances immutable requires `readonly` on every field and nested property. An instance
+passed through JSON or `structuredClone` becomes a plain object without its methods, so code that
+receives one must rebuild the instance.
 
 A [companion object](adding-functions.md) collects the constructor and functions under the type's
 name while values remain plain data. `Val.companion<V>().impl(() => ({ ... })).build()` creates it.
@@ -104,8 +105,7 @@ the payload, and the seal turns the payload into a Val. A companion has one `sea
 `patch` and the `.implAssoc` members pass their payloads to it.[^noseal] A custom seal returns a
 validated, normalized Val or its failure, so the result type records that parsing succeeded.
 
-Start with `Val.companion<V>()` and register the checks with `.implSeal`. The resulting `.seal`
-returns the value or the seal's failure.
+Start with `Val.companion<V>()` and register the checks with `.implSeal`.
 [Custom Constructors and Invariants](custom-constructors.md) explains schemas, normalization,
 generated fields and `.implAssoc`:
 
@@ -128,19 +128,20 @@ every variant, or `_` for the rest.
 
 ### A hand-written union scatters the set
 
-TypeScript already models a closed set as a discriminated union, and a base type for the fields
+TypeScript already models a closed set as a discriminated union, and an intersection adds the fields
 every variant holds:
 
 ```ts
 type Base = { id: string };
-type Circle = Base & { _tag: "Circle"; r: number };
-type Square = Base & { _tag: "Square"; side: number };
-type Shape = Circle | Square;
+type Circle = { _tag: "Circle"; r: number };
+type Square = { _tag: "Square"; side: number };
+type Shape = Base & (Circle | Square);
 ```
 
-Adding `Triangle` is three edits: a new type, a new arm on the union, and `& Base` again. Forget the
-last one and the declaration still compiles. TypeScript reports it at the first `shape.id`, not at
-the variant missing `& Base`.
+Adding `Triangle` takes two edits, a new type and a new arm on the union. `Circle` alone lacks `id`,
+so the parameter of a function that takes one variant is typed `Base & Circle`. In an enum, a new
+variant is one key in its declaration, and [`VariantOf`](enums.md#use-a-variants-type) includes the
+shared fields.
 
 ### A new variant breaks a `switch` silently
 
@@ -168,14 +169,14 @@ function draw(shape: Shape) {
 }
 ```
 
-A triangle draws nothing, and no type says so. You write the check yourself: `assertNever(shape)`
-under a `default`, and a `break` closing every case. `strict` reports neither a missing case nor a
-missing `break`. `noFallthroughCasesInSwitch` catches the second, and the lint rule
-`switch-exhaustiveness-check`, in typescript-eslint and in Oxlint, catches the first. Both are off
-until you enable them.
+A triangle draws nothing, and no type error reports it. You write the check yourself:
+`assertNever(shape)` under a `default`, and a `break` closing every case. `strict` reports neither a
+missing case nor a missing `break`. `noFallthroughCasesInSwitch` catches the second, and the lint
+rule `switch-exhaustiveness-check`, in typescript-eslint and in Oxlint, catches the first. Both are
+off until you enable them.
 
 Declare variants in `Enum<...>` and create their companion with `Enum.companion<E>().build()`.
-`companion.match(value, handlers)` requires a handler for every variant, or `_` for the rest.
+`Shape.match(value, handlers)` requires a handler for every variant, or `_` for the rest.
 [Enums](enums.md#declare-the-variants) covers shared fields, custom seals and tags:
 
 ```ts
@@ -208,8 +209,8 @@ function greet(greetable: { name: string }): string {
 }
 ```
 
-The parameter is the contract, written again in every function that wants it. Rename a field and the
-type remains valid. The function remains valid. Only a call fails.
+The parameter is the contract, written again in every function that needs it. Rename a field and
+both the type and the function remain valid. Only a call fails.
 
 The error lands away from the type that broke it:
 
@@ -226,9 +227,10 @@ declare const user: User;
 greet(user); // type error: User has no `name` any more
 ```
 
-A companion collects one Val's functions, but does not declare behavior shared by other Vals. A
-trait declares shared fields and functions once. Each implementing Val points to that declaration,
-so a renamed field fails at the Val that broke the contract.
+Where each type extends a named interface, the type declares the contract. A function taking that
+interface still accepts any value holding a `name`.
+
+A companion collects one Val's functions, but does not declare behavior shared by other Vals:
 
 ```ts
 // @errors: 2345
@@ -250,11 +252,14 @@ const admin = Admin.seal({ name: "root", level: 9 });
 User.greet(admin); // type error: greet belongs to User
 ```
 
-`Admin` holds the `name` that `greet` reads, and `User.greet` rejects it anyway. Collecting behavior
-and sharing it are still two different things.
+`Admin` holds the `name` that `greet` reads, yet `User.greet` rejects it. Collecting behavior and
+sharing it are still two different things.
 
-Declare a `Trait`, add it to a Val's third type argument, then register its members with
-`.implTrait`. [Traits](traits.md#declare-what-vals-share) covers defaults, enums and `dyn`:
+A trait declares shared fields and functions once. Each implementing Val lists the trait in its
+type, so a renamed field fails at the Val that broke the contract. A function taking
+[`Impl<Describable>`](traits.md#implement-it-on-a-val) accepts only a Val that declares
+`Describable`. Declare a `Trait`, add it to a Val's third type argument, then register its members
+with `.implTrait`. [Traits](traits.md#declare-what-vals-share) covers defaults, enums and `dyn`:
 
 ```ts
 import { Trait, Val, type Self } from "valof";
@@ -269,4 +274,4 @@ const User = Val.companion<User>()
   .build();
 ```
 
-[^noseal]: A `create` registered with `.implCreate.noseal` skips the seal in production.
+[^noseal]: In production, `create` skips the seal where `.implCreate.noseal` registered it.

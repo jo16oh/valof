@@ -5,7 +5,7 @@
 
 The steps between `Val.companion` and `.build()` replace `seal` or add functions to the companion.
 Write `.implSeal` first, then `.implCreate`. `.impl`, `.implTrait` and `.implAssoc` come next, in
-any order. `.impl` is written once.
+any order. `.impl` may appear only once.
 
 - [Adding Functions to the Companion](adding-functions.md) covers `.impl` and `.implAssoc`.
 - [Custom Constructors and Invariants](custom-constructors.md) covers `.implSeal` and `.implCreate`.
@@ -60,10 +60,9 @@ const changed = Shop.patch(shop, (s) => {
 });
 ```
 
-`patch` passes a draft of the payload to the recipe, the function it takes. An assignment changes
-that field, and every other field stays as it was. A plain object field is a draft too, so an
-assignment can change a field inside it, as `s.owner.contact.email` does. Each assignment must match
-the field's type.
+`patch` passes a draft of the payload to the recipe function. An assignment changes that field, and
+every other field stays as it was. A plain object field is a draft too, so an assignment can change
+a field inside it, as `s.owner.contact.email` does. Each assignment must match the field's type.
 
 A nested Val and an array are read-only in the draft, so assign a new value to their field. Derive a
 nested Val with its own `patch`, so its own seal checks the change:
@@ -88,12 +87,15 @@ Shop.patch(shop, (s) => {
 });
 ```
 
-The recipe runs synchronously. Once it returns, reading or writing the draft throws. An async recipe
-is a type error. So is a recipe whose parameter type makes writable a key the draft keeps read-only,
-such as `(d: { id: string }) => …` where `id` is
-[`Unpatchable`](custom-constructors.md#restrict-the-companion-with-options). Leave the parameter
-type to inference. To reuse a change, write it as a member that calls `patch`, which
-[the function passed to `.impl` receives](adding-functions.md#add-functions-that-take-the-val).
+The recipe runs synchronously, and an async recipe is a type error. Once it returns, reading or
+writing the draft throws.
+
+Leave the parameter type to inference. A recipe whose parameter type declares a key writable where
+the draft keeps it read-only, such as `(d: { id: string }) => …` where `id` is
+[`Unpatchable`](custom-constructors.md#restrict-the-companion-with-options), is a type error.
+
+To reuse a change, write it as a member in
+[`.impl`](adding-functions.md#add-functions-that-take-the-val), which receives `patch`.
 
 Like [`seal`](immutability.md#vals-are-immutable), `patch` reuses what is already inside the Val. It
 copies only the path to what changed, and untouched branches keep their reference identity:
@@ -116,5 +118,5 @@ changed.city === shop.city; // true
 Shop.patch(shop, () => {}) === shop; // true
 ```
 
-Reference comparisons, such as React dependency arrays, can then skip work when their value did not
-change.
+Code that compares by reference, such as a React dependency array, can then skip work when a value
+did not change.

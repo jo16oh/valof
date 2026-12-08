@@ -27,4 +27,4 @@ follow-web-links = true
 "/basics.html" = "val.html"
 "/companion-objects.html" = "adding-functions.html"
 "/companion-objects.html#collect-related-functions-in-a-companion-object" = "adding-functions.html#add-functions-that-take-the-val"
-"/companion-objects.html#patch-object-values" = "default-companion.html#patch-object-values"
+"/companion-objects.html#patch-object-values" = "default-companion.html#derive-a-changed-value-with-patch"

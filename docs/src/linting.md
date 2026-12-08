@@ -19,8 +19,8 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-unimplemented-trait`         | a Trait a Val, an Enum or a variant declares that its companion does not implement                                                               | error   |
 | `no-companion-mismatch`          | a companion, or a variant, bound to a name other than its own                                                                                    | error   |
 | `no-split-companion`             | a companion for a type that another file declares                                                                                                | error   |
-| `no-bypassed-companion`          | a `Val.of` for a type whose companion is how it is built                                                                                         | warning |
-| `no-inferred-val-of`             | a `Val.of` that names no type, taking one from its target                                                                                        | warning |
+| `no-bypassed-companion`          | a `Val.of` for a type whose companion is declared                                                                                                | warning |
+| `no-inferred-val-of`             | a `Val.of` with no type argument, which infers the type from its target                                                                          | warning |
 | `no-internal-import`             | an import or a re-export from `valof/internal/*`                                                                                                 | error   |
 | `no-hidden-shared-state-in-impl` | state declared in a function passed to `.impl`, `.implTrait` or `.implAssoc`                                                                     | warning |
 | `no-aliased-draft`               | a recipe's draft passed to a function, bound to a name, put in an array or an object, or copied by a rest element; a recipe with type parameters | error   |
@@ -31,12 +31,17 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-vague-disable`               | a disable comment leaving out the rules it silences, or its scope                                                                                | error   |
 | `no-unused-disable`              | a disable comment naming a rule that reports nothing there                                                                                       | warning |
 
-A rule warns where the code around the finding still works, and errors where a Val is broken: two
-types the checker stops distinguishing, a name that has to agree with another and does not, or a
-member that the types promise but that runs differently or is missing. `no-vague-disable` errors for
-a reason of its own. A comment naming no rule silences every one, a rule added next year included.
-`no-internal-import` errors for a reason of its own too. Code a project writes never needs
-`valof/internal/*`, and an import from it can break in any release.
+- **Warning**: the code around the finding still works.
+- **Error**: a Val is broken—two types the checker stops distinguishing, a name that has to agree
+  with another and does not, or a member that the types promise but that runs differently or is
+  missing.
+
+Two rules error for reasons of their own:
+
+- `no-vague-disable`: a comment naming no rule silences every rule, including rules added in future
+  releases.
+- `no-internal-import`: project code never needs `valof/internal/*`, and imports from it can break
+  in any release.
 
 The severity is what the [plugin](linting.md#plugin-for-eslint-and-oxlint) sets, and a project can
 give any rule its own. The [command](linting.md#cli) prints every finding the same way and exits 1
@@ -51,7 +56,7 @@ not tree-shaken, and knip does not report it when it becomes unused.
 array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. A union of Vals and a
 function type pass. It is off until a project turns it on.
 
-Name a type meant for a payload with `Payload`. It may appear inside a Valof type, and in the
+Mark a type meant for a payload with `Payload`. It may appear inside a Valof type, and in the
 function passed to `implSeal` or `implCreate`.
 
 ```ts
@@ -75,14 +80,14 @@ Three settings, each off by default, make the rule report more:
 
 ## Disable comments
 
-Silence one line with a comment above it,
+Silence one line with a comment above it:
 
 ```ts,ignore
 // valof-lint-disable-next-line no-unused-member -- public API
 shout: (u) => u.toUpperCase(),
 ```
 
-or a whole file with one anywhere in it:
+Silence a whole file with a comment anywhere in it:
 
 ```ts
 // valof-lint-disable-whole-file no-unused-member -- every export here is public API
@@ -151,16 +156,15 @@ A single file given as the project is refused, because a duplicate brand needs t
 seen.
 
 A `!path` is excluded wherever it is written, and is removed from the run rather than only from the
-report, so what a generated tree declares no longer applies to the rest.
+report.
 
-The plugin and the command keep what they learn from each file in `node_modules/.cache/valof-lint`,
-so a later run parses again only the files that changed. With `VALOF_LINT_CACHE=0`, they keep
-nothing there.
+The plugin and the command cache what they learn from each file in `node_modules/.cache/valof-lint`,
+so a later run only re-parses the files that changed. Set `VALOF_LINT_CACHE=0` to disable the cache.
 
 ## Spreading a Val under `no-misused-spread`
 
 `no-misused-spread`, a type-aware rule in typescript-eslint and in Oxlint, reports
-`{ ...user, extra: 1 }` as spreading a class instance. A Val is a plain object at run time, so the
+`{ ...user, extra: 1 }` as spreading a class instance. A Val is a plain object at runtime, so the
 spread loses nothing. Allow Valof's brand class, `Phantom`:
 
 ```js
@@ -179,7 +183,7 @@ export default [
 
 Oxlint accepts the same option under `typescript/no-misused-spread`.
 
-Oxlint still reports a value typed as a whole enum, such as `Shape`, and both linters report a value
-typed as a trait. The fields of such a value are not all known, so avoid spreading it. Spread the
-variant that [`Shape.match`](enums.md#match-on-the-tag) passes to a handler, and read the fields a
-trait declares by name.
+Oxlint still reports a spread of a value typed as a whole enum, such as `Shape`, and both linters
+report a spread of a value typed as a trait. The fields of such a value are not all known, so avoid
+spreading it. Spread the variant that [`Shape.match`](enums.md#match-on-the-tag) passes to a
+handler, and read the fields a trait declares by name.

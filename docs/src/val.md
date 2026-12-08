@@ -45,8 +45,7 @@ type User = Val<"User", { name: string }>;
 const User = Val.companion<User>().build();
 const user = User.seal({ name: "alice" });
 
-// @ts-expect-error spread drops the brand
-const changed: User = { ...user, name: "bob" };
+const changed: User = { ...user, name: "bob" }; // type error: spread drops the brand
 const resealed = User.seal({ ...user, name: "bob" });
 ```
 
