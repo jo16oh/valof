@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0dfceac6.js";
+            window.path_to_searchindex_js = "searchindex-309dba76.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f1210d80.js"></script>
@@ -187,13 +187,15 @@
                         <h1 id="installation"><a class="header" href="#installation">Installation</a></h1>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">npm</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> install</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> valof</span></span></code></pre>
 
-<p>The recommended compiler options are:</p>
-<ul>
-<li><code>strict</code> (the default since TypeScript 6)</li>
-<li><code>exactOptionalPropertyTypes</code></li>
-</ul>
-<p>Without <code>exactOptionalPropertyTypes</code>, <code>{ a?: string }</code> also accepts <code>undefined</code>, even though JSON
-serialization drops that key.</p>
+<p>The recommended compiler options are <code>strict</code> (the default since TypeScript 6) and
+<code>exactOptionalPropertyTypes</code>. Valof’s types assume both.</p>
+<h2 id="development-and-production"><a class="header" href="#development-and-production">Development and production</a></h2>
+<p>Valof checks more in development: it freezes values, and it throws on a class instance in a payload
+and on a member whose type hides a default or rest parameter. Production skips these checks.</p>
+<p>Development is on unless <code>process.env.NODE_ENV</code> is <code>"production"</code>. In Node, an unset variable counts
+as development. For a browser build, the bundler replaces <code>process.env.NODE_ENV</code>. Vite does this in
+<code>vite dev</code> and <code>vite build</code>. Another bundler has the <code>define</code> option for it. Where there is no
+<code>process</code> and nothing replaces the expression, importing Valof throws <code>process is not defined</code>.</p>
 
                     </main>
 

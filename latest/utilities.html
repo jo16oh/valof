@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0dfceac6.js";
+            window.path_to_searchindex_js = "searchindex-309dba76.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f1210d80.js"></script>
@@ -205,21 +205,20 @@
 <li>ignores keys whose value is <code>undefined</code> (<code>{ a: undefined }</code> equals <code>{}</code>)</li>
 <li>treats <code>NaN</code> as equal to <code>NaN</code>, and <code>-0</code> as equal to <code>0</code></li>
 </ul>
-<p>The first argument fixes the Val type accepted by the second, so comparing values with different
-brands is a type error.</p>
+<p>The two arguments must be Vals of the same type.</p>
 <p><code>equals</code> always compares the stored structure. When different inputs mean the same value, normalize
 them in the <a href="custom-constructors.html#normalize-in-the-seal">seal</a>. When the comparison means
 something other than value equality, give it a name in the companion.</p>
 <h2 id="valof"><a class="header" href="#valof"><code>Val.of</code></a></h2>
-<p>Brands a payload with the type named explicitly.</p>
+<p><code>Val.of</code> brands a payload with the type given as its type argument.</p>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B">Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">of</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">User</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;({ </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">id</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "a"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">name</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "alice"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> });</span></span></code></pre>
 
-<p>If the type has a <code>seal</code> of its own, use that instead. <strong><code>Val.of</code> skips the checks as an escape
-hatch</strong>. <a href="linting.html">Linting</a> reports misuse of it, such as calling <code>Val.of</code> on a type that has a
-companion or specifying no type.</p>
+<p>If the type has a companion, use its <code>seal</code> instead. <strong><code>Val.of</code> is an escape hatch that skips the
+seal’s checks.</strong> <a href="linting.html">Linting</a> reports misuse of it, such as calling <code>Val.of</code> on a type that
+has a companion or omitting the type argument.</p>
 <h2 id="valunwrap"><a class="header" href="#valunwrap"><code>Val.unwrap</code></a></h2>
-<p>A plain, mutable deep copy of the payload, to pass to code that does not know about <code>readonly</code>. It
-strips the brand at every depth.</p>
+<p><code>Val.unwrap</code> returns a plain, mutable deep copy of the payload, for code that does not know about
+<code>readonly</code>. It strips the brand at every depth.</p>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">const</span><span style="--shiki-light:#986801;--shiki-dark:#E5C07B"> post</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> Post</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">seal</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">({ </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">title</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "t"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">tags</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> [</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"a"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">] });</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B">post</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#E45649;--shiki-dark:#E5C07B">tags</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">sort</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">(); </span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// ✗ readonly string[] has no sort</span></span>

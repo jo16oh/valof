@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0dfceac6.js";
+            window.path_to_searchindex_js = "searchindex-309dba76.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f1210d80.js"></script>
@@ -207,6 +207,7 @@
 </thead>
 <tbody>
 <tr><td><code>Val.companion&lt;V, O?&gt;()</code></td><td>starts a companion, with the default seal and the options <code>O</code></td></tr>
+<tr><td><code>Val.Record.companion&lt;R, O?&gt;()</code></td><td>starts a <code>Val.Record</code>’s companion</td></tr>
 <tr><td><code>.implSeal(f)</code></td><td>registers a custom seal</td></tr>
 <tr><td><code>.implCreate(f)</code></td><td>registers a function that creates a payload</td></tr>
 <tr><td><code>.implCreate.noseal(f)</code></td><td>the same, bypassing the seal for a payload it always accepts</td></tr>
@@ -218,7 +219,8 @@
 </table>
 </div>
 <p>Write <code>implSeal</code> first, then <code>implCreate</code>. <code>impl</code>, <code>implTrait</code> and <code>implAssoc</code> come next, in any
-order. <code>implSeal</code>, <code>implCreate</code> and <code>impl</code> are written once, and the other two any number of times.</p>
+order. <code>implSeal</code>, <code>implCreate</code> and <code>impl</code> are written once, <code>implTrait</code> once per trait, and
+<code>implAssoc</code> any number of times.</p>
 <p>The function passed to <code>impl</code>, <code>implTrait</code> and <code>implAssoc</code> receives <code>seal</code>, <code>create</code> and <code>patch</code>,
 including the ones <code>PrivateSeal</code> and <code>PrivateCreate</code> remove from the companion. It receives <code>create</code>
 only where <code>implCreate</code> registered one, and <code>patch</code> only for a Val that holds an object payload.</p>
@@ -232,7 +234,7 @@ only where <code>implCreate</code> registered one, and <code>patch</code> only f
 <tbody>
 <tr><td><code>PrivateSeal</code></td><td>removes <code>seal</code> from the companion</td></tr>
 <tr><td><code>PrivateCreate</code></td><td>removes <code>create</code> from the companion</td></tr>
-<tr><td><code>Unpatchable&lt;K&gt;</code></td><td>excludes keys <code>K</code> from <code>patch</code></td></tr>
+<tr><td><code>Unpatchable&lt;K&gt;</code></td><td>makes keys <code>K</code> read-only in <code>patch</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -246,11 +248,43 @@ only where <code>implCreate</code> registered one, and <code>patch</code> only f
 <tbody>
 <tr><td><code>User.seal(value)</code></td><td>applies the seal registered with <code>.implSeal(f)</code>, or the default one. Removed by <code>PrivateSeal</code></td></tr>
 <tr><td><code>User.seal.nocopy(value)</code></td><td>the same, without copying the payload</td></tr>
-<tr><td><code>User.create(...args)</code></td><td>creates a payload with the function registered with <code>.implCreate(f)</code>, then passes it to the seal</td></tr>
+<tr><td><code>User.create(...args)</code></td><td>creates a payload with the function registered with <code>.implCreate(f)</code>, then passes it to the seal. Removed by <code>PrivateCreate</code></td></tr>
 <tr><td><code>User.create.nocopy(...args)</code></td><td>the same, without copying the payload</td></tr>
-<tr><td><code>User.patch(user, patch)</code></td><td>deeply merges the patch, then seals it. Only for an object payload</td></tr>
+<tr><td><code>User.dyn&lt;Tr&gt;(user)</code></td><td>boxes <code>user</code> with this companion’s implementation of <code>Tr</code>. The box’s <code>value</code> returns <code>user</code>. Only for a type that declares a trait</td></tr>
+<tr><td><code>User.patch(user, recipe)</code></td><td>runs the recipe on a draft of the payload, then seals the result. Only for an object payload</td></tr>
+<tr><td><code>User.patch(recipe)(user)</code></td><td>the same, with the Val last</td></tr>
 <tr><td><code>User.[member](first, ...rest)</code></td><td>runs a member registered with <code>.impl(f)</code>, <code>.implTrait(Tr, f?)</code> or <code>.implAssoc(f)</code></td></tr>
 <tr><td><code>User.[member](...rest)(first)</code></td><td>the same, with the first argument last, for a member taking more than one argument</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="valrecord"><a class="header" href="#valrecord"><code>Val.Record</code></a></h3>
+<p>A <code>Val.Record</code>’s builder takes every step of <code>Val.companion</code> except <code>.implTrait</code>, because a record
+declares no trait. Its companion has no <code>seal</code> and no <code>patch</code>. The seal registered with <code>.implSeal</code>
+receives the object the entries fold into, and the function passed to <code>.implCreate</code> returns entries.
+<code>Val.Record.companion</code> accepts only <code>PrivateCreate</code>, in its second type argument. The function
+passed to <code>impl</code> and <code>implAssoc</code> receives the members below, and <code>create</code> where <code>implCreate</code>
+registered one. <code>Prices</code> stands for a <code>Val.Record</code>’s companion. It has these members:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>API</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Prices.fromEntries(entries)</code></td><td>folds the entries into an object, then passes it to the seal</td></tr>
+<tr><td><code>Prices.create(...args)</code></td><td>creates entries with the function registered with <code>.implCreate(f)</code>, folds them into an object, then passes it to the seal. Removed by <code>PrivateCreate</code></td></tr>
+<tr><td><code>Prices.create.nocopy(...args)</code></td><td>the same, without copying the payload</td></tr>
+<tr><td><code>Prices.set(record, key, value)</code></td><td>returns the record with the value under the key, through the seal</td></tr>
+<tr><td><code>Prices.delete(record, key)</code></td><td>returns the record without the key, through the seal</td></tr>
+<tr><td><code>Prices.has(record, key)</code></td><td>whether the record holds the key</td></tr>
+<tr><td><code>Prices.set(key, value)(record)</code></td><td>the same as <code>set</code>, with the record last</td></tr>
+<tr><td><code>Prices.delete(key)(record)</code></td><td>the same as <code>delete</code>, with the record last</td></tr>
+<tr><td><code>Prices.has(key)(record)</code></td><td>the same as <code>has</code>, with the record last</td></tr>
+<tr><td><code>Prices.keys(record)</code></td><td>the keys, typed <code>Key</code></td></tr>
+<tr><td><code>Prices.values(record)</code></td><td>the values, typed <code>V</code></td></tr>
+<tr><td><code>Prices.entries(record)</code></td><td>the entries, typed <code>[Key, V]</code></td></tr>
+<tr><td><code>Prices.[member](first, ...rest)</code></td><td>runs a member registered with <code>.impl(f)</code> or <code>.implAssoc(f)</code></td></tr>
+<tr><td><code>Prices.[member](...rest)(first)</code></td><td>the same, with the first argument last, for a member taking more than one argument</td></tr>
 </tbody>
 </table>
 </div>
@@ -261,19 +295,15 @@ only where <code>implCreate</code> registered one, and <code>patch</code> only f
 <tr><th>Type</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Val&lt;K, T&gt;</code></td><td>a branded value type</td></tr>
-<tr><td><code>AnyVal</code></td><td>a constraint over any Val</td></tr>
+<tr><td><code>Val&lt;K, T, Tr?&gt;</code></td><td>a branded value type, optionally implementing traits <code>Tr</code></td></tr>
 <tr><td><code>SeedOf&lt;V&gt;</code></td><td>the payload accepted by seals</td></tr>
 <tr><td><code>PayloadOf&lt;V&gt;</code></td><td>the payload, with the brand removed at every depth</td></tr>
-<tr><td><code>Patch&lt;T&gt;</code></td><td>the patch accepted for a payload</td></tr>
+<tr><td><code>Payload&lt;T&gt;</code></td><td>marks a type as meant for a payload, and checks it against the allowed-type rules</td></tr>
 <tr><td><code>Rec&lt;V&gt;</code></td><td>a Val’s reference to itself, in its own payload</td></tr>
-<tr><td><code>CompanionBuilder&lt;V&gt;</code></td><td>a companion’s builder, with the steps it can still take</td></tr>
-<tr><td><code>Companion&lt;V, M&gt;</code></td><td>the companion <code>.build()</code> returns</td></tr>
+<tr><td><code>Val.Record&lt;K, Key, V&gt;</code></td><td>a Val holding a value <code>V</code> under each key <code>Key</code>, as a plain object</td></tr>
 </tbody>
 </table>
 </div>
-<p>You never write the builder and companion types, here or for an enum or a trait. They are exported
-so that your own <code>.d.ts</code> can reference them when you re-export a companion.</p>
 <h2 id="enum-companion-builder"><a class="header" href="#enum-companion-builder">Enum Companion Builder</a></h2>
 <div class="table-wrapper">
 <table>
@@ -286,7 +316,7 @@ so that your own <code>.d.ts</code> can reference them when you re-export a comp
 <tr><td><code>.implSeal(f)</code></td><td>adds a seal. <code>E.seal</code> runs it before the tag selects a variant</td></tr>
 <tr><td><code>.implCreate(f)</code></td><td>registers <code>E.create</code></td></tr>
 <tr><td><code>.implCreate.noseal(f)</code></td><td>the same, bypassing the seal for a payload it always accepts</td></tr>
-<tr><td><code>.impl(f)</code></td><td>adds the members <code>f</code> returns, which take the union</td></tr>
+<tr><td><code>.impl(f)</code></td><td>adds the members <code>f</code> returns, which take the union first</td></tr>
 <tr><td><code>.implTrait(Tr, f?)</code></td><td>implements a trait the enum declares</td></tr>
 <tr><td><code>.implAssoc(f)</code></td><td>adds the members <code>f</code> returns, which do not take the union first</td></tr>
 <tr><td><code>.[VariantName].implSeal(f)</code></td><td>replaces that variant’s seal</td></tr>
@@ -299,9 +329,10 @@ so that your own <code>.d.ts</code> can reference them when you re-export a comp
 </tbody>
 </table>
 </div>
-<p><code>.tag</code> comes first if the enum has a custom tag key. Each variant’s steps follow, in the same order
-as <code>Val.companion</code>‘s. The enum’s steps come after them, in that order. The first enum step removes
-the variants’ steps from the chain.</p>
+<p><code>.tag</code> comes first if the enum has a custom tag key. Each variant’s steps follow, together and in
+the same order as <code>Val.companion</code>’s. The enum’s steps come after them, in that order. Another
+variant’s step removes the steps of the variant before it, and the first enum step removes every
+variant’s steps.</p>
 <p>The function passed to the enum’s <code>impl</code>, <code>implTrait</code> and <code>implAssoc</code> receives <code>E.seal</code>, and
 <code>E.create</code> where the enum’s <code>implCreate</code> registered one. The function passed to a variant’s <code>impl</code>,
 <code>implTrait</code> and <code>implAssoc</code> receives that variant’s <code>seal</code>, <code>create</code> and <code>patch</code>.</p>
@@ -331,16 +362,20 @@ argument. They apply to the enum and every variant. To configure a specific vari
 <tr><td><code>E.match(handlers)(value)</code></td><td>the same, with the value last</td></tr>
 <tr><td><code>E.match(value, { [Otherwise]: f })</code></td><td>the same as <code>_</code>, for an enum with a variant named <code>_</code></td></tr>
 <tr><td><code>E[Tag].match(tag, handlers)</code></td><td>matches on a tag string, the same way</td></tr>
-<tr><td><code>E[Tag].match(handlers)(tag)</code></td><td>the same, with the tag last, for every tag</td></tr>
+<tr><td><code>E[Tag].match(handlers)(tag)</code></td><td>the same, with the tag last</td></tr>
 <tr><td><code>E[Tag].key</code></td><td>the tag field’s name</td></tr>
 <tr><td><code>E.seal(payload)</code></td><td>builds the variant that the payload’s tag selects. Removed by <code>PrivateSeal</code></td></tr>
 <tr><td><code>E.create(...args)</code></td><td>creates a payload with the function registered with <code>.implCreate(f)</code>, then passes it to <code>E.seal</code></td></tr>
 <tr><td><code>E.[member](first, ...rest)</code></td><td>runs a member registered for the union with <code>.impl(f)</code>, <code>.implTrait(Tr, f?)</code> or <code>.implAssoc(f)</code></td></tr>
 <tr><td><code>E.[member](...rest)(first)</code></td><td>the same, with the first argument last, for a member taking more than one argument</td></tr>
 <tr><td><code>E.[VariantName].seal(payload)</code></td><td>builds that variant from a payload including its tag. Removed by <code>PrivateSeal</code></td></tr>
+<tr><td><code>E.[VariantName].seal.nocopy(payload)</code></td><td>the same, without copying the payload</td></tr>
 <tr><td><code>E.[VariantName].create(fields)</code></td><td>writes the tag and passes the payload to that variant’s seal. Removed by <code>PrivateCreate</code></td></tr>
 <tr><td><code>E.[VariantName].create(...args)</code></td><td>the same, with the arguments of the function registered with <code>.[VariantName].implCreate(f)</code></td></tr>
-<tr><td><code>E.[VariantName].patch(value, patch)</code></td><td>derives a value of that variant, keeping the tag</td></tr>
+<tr><td><code>E.[VariantName].create.nocopy(...args)</code></td><td>either <code>create</code>, without copying the payload</td></tr>
+<tr><td><code>E.dyn&lt;Tr&gt;(value)</code> / <code>E.[VariantName].dyn&lt;Tr&gt;(value)</code></td><td>boxes a value with the implementation of a trait the enum, or the variant, declares</td></tr>
+<tr><td><code>E.[VariantName].patch(value, recipe)</code></td><td>derives a value of that variant, keeping the tag</td></tr>
+<tr><td><code>E.[VariantName].patch(recipe)(value)</code></td><td>the same, with the value last</td></tr>
 <tr><td><code>E.[VariantName].[member](first, ...rest)</code></td><td>runs a member registered for that variant with <code>.[VariantName].impl(f)</code>, <code>.[VariantName].implTrait(Tr, f?)</code> or <code>.[VariantName].implAssoc(f)</code></td></tr>
 <tr><td><code>E.[VariantName].[member](...rest)(first)</code></td><td>the same, with the first argument last, for a member taking more than one argument</td></tr>
 </tbody>
@@ -356,13 +391,9 @@ argument. They apply to the enum and every variant. To configure a specific vari
 <tr><td><code>Enum&lt;K, D, X&gt;</code></td><td>a closed set of variants, as one union</td></tr>
 <tr><td><code>Tag&lt;T&gt;</code></td><td>names the tag field, intersected into <code>X</code></td></tr>
 <tr><td><code>VariantOf&lt;E, N&gt;</code></td><td>the type of one variant</td></tr>
-<tr><td><code>SeedFor&lt;E, N&gt;</code></td><td>what that variant’s <code>create</code> takes</td></tr>
+<tr><td><code>SeedOf&lt;VariantOf&lt;E, N&gt;&gt;</code></td><td>the payload accepted by that variant’s seal</td></tr>
 <tr><td><code>SealedPayload&lt;E&gt;</code></td><td>a tagged payload of one variant</td></tr>
-<tr><td><code>VariantsOf&lt;E&gt;</code> / <code>SharedOf&lt;E&gt;</code></td><td>the declared variants, and the shared fields</td></tr>
-<tr><td><code>NameOf&lt;E&gt;</code> / <code>TagOf&lt;E&gt;</code></td><td>the enum’s name, and the tag field’s name</td></tr>
-<tr><td><code>AnyEnum</code></td><td>a constraint over any enum</td></tr>
-<tr><td><code>EnumBuilder&lt;E&gt;</code></td><td>an enum’s builder, with the steps it can still take</td></tr>
-<tr><td><code>EnumCompanion&lt;E&gt;</code></td><td>the enum’s companion <code>.build()</code> returns</td></tr>
+<tr><td><code>VariantsOf&lt;E&gt;</code></td><td>the declared variants</td></tr>
 </tbody>
 </table>
 </div>
@@ -373,14 +404,14 @@ argument. They apply to the enum and every variant. To configure a specific vari
 <tr><th>Step</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Trait.companion&lt;Tr&gt;()</code></td><td>starts the trait’s own implementation</td></tr>
-<tr><td><code>.impl(f)</code></td><td>implements the members <code>f</code> returns, once</td></tr>
+<tr><td><code>Trait.companion&lt;Tr&gt;()</code></td><td>starts a trait’s companion</td></tr>
+<tr><td><code>.impl(f)</code></td><td>implements the members <code>f</code> returns</td></tr>
 <tr><td><code>.implAssoc(f)</code></td><td>adds the members <code>f</code> returns, which do not take a value implementing the trait first</td></tr>
 <tr><td><code>.build()</code></td><td>ends the chain, and returns the companion</td></tr>
 </tbody>
 </table>
 </div>
-<p>Members registered with <code>implAssoc</code> are not copied onto a Val by <code>implTrait</code>.</p>
+<p><code>implTrait</code> does not copy the members registered with <code>implAssoc</code> onto a Val’s companion.</p>
 <h2 id="trait-companion"><a class="header" href="#trait-companion">Trait Companion</a></h2>
 <div class="table-wrapper">
 <table>
@@ -388,7 +419,6 @@ argument. They apply to the enum and every variant. To configure a specific vari
 <tr><th>API</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Tr.dyn(companion, value)</code></td><td>boxes a value with one Val’s implementation</td></tr>
 <tr><td><code>Tr.[member](first, ...rest)</code></td><td>runs a <code>Final</code> member registered with <code>.impl(f)</code>, or one registered with <code>.implAssoc(f)</code></td></tr>
 <tr><td><code>Tr.[member](...rest)(first)</code></td><td>the same, with the first argument last, for a member taking more than one argument</td></tr>
 </tbody>
@@ -402,13 +432,10 @@ argument. They apply to the enum and every variant. To configure a specific vari
 </thead>
 <tbody>
 <tr><td><code>Trait&lt;K, Shape, M&gt;</code></td><td>a contract Vals share</td></tr>
-<tr><td><code>Self</code></td><td>the implementing Val, inside a member’s signature</td></tr>
+<tr><td><code>Impl&lt;Tr&gt;</code></td><td>a value implementing the trait</td></tr>
+<tr><td><code>Self</code></td><td>the implementing Val, as a member’s first parameter</td></tr>
 <tr><td><code>Final&lt;F&gt;</code></td><td>marks a member no Val may replace</td></tr>
-<tr><td><code>Dyn&lt;Tr&gt;</code></td><td>a boxed value, with the concrete type gone</td></tr>
-<tr><td><code>AnyTrait</code></td><td>a constraint over any trait</td></tr>
-<tr><td><code>Members</code></td><td>the members a trait declares</td></tr>
-<tr><td><code>TraitBuilder&lt;Tr&gt;</code></td><td>a trait’s builder, with the steps it can still take</td></tr>
-<tr><td><code>TraitCompanion&lt;Tr&gt;</code></td><td>the trait’s companion <code>.build()</code> returns</td></tr>
+<tr><td><code>Dyn&lt;Tr&gt;</code></td><td>a boxed value, without its concrete type</td></tr>
 </tbody>
 </table>
 </div>

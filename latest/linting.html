@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0dfceac6.js";
+            window.path_to_searchindex_js = "searchindex-309dba76.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f1210d80.js"></script>
@@ -185,7 +185,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="linting"><a class="header" href="#linting">Linting</a></h1>
-<p>Rules for the mistakes the type checker cannot catch. They run as a
+<p>valof-lint reports the mistakes the type checker cannot catch. It runs as a
 <a href="linting.html#plugin-for-eslint-and-oxlint">plugin for ESLint and Oxlint</a>, and as a
 <a href="linting.html#cli">standalone command</a>.</p>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">pnpm</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> add</span><span style="--shiki-light:#986801;--shiki-dark:#D19A66"> -D</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> oxc-parser</span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">   # valof does not install it for you</span></span></code></pre>
@@ -197,45 +197,91 @@
 <tr><th>rule</th><th>reports</th><th>default</th></tr>
 </thead>
 <tbody>
-<tr><td><code>unused-member</code></td><td>a member registered with <code>.impl</code> or <code>.implTrait</code> that nothing reads</td><td>warning</td></tr>
-<tr><td><code>duplicate-brand</code></td><td>a brand string claimed by more than one top-level alias</td><td>error</td></tr>
-<tr><td><code>brand-mismatch</code></td><td>a brand whose last segment is not the name of the type it brands</td><td>error</td></tr>
-<tr><td><code>unnecessary-alias</code></td><td>a type alias that is a second name for a Val, a Trait or an Enum</td><td>error</td></tr>
-<tr><td><code>unimplemented-trait</code></td><td>a Trait a Val or an Enum declares that its companion does not implement</td><td>error</td></tr>
-<tr><td><code>companion-mismatch</code></td><td>a companion, or a variant, bound to a name other than its own</td><td>error</td></tr>
-<tr><td><code>split-companion</code></td><td>a companion for a type that another file declares</td><td>error</td></tr>
-<tr><td><code>bypassed-companion</code></td><td>a <code>Val.of</code> for a type whose companion is how it is built</td><td>warning</td></tr>
-<tr><td><code>unnamed-of</code></td><td>a <code>Val.of</code> that names no type, taking one from its target</td><td>warning</td></tr>
-<tr><td><code>incomplete-disable</code></td><td>a disable comment leaving out the rules it silences, or its scope</td><td>error</td></tr>
-<tr><td><code>unused-disable</code></td><td>a disable comment naming a rule that reports nothing there</td><td>warning</td></tr>
+<tr><td><code>no-unused-member</code></td><td>a member registered with <code>.impl</code>, <code>.implTrait</code> or <code>.implAssoc</code> that nothing reads</td><td>warning</td></tr>
+<tr><td><code>no-duplicate-brand</code></td><td>a brand string claimed by more than one top-level alias</td><td>error</td></tr>
+<tr><td><code>no-brand-mismatch</code></td><td>a brand whose last segment is not the name of the type it brands</td><td>error</td></tr>
+<tr><td><code>no-unnecessary-alias</code></td><td>a type alias that is a second name for a Val, a Trait or an Enum</td><td>error</td></tr>
+<tr><td><code>no-unimplemented-trait</code></td><td>a Trait a Val, an Enum or a variant declares that its companion does not implement</td><td>error</td></tr>
+<tr><td><code>no-companion-mismatch</code></td><td>a companion, or a variant, bound to a name other than its own</td><td>error</td></tr>
+<tr><td><code>no-split-companion</code></td><td>a companion for a type that another file declares</td><td>error</td></tr>
+<tr><td><code>no-bypassed-companion</code></td><td>a <code>Val.of</code> for a type whose companion is declared</td><td>error</td></tr>
+<tr><td><code>no-inferred-val-of</code></td><td>a <code>Val.of</code> with no type argument, which infers the type from its target</td><td>warning</td></tr>
+<tr><td><code>no-internal-import</code></td><td>an import or a re-export from <code>valof/internal/*</code></td><td>error</td></tr>
+<tr><td><code>no-hidden-shared-state-in-impl</code></td><td>state declared in a function passed to <code>.impl</code>, <code>.implTrait</code> or <code>.implAssoc</code></td><td>warning</td></tr>
+<tr><td><code>no-aliased-draft</code></td><td>a recipe’s draft passed to a function, bound to a name, put in an array or an object, or copied by a rest element; a recipe with type parameters</td><td>error</td></tr>
+<tr><td><code>no-detached-variant</code></td><td>a variant bound to a local name without the name of its enum</td><td>warning</td></tr>
+<tr><td><code>no-readonly-payload</code></td><td><code>readonly</code>, <code>Readonly&lt;…&gt;</code> or <code>ReadonlyArray&lt;…&gt;</code> in a Val’s or a variant’s payload</td><td>warning</td></tr>
+<tr><td><code>no-hidden-optional</code></td><td>a default or rest parameter that a member’s type annotation hides</td><td>error</td></tr>
+<tr><td><code>no-data-type-outside-valof</code></td><td>a data type declared outside Valof</td><td>off</td></tr>
+<tr><td><code>no-vague-disable</code></td><td>a disable comment leaving out the rules it silences, or its scope</td><td>error</td></tr>
+<tr><td><code>no-unused-disable</code></td><td>a disable comment naming a rule that reports nothing there</td><td>warning</td></tr>
 </tbody>
 </table>
 </div>
-<p>A rule warns where the code around the finding still works, and errors where a Val is broken: two
-types the checker stops distinguishing, or a name that has to agree with another and does not.
-<code>incomplete-disable</code> errors for a reason of its own. A comment naming no rule silences every one, a
-rule added next year included.</p>
+<ul>
+<li><strong>Warning</strong>: the code around the finding still works.</li>
+<li><strong>Error</strong>: a Val is broken—two types the checker stops distinguishing, a name that has to agree
+with another and does not, a <code>Val.of</code> that skips the seal a companion declares, or a member that
+the types promise but that runs differently or is missing.</li>
+</ul>
+<p>Two rules error for reasons of their own:</p>
+<ul>
+<li><code>no-vague-disable</code>: a comment naming no rule silences every rule, including rules added in future
+releases.</li>
+<li><code>no-internal-import</code>: project code never needs <code>valof/internal/*</code>, and imports from it can break
+in any release.</li>
+</ul>
 <p>The severity is what the <a href="linting.html#plugin-for-eslint-and-oxlint">plugin</a> sets, and a project can
 give any rule its own. The <a href="linting.html#cli">command</a> prints every finding the same way and exits 1
 on any of them.</p>
-<p>A member registered with <code>.impl(() =&gt; ({…}))</code> is not tree-shaken, and knip does not report it when
-it becomes unused.</p>
+<p><code>no-unused-member</code> reports what other tools miss. A member registered with <code>.impl(() =&gt; ({…}))</code> is
+not tree-shaken, and knip does not report it when it becomes unused.</p>
+<h2 id="enforcing-valof-for-data-types"><a class="header" href="#enforcing-valof-for-data-types">Enforcing Valof for data types</a></h2>
+<p><code>no-data-type-outside-valof</code> reports a named data type declared outside Valof: an object type, an
+array, a tuple, a primitive, a utility type such as <code>Pick</code>, or an <code>interface</code>. A union of Vals and a
+function type pass. It is off until a project turns it on.</p>
+<p>Mark a type meant for a payload with <code>Payload</code>. It may appear inside a Valof type, and in the
+function passed to <code>implSeal</code> or <code>implCreate</code>.</p>
+<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">import</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75"> Payload</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75"> PayloadOf</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> } </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">from</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "valof"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> User</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"User"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">id</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">name</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> }&gt;;</span></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Fields</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Payload</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">Omit</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">PayloadOf</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">User</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;, </span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"id"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;&gt;;</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">const</span><span style="--shiki-light:#986801;--shiki-dark:#E5C07B"> User</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">companion</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">User</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;()</span></span>
+<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">  .</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">implCreate</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">((</span><span style="--shiki-light:#383A42;--shiki-light-font-style:inherit;--shiki-dark:#E06C75;--shiki-dark-font-style:italic">fields</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Fields</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">) </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">=&gt;</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> ({ </span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">...</span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">fields</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">id</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> crypto</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">randomUUID</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">() }))</span></span>
+<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">  .</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">build</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">();</span></span></code></pre>
+
+<p>Three settings, each off by default, make the rule report more:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>setting</th><th>reports</th></tr>
+</thead>
+<tbody>
+<tr><td><code>classes</code></td><td>a class, declared or as an expression</td></tr>
+<tr><td><code>constraints</code></td><td>a data shape in a type parameter’s constraint, <code>&lt;T extends { id: string }&gt;</code></td></tr>
+<tr><td><code>extraction</code></td><td>a type taken out of a value: <code>typeof</code>, <code>ReturnType</code>, <code>Awaited</code> and the like</td></tr>
+</tbody>
+</table>
+</div>
 <h2 id="disable-comments"><a class="header" href="#disable-comments">Disable comments</a></h2>
-<p>Silence one line with a comment above it,</p>
-<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// valof-lint-disable-next-line unused-member -- public API</span></span>
+<p>Silence one line with a comment above it:</p>
+<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// valof-lint-disable-next-line no-unused-member -- public API</span></span>
 <span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">shout</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">: (</span><span style="--shiki-light:#383A42;--shiki-light-font-style:inherit;--shiki-dark:#E06C75;--shiki-dark-font-style:italic">u</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">) </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">=&gt;</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> u</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">toUpperCase</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">(),</span></span></code></pre>
 
-<p>or a whole file with one anywhere in it:</p>
-<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// valof-lint-disable-whole-file unused-member -- every export here is public API</span></span>
+<p>Silence a whole file with a comment anywhere in it:</p>
+<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// valof-lint-disable-whole-file no-unused-member -- every export here is public API</span></span>
 <span class="line"><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// valof-lint-disable-all-whole-file -- generated, do not lint</span></span></code></pre>
 
 <p>Name the rules it silences, separated by a space or a comma. The comments follow two rules of their
-own, <code>incomplete-disable</code> and <code>unused-disable</code>, which can be left out of a run or given a severity
+own, <code>no-vague-disable</code> and <code>no-unused-disable</code>, which can be left out of a run or given a severity
 like any other.</p>
 <h2 id="plugin-for-eslint-and-oxlint"><a class="header" href="#plugin-for-eslint-and-oxlint">Plugin for ESLint and Oxlint</a></h2>
-<p>The same rules, one per finding kind. Each rule can be given its own severity, or turned off, by its
-name. The project to read is one setting for all of them, a path or a list of them, and defaults to
-<code>src/**/*.ts</code>. A path starting with <code>!</code> is excluded from it.</p>
+<p>The plugin has the rules in the table above, under the same names. Each rule can be given its own
+severity, or turned off, by its name. <code>recommended</code> leaves <code>no-data-type-outside-valof</code> out. The
+rule’s settings go under <code>settings.valof["no-data-type-outside-valof"]</code>. <code>settings.valof.project</code>
+sets the project to read, for every rule at once. It takes a path or a list of paths, and defaults
+to <code>src/**/*.ts</code>. A path starting with <code>!</code> is excluded from it.</p>
 <p>ESLint needs a parser that reads your TypeScript.</p>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// eslint.config.js</span></span>
 <span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">import</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75"> valof</span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD"> from</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "valof/eslint-plugin"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">;</span></span>
@@ -243,7 +289,7 @@ name. The project to read is one setting for all of them, a path or a list of th
 <span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">export</span><span style="--shiki-light:#E45649;--shiki-dark:#C678DD"> default</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> [</span></span>
 <span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">  {</span></span>
 <span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">    plugins</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">valof</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> },</span></span>
-<span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">    rules</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">...</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B">valof</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">configs</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">recommended</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#C18401;--shiki-dark:#E06C75">rules</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"valof/unused-member"</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "off"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> },</span></span>
+<span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">    rules</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">...</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B">valof</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">configs</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">recommended</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#C18401;--shiki-dark:#E06C75">rules</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"valof/no-unused-member"</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "off"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> },</span></span>
 <span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">    settings</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">valof</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">project</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> [</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"src/**/*.ts"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"!src/generated/**"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">] } },</span></span>
 <span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">  },</span></span>
 <span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">];</span></span></code></pre>
@@ -256,7 +302,7 @@ name. The project to read is one setting for all of them, a path or a list of th
 <span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">export</span><span style="--shiki-light:#E45649;--shiki-dark:#C678DD"> default</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF"> defineConfig</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">({</span></span>
 <span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">  jsPlugins</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> [</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"valof/eslint-plugin"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">],</span></span>
 <span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">  extends</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> [</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B">valof</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">configs</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#C18401;--shiki-dark:#E06C75">recommended</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">],</span></span>
-<span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">  rules</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"valof/unused-member"</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "off"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> },</span></span>
+<span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">  rules</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"valof/no-unused-member"</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "off"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> },</span></span>
 <span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">  settings</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">valof</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">project</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "src"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> } },</span></span>
 <span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">});</span></span></code></pre>
 
@@ -273,15 +319,39 @@ name. The project to read is one setting for all of them, a path or a list of th
 <tbody>
 <tr><td>the first path</td><td>the project to read, a directory or a glob</td></tr>
 <tr><td>the paths after it</td><td>the files to report on, the whole project when there are none</td></tr>
-<tr><td><code>--project</code>, <code>--report-on</code></td><td>the same two by name, in either order. Either can be repeated, and takes <code>!path</code></td></tr>
-<tr><td><code>--no-&lt;rule&gt;</code></td><td>a rule to leave out of the run, by the rule name in the finding</td></tr>
+<tr><td><code>--project</code></td><td>the project, given as a flag, before or after the files. Can be repeated, and takes <code>!path</code></td></tr>
+<tr><td><code>--skip &lt;rule&gt;</code></td><td>a rule to leave out of the run, by the rule name in the finding. Can be repeated</td></tr>
+<tr><td><code>--enable &lt;rule&gt;</code></td><td>a rule off by default, turned on. Any of its settings can follow the rule name after <code>=</code>, separated by commas</td></tr>
 </tbody>
 </table>
 </div>
 <p>A single file given as the project is refused, because a duplicate brand needs the other alias to be
 seen.</p>
 <p>A <code>!path</code> is excluded wherever it is written, and is removed from the run rather than only from the
-report, so what a generated tree declares no longer applies to the rest.</p>
+report.</p>
+<p>The plugin and the command cache what they learn from each file in <code>node_modules/.cache/valof-lint</code>,
+so a later run only re-parses the files that changed. Set <code>VALOF_LINT_CACHE=0</code> to disable the cache.</p>
+<h2 id="spreading-a-val-under-no-misused-spread"><a class="header" href="#spreading-a-val-under-no-misused-spread">Spreading a Val under <code>no-misused-spread</code></a></h2>
+<p><code>no-misused-spread</code>, a type-aware rule in typescript-eslint and in Oxlint, reports
+<code>{ ...user, extra: 1 }</code> as spreading a class instance. A Val is a plain object at runtime, so the
+spread loses nothing. Allow Valof’s brand class, <code>Phantom</code>:</p>
+<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// eslint.config.js</span></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">export</span><span style="--shiki-light:#E45649;--shiki-dark:#C678DD"> default</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> [</span></span>
+<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">  {</span></span>
+<span class="line"><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">    rules</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> {</span></span>
+<span class="line"><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">      "@typescript-eslint/no-misused-spread"</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> [</span></span>
+<span class="line"><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">        "error"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">,</span></span>
+<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">        { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">allow</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> [{ </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">from</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "package"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">package</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "valof"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">name</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "Phantom"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> }] },</span></span>
+<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">      ],</span></span>
+<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">    },</span></span>
+<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">  },</span></span>
+<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">];</span></span></code></pre>
+
+<p>Oxlint accepts the same option under <code>typescript/no-misused-spread</code>.</p>
+<p>Oxlint still reports a spread of a value typed as a whole enum, such as <code>Shape</code>, and both linters
+report a spread of a value typed as a trait. The fields of such a value are not all known, so avoid
+spreading it. Spread the variant that <a href="enums.html#match-on-the-tag"><code>Shape.match</code></a> passes to a
+handler, and read the fields a trait declares by name.</p>
 
                     </main>
 

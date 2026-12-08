@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0dfceac6.js";
+            window.path_to_searchindex_js = "searchindex-309dba76.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f1210d80.js"></script>
@@ -185,37 +185,79 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="allowed-types"><a class="header" href="#allowed-types">Allowed Types</a></h1>
-<p>Only three things can be a payload:</p>
+<p>Only these can be a payload:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th></th><th></th></tr>
+<tr><th>Type</th><th>Allowed</th></tr>
 </thead>
 <tbody>
-<tr><td>Primitives</td><td><code>string</code> / <code>number</code> / <code>boolean</code> / <code>null</code> (below the top level)</td></tr>
-<tr><td>Arrays</td><td><code>allowed[]</code>, or a tuple: <code>[allowed, allowed]</code></td></tr>
-<tr><td>Objects</td><td><code>{ k: allowed }</code>, or <code>Record&lt;string, allowed&gt;</code></td></tr>
+<tr><td><code>string</code></td><td>anywhere</td></tr>
+<tr><td><code>number</code></td><td>anywhere</td></tr>
+<tr><td><code>boolean</code></td><td>anywhere</td></tr>
+<tr><td><code>bigint</code></td><td>anywhere</td></tr>
+<tr><td><code>null</code></td><td>in a field or an element</td></tr>
+<tr><td><code>undefined</code></td><td>in a field</td></tr>
+<tr><td><code>allowed[]</code></td><td>anywhere</td></tr>
+<tr><td><code>[allowed, allowed]</code></td><td>anywhere, as a tuple</td></tr>
+<tr><td><code>{ k: allowed }</code></td><td>anywhere, with every key listed</td></tr>
+<tr><td>a Val</td><td>in a field or an element</td></tr>
 </tbody>
 </table>
 </div>
-<p>A Val is itself one of these, so Vals nest. A tuple keeps its positions and its length. One with a
-rest element (<code>[string, ...number[]]</code>) reads as an array instead, since a fixed length is what
-distinguishes the two.</p>
+<p>A record keyed by any string, such as <code>Record&lt;string, Money&gt;</code>, is not a payload. Declare a
+<a href="patterns.html#map--set"><code>Val.Record</code></a> for it.</p>
+<p>Since <a href="utilities.html#equals"><code>equals</code></a> compares structurally, a field has these limits:</p>
+<ul>
+<li>A field holding a Val may be a union only with <code>null</code> or <code>undefined</code>, as <code>User | null</code>.</li>
+<li>A field cannot hold an <a href="traits.html#implement-it-on-a-val"><code>Impl</code></a>.</li>
+</ul>
+<p>In a field typed <code>Dollar | Yen</code>, <code>equals</code> would find a <code>Dollar</code> of 1 equal to a <code>Yen</code> of 1. Declare
+an <a href="enums.html">enum</a> of those types instead of their union. Its tag distinguishes the variants. An
+<code>Impl</code> field has the same problem, since any Val implementing its trait fits it.</p>
+<p>In a field that holds no Val, a union may combine <code>null</code>, primitives and arrays, or <code>null</code>,
+primitives and one object type, as <code>string[] | null</code>, <code>string | string[]</code> or <code>string[] | number[]</code>.
+A union of two object types, or of an array and an object type, is rejected.</p>
+<ul>
+<li><strong>Every key is required.</strong> Type a field that may hold nothing as <code>T | undefined</code> or <code>T | null</code>, so
+the key stays present on the value.</li>
+<li><strong>Defaulting <code>undefined</code> fields.</strong> Where a payload has many <code>T | undefined</code> fields that callers
+usually pass as <code>undefined</code>, a <a href="custom-constructors.html#generate-fields-with-create"><code>create</code></a> can
+set those fields so callers pass only the other fields.</li>
+<li><strong>No <code>undefined</code> in arrays.</strong> An array element cannot be <code>undefined</code>, since <code>JSON.stringify</code>
+writes it as <code>null</code> without an error.</li>
+<li><strong>Fixed-length tuples.</strong> A tuple keeps its positions and its length. For a tuple whose last
+elements may be missing, declare a union of tuples, as
+<code>[number, number] | [number, number, number]</code>.</li>
+</ul>
+<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Profile</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"Profile"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">name</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">bio</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF"> |</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> undefined</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> }&gt;; </span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// ✓</span></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Draft</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"Draft"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">name</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">bio</span><span style="--shiki-light:#0184BC;--shiki-dark:#C678DD">?</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> }&gt;; </span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// a key cannot be optional</span></span></code></pre>
+
+<p>A payload cannot contain a type parameter, and a Val’s brand cannot be one.</p>
+<p>To declare several Vals with the same payload, share it with <code>Payload</code>:</p>
+<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">import</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75"> Payload</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> } </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">from</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "valof"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Contact</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Payload</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;{ </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">name</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">email</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> }&gt;;</span></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Customer</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"Customer"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">Contact</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;;</span></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Supplier</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"Supplier"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">Contact</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;;</span></span></code></pre>
+
 <h2 id="write-the-payload-plain"><a class="header" href="#write-the-payload-plain">Write the payload plain</a></h2>
 <p><code>Val</code> makes the payload deeply readonly on its own, so <code>readonly</code> in the definition changes nothing
 about the value. Writing it makes <a href="utilities.html#valunwrap"><code>Val.unwrap</code></a> return a readonly payload,
 which is what <code>unwrap</code> exists to avoid.</p>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Post</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"Post"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">tags</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">[] }&gt;; </span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// not `readonly string[]`</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B">post</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">tags</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// readonly string[] all the same</span></span>
+<span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B">post</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">tags</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// still readonly string[]</span></span>
 <span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B">Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">unwrap</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">(</span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">post</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">).</span><span style="--shiki-light:#E45649;--shiki-dark:#E5C07B">tags</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">sort</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">(); </span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// ✓ returns a mutable `string[]`</span></span></code></pre>
 
 <h2 id="classes-and-functions"><a class="header" href="#classes-and-functions">Classes and functions</a></h2>
-<p>Neither a class instance nor a function can be a payload. <code>Date</code>, <code>Temporal</code>, <code>Map</code> and <code>Set</code> are
-all classes. See <a href="patterns.html#dates">Dates</a> and <a href="patterns.html#map--set">Map / Set</a> instead.
-TypeScript rejects them, on the first use of the Val rather than on the <code>type</code> line.</p>
-<p>A class of plain fields is the one TypeScript cannot distinguish from an object, and sealing one
-throws in development.</p>
+<p>Neither a class instance nor a function can be a payload. <code>Date</code>, the <code>Temporal</code> types, <code>Map</code> and
+<code>Set</code> are all classes. See <a href="patterns.html#dates">Dates</a> and <a href="patterns.html#map--set">Map / Set</a> instead.</p>
+<p>Because TypeScript is structurally typed, the type checker cannot reject every class. <code>seal</code> accepts
+an instance of any class whose fields match the payload, and a payload type can name a class with no
+methods as a field’s type. The copy that <code>seal</code> and <code>patch</code> make would drop a getter, and the types
+do not show which classes have one, so sealing any class instance throws in
+<a href="installation.html#development-and-production">development</a>.</p>
 <h2 id="a-type-that-references-itself"><a class="header" href="#a-type-that-references-itself">A type that references itself</a></h2>
 <p>A tree holds trees. Write the self-reference as <code>Rec&lt;Tree&gt;</code>.</p>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Tree</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"Tree"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">value</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> number</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">children</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Rec</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">Tree</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;[] }&gt;;</span></span>
@@ -228,10 +270,8 @@ throws in development.</p>
 
 <p><code>Rec</code> is erased. The value holds a <code>Tree</code>, and the constructor takes one. It exists for the
 declaration alone.</p>
-<p>Without it the declaration compiles and the first use of the type fails.</p>
-<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Tree</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"Tree"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">value</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> number</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">children</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Tree</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">[] }&gt;;</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">const</span><span style="--shiki-light:#986801;--shiki-dark:#E5C07B"> Tree</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">companion</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">Tree</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;().</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">build</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">();</span></span></code></pre>
+<p>Without it, the declaration is a type error.</p>
+<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Tree</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"Tree"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">value</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> number</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">children</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Tree</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">[] }&gt;;</span></span></code></pre>
 
 
                     </main>
