@@ -555,15 +555,15 @@ type DeepReadonlyValue<
  * `null` or a primitive beside one other kind, which only a field can hold. The rest is not split
  * again, because comparing it over a type parameter never ends (TS2321).
  */
-type Mixed<T, Arg extends Position, Split> = Split extends true
-  ?
-      | Extract<T, Primitive>
-      | (IsRec<Exclude<T, Primitive>> extends true
-          ? Exclude<T, Primitive> extends Rec<infer V>
-            ? V
-            : never
-          : DeepReadonlyValue<Exclude<T, Primitive>, Arg, false>)
-  : T;
+type Mixed<T, Arg extends Position, Split> = Split extends true ? MixedSplit<T, Arg> : T;
+
+type MixedSplit<T, Arg extends Position> =
+  | Extract<T, Primitive>
+  | (IsRec<Exclude<T, Primitive>> extends true
+      ? Exclude<T, Primitive> extends Rec<infer V>
+        ? V
+        : never
+      : DeepReadonlyValue<Exclude<T, Primitive>, Arg, false>);
 
 /**
  * An empty object as an argument. `{}` takes every value but `null` and `undefined`. This rejects
