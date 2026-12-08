@@ -1,18 +1,17 @@
 import { Val } from "#valof";
 
-export type Imports = Val<"Imports", Record<string, string[]>>;
-export const Imports = Val.companion<Imports>()
-  .impl(({ seal }) => ({
-    names: (imports) => Object.values(imports).flat(),
+/** The names a bundle imports, keyed by the module they come from. */
+export type Imports = Val.Record<"Imports", string, string[]>;
+export const Imports = Val.Record.companion<Imports>()
+  .impl(({ values, entries, fromEntries }) => ({
+    names: (imports) => values(imports).flat(),
     merge: (imports, other: Imports) => {
-      const merged: Record<string, string[]> = {};
-      for (const source of [imports, other]) {
-        for (const [module, names] of Object.entries(source)) {
-          merged[module] = [...new Set([...(merged[module] ?? []), ...names])];
-        }
+      const merged = new Map<string, string[]>();
+      for (const [module, names] of [...entries(imports), ...entries(other)]) {
+        merged.set(module, [...new Set([...(merged.get(module) ?? []), ...names])]);
       }
 
-      return seal(merged);
+      return fromEntries(merged);
     },
   }))
   .build();
@@ -22,7 +21,7 @@ export type Bundle = Val<
   {
     name: string;
     /** A base bundle is capped by its whole size, any other by what it adds to the base. */
-    base?: boolean;
+    base: boolean;
     imports: Imports;
     budget: number;
   }

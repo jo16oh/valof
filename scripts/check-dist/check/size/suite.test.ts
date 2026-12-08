@@ -6,7 +6,7 @@ import { Measurement } from "./suite.ts";
 
 function build(names: string[], production: Sizes, development: Sizes) {
   return BuildResult.seal({
-    imports: Imports.seal({ "./dist/index.js": names }),
+    imports: Imports.fromEntries([["./dist/index.js", names]]),
     readsNodeEnv: true,
     production: Build.seal({ sizes: production, library: 0 }),
     development: Build.seal({ sizes: development, library: 0 }),
@@ -25,7 +25,12 @@ test("prints each build's sizes, then each bundle's budget", () => {
     Sizes.seal({ minified: 4200, gzip: 1700, brotli: 1520 }),
   );
   const val = Bundle.seal({ name: "Val", base: true, imports: base.imports, budget: 1024 });
-  const enumBundle = Bundle.seal({ name: "Enum", imports: enumBuild.imports, budget: 640 });
+  const enumBundle = Bundle.seal({
+    name: "Enum",
+    base: false,
+    imports: enumBuild.imports,
+    budget: 640,
+  });
   const measurement = Measurement.seal({
     base,
     bundles: [BundleSize.create(val, base, base), BundleSize.create(enumBundle, enumBuild, base)],

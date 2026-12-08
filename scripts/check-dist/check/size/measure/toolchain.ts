@@ -136,7 +136,7 @@ async function compileEntry(
 ): R.ResultAsync<Compiled, NoChunkError | CompileError> {
   const written = await attempt(mode, "writing the entry", () => {
     const content = pipe(
-      Object.entries(imports).map(
+      Imports.entries(imports).map(
         ([module, names]) =>
           // `Val.companion` imports `Val` and reads one member, leaving the rest to tree-shaking.
           `import { ${[...new Set(names.map((name) => name.split(".")[0]))].join(", ")} } from ${JSON.stringify(fileURLToPath(new URL(module, REPOSITORY)))};`,

@@ -30,16 +30,15 @@ async function main(): Promise<void> {
   process.exitCode = await run([
     ...(size
       ? [
-          Check.dyn(
-            SizeCheck,
+          SizeCheck.dyn<Check>(
             SizeCheck.create({ suite: SUITE, claimed: [...CLAIMED], release, write }),
           ),
         ]
       : []),
     ...(types
-      ? [Check.dyn(TypesCheck, TypesCheck.create({ budgets: TYPES_BUDGETS, line: TYPES_LINE }))]
+      ? [TypesCheck.dyn<Check>(TypesCheck.create({ budgets: TYPES_BUDGETS, line: TYPES_LINE }))]
       : []),
-    ...(compat ? [Check.dyn(CompatCheck, CompatCheck.create({ release, lines: [...LINES] }))] : []),
+    ...(compat ? [CompatCheck.dyn<Check>(CompatCheck.create({ release, lines: [...LINES] }))] : []),
   ]);
 }
 
@@ -48,36 +47,41 @@ const SUITE = Suite.seal([
   Bundle.seal({
     name: "Val",
     base: true,
-    imports: Imports.seal({ "./dist/index.js": ["Val.companion"] }),
+    imports: Imports.fromEntries([["./dist/index.js", ["Val.companion"]]]),
     budget: 1331,
   }),
   Bundle.seal({
     name: "Equals",
-    imports: Imports.seal({ "./dist/index.js": ["equals"] }),
+    base: false,
+    imports: Imports.fromEntries([["./dist/index.js", ["equals"]]]),
     budget: 256,
   }),
   Bundle.seal({
     name: "Trait",
-    imports: Imports.seal({ "./dist/index.js": ["Trait.companion"] }),
+    base: false,
+    imports: Imports.fromEntries([["./dist/index.js", ["Trait.companion"]]]),
     budget: 256,
   }),
   Bundle.seal({
     name: "Enum",
-    imports: Imports.seal({ "./dist/index.js": ["Enum.companion"] }),
+    base: false,
+    imports: Imports.fromEntries([["./dist/index.js", ["Enum.companion"]]]),
     budget: 640,
   }),
   Bundle.seal({
     name: "Equals + Enum + Trait",
-    imports: Imports.seal({
-      "./dist/index.js": ["equals", "Enum.companion", "Trait.companion"],
-    }),
+    base: false,
+    imports: Imports.fromEntries([
+      ["./dist/index.js", ["equals", "Enum.companion", "Trait.companion"]],
+    ]),
     budget: 1024,
   }),
   Bundle.seal({
     name: "All",
-    imports: Imports.seal({
-      "./dist/index.js": ["equals", "Val.of", "Val.unwrap", "Enum.companion", "Trait.companion"],
-    }),
+    base: false,
+    imports: Imports.fromEntries([
+      ["./dist/index.js", ["equals", "Val.of", "Val.unwrap", "Enum.companion", "Trait.companion"]],
+    ]),
     budget: 1024,
   }),
 ]);

@@ -39,7 +39,7 @@ export type CompatReport = Val<
     fixtures: number;
     pin: string;
     /** How many scripts were checked, or nothing where the pin builds a different `dist`. */
-    scripts?: number;
+    scripts: number | undefined;
     lines: LineResult[];
   },
   Report
@@ -79,7 +79,6 @@ export const CompatReport = Val.companion<CompatReport>()
 export type CompatCheck = Val<
   "CompatCheck",
   {
-    name: string;
     release: boolean;
     /** The TypeScript lines to typecheck on, by their aliases in `node_modules`. */
     lines: string[];
@@ -133,13 +132,12 @@ export const CompatCheck = Val.companion<CompatCheck>()
       );
 
       return R.succeed(
-        Report.dyn(
-          CompatReport,
+        CompatReport.dyn<Report>(
           CompatReport.seal({
             blocks: blocks.length,
             fixtures: fixtures.length,
             pin,
-            ...(current ? { scripts: importers.length } : {}),
+            scripts: current ? importers.length : undefined,
             lines: results,
           }),
         ),
