@@ -13,7 +13,6 @@ import {
   associated,
   type AnyVal,
   type AssocMembers,
-  type CallBuildFirst,
   type Checked,
   type Code,
   type DeepReadonly,
@@ -212,7 +211,7 @@ type Single<Tr> = {
 type UnionMessage =
   "a union of traits is not a trait; write `Impl<A> | Impl<B>` for a value implementing either";
 
-/** One trait, not several intersected, as {@link Dyn} and {@link companion} take it. */
+/** One trait, not several intersected, as {@link companion} and `implTrait` take it. */
 export type LoneTrait<Tr> = Kind<Tr> & AnyTrait & Lone<Tr> & Single<Tr>;
 
 // The key is the error message. For an intersection, the checker reports the key as missing from it.
@@ -228,7 +227,7 @@ type Lone<Tr> = {
 
 type BrandNames<Tr> = keyof BrandsOf<Tr>;
 
-type LoneMessage = "`Dyn` and `Trait.companion` take one trait; write one for each trait";
+type LoneMessage = "`Trait.companion` and `implTrait` take one trait; write one for each trait";
 
 /** Any value implementing a trait, as a constraint. */
 export type AnyImpl = TraitPhantom<unknown>;
@@ -380,8 +379,8 @@ type Declarable<Shape, M extends Members> = {
  * vtable passed rather than looked up. The concrete Val is gone, which is what lets values of
  * different types share an array.
  *
- * The trait's fields read straight off it, so a box goes anywhere the trait does: a function
- * taking `Impl<Greetable>` accepts one.
+ * It holds the trait's members and `value`, nothing else. Read a field through `box.value`, and
+ * pass `box.value` to a function taking `Impl<Greetable>`, since a box is not one.
  *
  * Not a Val, and not the value either: it is a proxy, so it has its own identity. It has no
  * `equals` and no `patch`, and a payload cannot hold one.
@@ -428,7 +427,7 @@ type Disagreeing<Tr extends AnyTrait> = {
 export type TraitHost = { readonly [Traits]: Members };
 
 /**
- * What the trait's `.build()` returns: `dyn`, the members declared {@link Final}, and the
+ * What the trait's `.build()` returns: the members declared {@link Final}, and the
  * `.implAssoc` members. A member a Val may replace is not on it. Call such a member through
  * the Val's companion or a {@link Dyn}.
  */
@@ -524,10 +523,9 @@ export type TraitBuilder<
 
 /** The steps a {@link TraitBuilder} has in every state. */
 export interface TraitSteps<Tr extends LoneTrait<Tr>, G, A, Open> {
-  readonly dyn: CallBuildFirst;
   /**
-   * Closes the chain and returns the companion. The builder holds the steps alone: `dyn` and the
-   * members are the companion's.
+   * Closes the chain and returns the companion. The builder holds the steps alone: the members
+   * are the companion's.
    */
   build: () => TraitCompanion<Tr, G, A>;
   /**
