@@ -1336,6 +1336,16 @@ type Supplied<V extends AnyVal, N, F, O extends Options> = CreateMethod<V, N, F>
     ? CollectionMethods<V, F>
     : SealMethod<V, F> & PatchMethod<V, F, O>);
 
+// A Val whose payload is not known to be a record can declare a trait: `any` and `never` fit
+// `Collection`, and a builder over `any`, as an unresolved import gives, keeps the step.
+type CanDeclareTrait<V extends AnyVal> = 0 extends 1 & Declared<V>
+  ? true
+  : [Declared<V>] extends [never]
+    ? true
+    : [Declared<V>] extends [Collection]
+      ? false
+      : true;
+
 /** The steps a companion has taken. The first two are the first half of the chain. */
 type Taken = "implSeal" | "implCreate" | "impl" | "implTrait" | "implAssoc";
 
@@ -1421,21 +1431,24 @@ export type CompanionBuilder<
         supplied: NoInfer<Supplied<V, N, F, O>>,
       ) => Grown<keyof T | keyof A | RecordNames<V>, M> & LooseArity<M> & ThisType<undefined>,
     ) => CompanionBuilder<V, N, F, O, T, D | "implAssoc", A & M>;
-    /**
-     * Implements a trait the type declares. A function passed as the second argument returns the
-     * members the trait leaves open, with their first parameter fixed to the Val as everywhere
-     * else; a trait that leaves none takes no second argument.
-     *
-     * A member the trait declared {@link Final} is not returned here. It arrives unchanged, and
-     * nothing can override it.
-     *
-     * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
-     */
-    implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, V>>(
-      trait: Takes<V, Tr, T & A, Complete<Tr, G>>,
-      ...impl: Passes<Tr, G, I, Supplied<V, N, F, O>>
-    ) => CompanionBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "implTrait", A>;
-  };
+  } & (CanDeclareTrait<V> extends true
+    ? {
+        /**
+         * Implements a trait the type declares. A function passed as the second argument returns the
+         * members the trait leaves open, with their first parameter fixed to the Val as everywhere
+         * else; a trait that leaves none takes no second argument.
+         *
+         * A member the trait declared {@link Final} is not returned here. It arrives unchanged, and
+         * nothing can override it.
+         *
+         * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
+         */
+        implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, V>>(
+          trait: Takes<V, Tr, T & A, Complete<Tr, G>>,
+          ...impl: Passes<Tr, G, I, Supplied<V, N, F, O>>
+        ) => CompanionBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "implTrait", A>;
+      }
+    : unknown);
 
 /**
  * The steps that set up the gates. A step already taken is gone, and one written too late takes
