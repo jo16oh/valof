@@ -474,11 +474,21 @@ export type DynStep<V, Held, Elsewhere extends string, Split extends string = El
 ) => Boxed<Tr>;
 
 /**
- * The traits of `V` whose every member `T` holds: those `implTrait` registered. A companion boxes only these.
+ * The traits of `V` that declare members and whose every member `T` holds: those `implTrait`
+ * registered. A companion boxes only these.
+ *
+ * A trait with no members is left out. Every companion holds all of none, so the check cannot tell
+ * whether `implTrait` ran, and a box of it would hold nothing to call.
  */
 export type ImplementedOf<V, T> =
   V extends TraitPhantom<infer B>
-    ? { [K in keyof B]: [keyof B[K]] extends [keyof T] ? K : never }[keyof B]
+    ? {
+        [K in keyof B]: [keyof B[K]] extends [never]
+          ? never
+          : [keyof B[K]] extends [keyof T]
+            ? K
+            : never;
+      }[keyof B]
     : never;
 
 /**
