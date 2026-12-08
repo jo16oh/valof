@@ -30,9 +30,14 @@
       allowedVersions: "/^7\\.1\\.\\d+(-(beta|rc)(\\.\\d+)?)?$/",
     },
     {
-      // The catalog's `vite` is `@voidzero-dev/vite-plus-core`, released together with vite-plus.
-      // A minor or patch already goes into the group of all non-major updates.
-      matchPackageNames: ["vite-plus", "@voidzero-dev/vite-plus-core"],
+      // The catalog's `vite` is `@voidzero-dev/vite-plus-core`, which must be the version of
+      // vite-plus. Its own releases are numbered apart from vite-plus, so a bump on its own breaks
+      // `vp run check-dist`. It is updated by hand together with vite-plus.
+      matchDepNames: ["vite"],
+      enabled: false,
+    },
+    {
+      matchPackageNames: ["vite-plus"],
       matchUpdateTypes: ["major"],
       groupName: "vite-plus",
     },
