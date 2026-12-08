@@ -46,8 +46,7 @@ export type RoundTrip = Val<
   "RoundTrip",
   {
     project: string;
-    /** Each export's name, such as `fixture-builders.ts: traitImpl`, keyed by the line that compares it. */
-    exports: Record<string, string>;
+    exports: ExportNames;
   }
 >;
 export const RoundTrip = Val.companion<RoundTrip>()
@@ -100,7 +99,9 @@ export const RoundTrip = Val.companion<RoundTrip>()
 
       return seal({
         project,
-        exports: Object.fromEntries(comparisons.map(({ name }, i) => [head.length + i + 1, name])),
+        exports: ExportNames.fromEntries(
+          comparisons.map(({ name }, i) => [String(head.length + i + 1), name]),
+        ),
       });
     },
   }))
@@ -217,13 +218,17 @@ const ModuleExports = Val.companion<ModuleExports>()
   }))
   .build();
 
+/** Each export's name, such as `fixture-builders.ts: traitImpl`, keyed by the line that compares it. */
+type ExportNames = Val.Record<"ExportNames", string, string>;
+const ExportNames = Val.Record.companion<ExportNames>().build();
+
 type Export = Val<
   "Export",
   {
     name: string;
     value: boolean;
     /** How many type parameters it takes, where the name is a type too. */
-    parameters?: number;
+    parameters: number | undefined;
   }
 >;
 const Export = Val.companion<Export>()
@@ -254,7 +259,9 @@ const Export = Val.companion<Export>()
       }
       const parameters = Math.max(0, ...declared.map((list) => list.length));
 
-      return R.succeed(seal({ name: exported.name, value, ...(type ? { parameters } : {}) }));
+      return R.succeed(
+        seal({ name: exported.name, value, parameters: type ? parameters : undefined }),
+      );
     },
   }))
   .build();

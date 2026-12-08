@@ -12,7 +12,7 @@ export async function run(checks: readonly Dyn<Check>[]): Promise<number> {
   const summary: string[] = [];
   let failed = false;
   for (const check of checks) {
-    console.log(`\n# ${check.name}\n`);
+    console.log(`\n# ${check.value.name}\n`);
     // oxlint-disable-next-line no-await-in-loop -- one at a time, see above
     const result = await R.try({ try: () => check.run(), catch: (error) => error as Error });
     const report = R.isFailure(result) ? result : result.value;
@@ -25,7 +25,7 @@ export async function run(checks: readonly Dyn<Check>[]): Promise<number> {
     // A check that could not report failed too.
     const passed = R.isSuccess(report) && report.value.passed();
     failed ||= !passed;
-    summary.push(`  ${check.name.padEnd(6)}  ${passed ? "pass" : "fail"}`);
+    summary.push(`  ${check.value.name.padEnd(6)}  ${passed ? "pass" : "fail"}`);
   }
 
   console.log();

@@ -51,9 +51,9 @@ export const Counts = Val.companion<Counts>()
   }))
   .impl(({ patch }) => ({
     above: (counts, baseline: Counts) =>
-      patch(counts, {
-        types: counts.types - baseline.types,
-        instantiations: counts.instantiations - baseline.instantiations,
+      patch(counts, (draft) => {
+        draft.types -= baseline.types;
+        draft.instantiations -= baseline.instantiations;
       }),
   }))
   .build();
@@ -155,7 +155,6 @@ export const TypesReport = Val.companion<TypesReport>()
 export type TypesCheck = Val<
   "TypesCheck",
   {
-    name: string;
     budgets: TypesBudgets;
     /** The TypeScript line the counts come from, by its alias in `node_modules`. */
     line: string;
@@ -196,8 +195,7 @@ export const TypesCheck = Val.companion<TypesCheck>()
         )),
       ];
       return R.succeed(
-        Report.dyn(
-          TypesReport,
+        TypesReport.dyn<Report>(
           TypesReport.seal({
             typescript: version(line),
             baseline: baseline.value,

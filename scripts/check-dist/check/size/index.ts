@@ -41,7 +41,7 @@ export const SizeReport = Val.companion<SizeReport>()
 
 export type SizeCheck = Val<
   "SizeCheck",
-  { name: string; suite: Suite; claimed: ClaimedFile[]; release: boolean; write: boolean },
+  { suite: Suite; claimed: ClaimedFile[]; release: boolean; write: boolean },
   Check
 >;
 export const SizeCheck = Val.companion<SizeCheck>()
@@ -76,7 +76,7 @@ export const SizeCheck = Val.companion<SizeCheck>()
       }
 
       return R.succeed(
-        Report.dyn(SizeReport, SizeReport.seal({ measurement, claims, release, write })),
+        SizeReport.dyn<Report>(SizeReport.seal({ measurement, claims, release, write })),
       );
     },
   }))
