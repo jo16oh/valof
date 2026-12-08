@@ -90,6 +90,16 @@ describe("the declaration", () => {
     expect([created, checked, copied].map(Object.isFrozen)).toEqual([true, true, false]);
   });
 
+  test("`nocopy` on the default gates takes a mutable payload, as a Val's does", () => {
+    type Shape = Enum<"Shape", { Circle: { r: number; tags: string[] } }>;
+    const Shape = Enum.companion<Shape>().build();
+    const sealed = { _tag: "Circle" as const, r: 2, tags: ["x"] };
+    const created = { r: 3, tags: ["y"] };
+
+    Shape.Circle.seal.nocopy(sealed);
+    Shape.Circle.create.nocopy(created);
+  });
+
   test("a variant with no fields takes an object, and nothing else", () => {
     type Signal = Enum<"Signal", { Stop: {}; Go: { speed: number } }>;
     const Signal = Enum.companion<Signal>().build();
@@ -1066,6 +1076,24 @@ describe("traits", () => {
         readonly label: string;
       }>();
       expectTypeOf<SeedFor<Item, "Pen">>().toEqualTypeOf<{ readonly ink: string }>();
+    });
+
+    test("a trait with no members cannot be boxed, and says so rather than naming a variant", () => {
+      type Counted = Trait<"Counted", Record<never, never>, { counted: (self: Self) => number }>;
+      const Counted = Trait.companion<Counted>().build();
+      type Marker = Trait<"Marker", { mark: string }>;
+      const Marker = Trait.companion<Marker>().build();
+      type Marked = Enum<"Marked", { A: { n: number } }, Counted & Marker>;
+      const Marked = Enum.companion<Marked>()
+        .implTrait(Counted, () => ({ counted: (m) => m._tag.length }))
+        .implTrait(Marker)
+        .build();
+      const a = Marked.A.create({ n: 1, mark: "m" });
+
+      expect(Marked.dyn<Counted>(a).counted()).toBe(1);
+      expectTypeOf<Parameters<typeof Marked.dyn<Marker>>[0]>().toEqualTypeOf<
+        Invalid<"a trait with no members has nothing to box">
+      >();
     });
 
     test("one every variant declares on its own boxes through each variant, not the union", () => {

@@ -23,14 +23,15 @@ It enforces the conventions through types and linting.
 - **Nominal-ish typing with a phantom brand**: TypeScript distinguishes one Val type from another,
   with nothing to pay at runtime.
 
-- **Values as plain data**: Vals stay objects, arrays and primitives. Sealing data that crossed JSON
-  or `structuredClone` intact gives an equal Val again, and Vals fit directly into React and other
-  framework state. No classes, no prototypes.
+- **Values as plain data**: Vals stay objects, arrays and primitives. Sealing a Val's data after
+  `structuredClone` gives an equal Val again. So does sealing it after a JSON round trip, unless the
+  payload holds a `bigint` or a non-finite number. Vals fit directly into React and other framework
+  state. No classes, no prototypes.
 
 - **Immutability**: Vals are immutable. Their types are deeply readonly, and `seal` copies its
   input, so an original reference cannot mutate them.
 
-- **No `as` casts in your code**: Valof owns the cast required to construct a branded value.
+- **No `as` casts in your code**: Valof performs the cast required to construct a branded value.
 
 - **Companion object**: Keep a type's constructor and functions together without a class. The first
   Val parameter is inferred.
@@ -42,8 +43,8 @@ It enforces the conventions through types and linting.
   their reference identity.
 
 - **Rust-like abstractions**: `Enum` is a closed set of variants with exhaustive `match`. `Trait`
-  shares behavior across Vals. `dyn` adds dynamic dispatch without classes, holding different types
-  together.
+  shares behavior across Vals. `dyn` adds dynamic dispatch without classes, so one collection can
+  hold Vals of different types.
 
 - **Built-in linter**: Catch convention violations through ESLint, Oxlint or the standalone command.
   [Linting](linting.md) shows the setup.
@@ -54,7 +55,7 @@ It enforces the conventions through types and linting.
 > For background on individual features, see
 > [TypeScript Problems Valof Addresses](typescript-problems.md).
 
-## Examples
+## Example
 
 ```ts
 import { Enum, Trait, Val, type Dyn, type Self } from "valof";

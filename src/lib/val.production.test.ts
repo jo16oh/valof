@@ -104,7 +104,7 @@ describe("Val nocopy in production", () => {
     const Counter = Val.companion<Counter>().build();
     const seed: { count: number; self?: unknown } = { count: 1 };
     seed.self = seed;
-    const counter = Counter.seal.nocopy(seed as never);
+    const counter = Counter.seal.nocopy(seed);
 
     const changed = Counter.patch(counter, (d) => {
       d.count = 2;

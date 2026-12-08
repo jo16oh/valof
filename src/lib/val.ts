@@ -798,52 +798,18 @@ type Opened<T> = [T] extends [never]
  */
 export type SeedOf<V extends AnyVal> = DeepReadonly<Declared<V>, true>;
 
-/** A conservative, structural guard for the default `nocopy` constructor. */
 type Equal<X, Y> =
   (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
 
 type ReadonlyKey<T, K extends keyof T> = Equal<Pick<T, K>, Readonly<Pick<T, K>>>;
 
 /**
- * `nocopy` accepts only evidence that is immutable all the way down. This cannot prove there is
- * no mutable alias: a readonly view can still have one.
- *
- * A field typed `T | undefined` is checked as `T`.
+ * The default seal without the copy. Like a cast, it is the caller's word that nothing else holds
+ * the payload, so it takes a mutable one too: a value from a library need not be cast to readonly
+ * first.
  */
-type IsNocopyable<T> = [T] extends [AnyVal]
-  ? true
-  : [T] extends [Primitive]
-    ? true
-    : [T] extends [ReadonlyArray<infer E>]
-      ? T extends unknown[]
-        ? false
-        : number extends T["length"]
-          ? false extends IsNocopyable<E>
-            ? false
-            : true
-          : false extends {
-                [I in keyof T]: IsNocopyable<Exclude<T[I], undefined>>;
-              }[number]
-            ? false
-            : true
-      : [T] extends [object]
-        ? false extends {
-            [K in keyof T]-?: ReadonlyKey<T, K> extends true
-              ? IsNocopyable<Exclude<T[K], undefined>>
-              : false;
-          }[keyof T]
-          ? false
-          : true
-        : false;
-
-type NocopyArgument<T> =
-  IsNocopyable<T> extends true ? unknown : Invalid<"nocopy requires a deeply readonly payload">;
-
 // Exported, as `Sync` and `Drafts` are, so a user's `.d.ts` references it through `valof/internal/val`.
-// Printed in full, its recursive check is deeper than declaration emit prints.
-export type Nocopy<V extends AnyVal> = <const T extends SeedOf<V>>(
-  value: T & NocopyArgument<T>,
-) => V;
+export type Nocopy<V extends AnyVal> = (value: SeedOf<V>) => V;
 
 /**
  * The recipe `patch` takes: a function that assigns to a {@link Draft} of the payload.
@@ -1108,7 +1074,7 @@ type SealMethod<V extends AnyVal, F> = {
    */
   seal: [F] extends [undefined]
     ? ((value: SeedOf<V>) => V) & {
-        /** Brands the payload without copying it. It must be readonly all the way down. */
+        /** Brands the payload without copying it. The caller answers for nothing else holding it. */
         nocopy: Nocopy<V>;
       }
     : WithoutDefaultSeal<F> & {
@@ -1370,6 +1336,16 @@ type Supplied<V extends AnyVal, N, F, O extends Options> = CreateMethod<V, N, F>
     ? CollectionMethods<V, F>
     : SealMethod<V, F> & PatchMethod<V, F, O>);
 
+// A Val whose payload is not known to be a record can declare a trait: `any` and `never` fit
+// `Collection`, and a builder over `any`, as an unresolved import gives, keeps the step.
+type CanDeclareTrait<V extends AnyVal> = 0 extends 1 & Declared<V>
+  ? true
+  : [Declared<V>] extends [never]
+    ? true
+    : [Declared<V>] extends [Collection]
+      ? false
+      : true;
+
 /** The steps a companion has taken. The first two are the first half of the chain. */
 type Taken = "implSeal" | "implCreate" | "impl" | "implTrait" | "implAssoc";
 
@@ -1455,21 +1431,24 @@ export type CompanionBuilder<
         supplied: NoInfer<Supplied<V, N, F, O>>,
       ) => Grown<keyof T | keyof A | RecordNames<V>, M> & LooseArity<M> & ThisType<undefined>,
     ) => CompanionBuilder<V, N, F, O, T, D | "implAssoc", A & M>;
-    /**
-     * Implements a trait the type declares. A function passed as the second argument returns the
-     * members the trait leaves open, with their first parameter fixed to the Val as everywhere
-     * else; a trait that leaves none takes no second argument.
-     *
-     * A member the trait declared {@link Final} is not returned here. It arrives unchanged, and
-     * nothing can override it.
-     *
-     * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
-     */
-    implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, V>>(
-      trait: Takes<V, Tr, T & A, Complete<Tr, G>>,
-      ...impl: Passes<Tr, G, I, Supplied<V, N, F, O>>
-    ) => CompanionBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "implTrait", A>;
-  };
+  } & (CanDeclareTrait<V> extends true
+    ? {
+        /**
+         * Implements a trait the type declares. A function passed as the second argument returns the
+         * members the trait leaves open, with their first parameter fixed to the Val as everywhere
+         * else; a trait that leaves none takes no second argument.
+         *
+         * A member the trait declared {@link Final} is not returned here. It arrives unchanged, and
+         * nothing can override it.
+         *
+         * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
+         */
+        implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, V>>(
+          trait: Takes<V, Tr, T & A, Complete<Tr, G>>,
+          ...impl: Passes<Tr, G, I, Supplied<V, N, F, O>>
+        ) => CompanionBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "implTrait", A>;
+      }
+    : unknown);
 
 /**
  * The steps that set up the gates. A step already taken is gone, and one written too late takes
@@ -2207,8 +2186,6 @@ export const of = /* @__PURE__ */ Object.assign(own as Of, {
   /**
    * Uses a payload without copying it. The caller must ensure it will not change.
    */
-  // With an explicit `V`, TypeScript cannot also infer the argument's precise readonlyness, so
-  // this cannot require a deeply readonly payload as the default seal's `nocopy` does.
   nocopy: adopt as Of,
 });
 

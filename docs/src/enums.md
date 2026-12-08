@@ -53,7 +53,7 @@ const area = Shape.match(shape, {
 
 Each handler receives its own variant. Without `_`, `match` requires a handler for every variant.
 Adding a variant to the declaration then causes a type error here until the variant has a handler,
-rather than falling through at run time. You write no `break` or `assertNever`, and enable no lint
+rather than falling through at runtime. You write no `break` or `assertNever`, and enable no lint
 rule. `match` returns the union of the handlers' return types.
 
 `_` handles the variants that have no handler of their own.[^otherwise] Its argument is narrowed to
@@ -90,7 +90,7 @@ variant's seal. When you know which variant the payload is, call that variant's 
 
 When you have the tag alone, `Shape[Tag].match` calls the handler for that tag. For example, the
 first argument on a command line is a subcommand, and the subcommand decides how to read the
-remaining arguments:
+remaining arguments:[^empty-payload]
 
 ```ts
 import { Enum, Tag } from "valof";
@@ -116,7 +116,7 @@ As with `match`, every tag in the argument's type needs a handler, or `_` handle
 ## Share fields across variants
 
 The third type argument of `Enum` is the shape, which lists the fields that every variant has. A
-[trait](traits.md) takes the same shape, as its second type argument.
+[trait](traits.md) takes a shape too, as its second type argument.
 
 ```ts
 import { Enum } from "valof";
@@ -185,10 +185,15 @@ const Shape = Enum.companion<Shape>()
 Shape.Circle.diameter(Shape.Circle.create({ r: 2 })); // 4
 ```
 
-A variant with no steps keeps the default companion. Write a variant's steps, and then the enum's,
-in the [same order as in `Val.companion`](default-companion.md). Write each variant's steps
-together. Once another variant's step follows, the chain no longer offers the earlier variant. After
-the first enum step, the chain no longer offers the variants' steps.
+A variant with no steps keeps the default companion. The builder enforces this order:
+
+1. `.tag` first, if the enum has a custom tag key.
+2. Each variant's steps, grouped per variant and in the
+   [same order as in `Val.companion`](default-companion.md). Once another variant's step follows,
+   the chain no longer offers the earlier variant.
+3. The enum's own steps, in the same order. After the first enum step, the chain no longer offers
+   any variant's steps.
+4. `.build()` at the end.
 
 ## Check the payload
 
@@ -293,6 +298,10 @@ variant from its tag. `PrivateCreate` removes `create`, whether it is the defaul
 registered with `.implCreate`. On the enum, it removes `Order.create` and every variant's `create`.
 In `VariantOptions`, it removes that variant's `create`.
 
+Each variant's default `create` takes every field except the tag, `id` included, so `PrivateSeal`
+alone does not stop callers from choosing an `id`. Add `PrivateCreate` too, or register a `create`
+that generates the `id` for each variant with `.implCreate`.
+
 ## Use a variant's type
 
 `VariantOf` is the type of one variant.
@@ -308,3 +317,7 @@ const area = ({ r }: VariantOf<Shape, "Circle">) => r * r * Math.PI;
 [^otherwise]:
     For an enum that has a variant named `_`, write `[Otherwise]` in place of `_` to handle the
     rest. `Otherwise` is a symbol exported from `valof`.
+
+[^empty-payload]:
+    `Record<never, never>` represents an empty object payload, because `{}` in TypeScript accepts
+    any non-nullish value.

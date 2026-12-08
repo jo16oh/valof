@@ -29,17 +29,18 @@ The copy skips anything already inside a Val, such as a nested Val or a branch t
 existing Val:
 
 ```ts
-// @errors: 2540
+// @errors: 2339 2540
 import { Val } from "valof";
 
 // ---cut---
-type Profile = Val<"Profile", { name: string; address: { city: string } }>;
+type Profile = Val<"Profile", { name: string; address: { city: string }; tags: string[] }>;
 const Profile = Val.companion<Profile>().build();
 
-const raw = { name: "alice", address: { city: "Osaka" } };
+const raw = { name: "alice", address: { city: "Osaka" }, tags: [] };
 const profile = Profile.seal(raw);
 
 profile.address.city = "Tokyo"; // type error: Vals are deeply readonly
+profile.tags.push("typescript"); // type error: tags is readonly
 raw.address.city = "Tokyo";
 profile.address.city; // "Osaka"
 
@@ -47,19 +48,8 @@ const renamed = Profile.seal({ ...profile, name: "bob" });
 renamed.address === profile.address; // true: not copied again
 ```
 
-`Val` makes the payload deeply readonly:
-
-```ts
-// @errors: 2339
-import { Val } from "valof";
-// ---cut---
-type Post = Val<"Post", { tags: string[] }>;
-
-declare const post: Post;
-post.tags.push("typescript"); // type error: tags is readonly
-```
-
-`readonly` exists only in the type system. In development, Valof also freezes values, so a write
+`readonly` exists only in the type system. In
+[development](installation.md#development-and-production), Valof also freezes values, so a write
 that uses a cast to bypass the type throws where it happens. Production builds skip the freeze. Some
 generic object utilities, such as `Object.assign`, write to a Val without a cast. See
 [Caveats](caveats.md#generic-object-utilities-can-bypass-readonly-and-sealing).
@@ -78,7 +68,7 @@ inside a Val, so use `.nocopy` only where profiling shows the copy is a bottlene
 > production.
 > Prefer the default copy whenever there is doubt.
 
-Only when you can make that guarantee, use `.nocopy`:
+Use `.nocopy` only when you can make that guarantee:
 
 ```ts
 import { Val } from "valof";
@@ -90,7 +80,7 @@ const seed = { name: "alice", address: { city: "Osaka" } } as const;
 const profile = Profile.seal.nocopy(seed);
 ```
 
-The common trap is a mutable alias behind a readonly view:
+The common trap is a mutable alias behind a readonly view:[^seedof]
 
 ```ts
 import { Val, type SeedOf } from "valof";
@@ -108,7 +98,10 @@ const profile = Profile.seal.nocopy(seed);
 mutable.address.city = "Tokyo";
 ```
 
-`readonly` is only a guardrail. Mutable views, casts, accessors and proxies can still break this
-contract. The default seal's `nocopy` requires deeply readonly input. `Val.of.nocopy<V>` and custom
-seals leave the responsibility to their callers and implementations. In development, Valof validates
-and freezes the payload. In production, it trusts the contract. `patch` still copies.
+`.nocopy` accepts a mutable payload, not only a readonly one, so a value from a library needs no
+cast. You uphold the guarantee, as you do with `as`. In development, Valof validates and freezes the
+payload; in production, it trusts you that nothing else mutates it.
+
+`patch` has no `.nocopy` variant and always copies the paths it changes.
+
+[^seedof]: `SeedOf<V>` is the payload type that `V`'s seal accepts.

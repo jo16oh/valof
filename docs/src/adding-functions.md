@@ -83,9 +83,14 @@ to `.impl`, so its members can build the Val. A member that builds the Val is a 
 
 ## Call a member with the value last
 
-Vals are plain data, so their members cannot be chained like methods. Instead, a member taking more
-than one argument can be called with the value last, which is the form a pipeline expects. A member
-taking only the value is passed as it is:
+Vals are plain data, and their companions are collections of members, so companion members cannot be
+chained like class methods. Instead, pass the value through a `pipe` function (Valof ships none, so
+use one from a library or write your own).
+
+An `.impl` member taking more than one argument can be called with the value last, which is the form
+`pipe` expects. `patch`, a trait's member taking more than one argument, an enum's `match` and
+`[Tag].match` can be called either way too. An `.implAssoc` member taking more than one argument can
+be called with its first argument last. A member taking only the value is passed as it is:
 
 ```ts
 import { Val } from "valof";
@@ -116,8 +121,5 @@ pipe(
 ); // "b"
 ```
 
-`patch`, a trait's member taking more than one argument, an enum's `match` and `[Tag].match` can be
-called either way too. Valof ships no `pipe`. Use the one from your favorite library.
-
-A member cannot have an optional, a default or a rest parameter. Pass `undefined` where an argument
-has no value.
+A member cannot have optional, default, or rest parameters. Pass `undefined` where an argument has
+no value.

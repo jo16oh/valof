@@ -5,7 +5,7 @@
 
 ## Declare what Vals share
 
-A trait declares the fields and the functions:
+A trait declares the fields and functions that several Vals share:
 
 ```ts
 import { Trait, type Self } from "valof";
@@ -27,8 +27,8 @@ The third declares the functions. They become members of every companion that im
 and they take the value first.
 
 `Self` stands for the implementing Val, and may appear only as a member's first parameter. A member
-cannot be generic, because a box gives each member one signature (see
-[Hold values of different types together](#hold-values-of-different-types-together)).
+cannot be generic, because dynamic dispatch ([`dyn`](#hold-values-of-different-types-together))
+gives each member a single signature.
 
 ## Implement it on a Val
 
@@ -69,13 +69,13 @@ trait's members as the second.
 A trait adds the fields it requires to the payload, so the `User` payload includes `name` without
 listing it. A payload cannot list one of them again.
 
-The `no-unimplemented-trait` rule in [valof-lint](linting.md) reports a Val that declared a trait
-and never implemented it.
+The `no-unimplemented-trait` rule in [valof-lint](linting.md) reports a Val that declares a trait
+and does not implement it.
 
 ## Give a default implementation
 
-Every Val writing its own `greet` repeats the same line. A trait can implement a member itself,
-reading the shape alone, and that becomes the default for every Val that does not replace it:
+Every Val writing its own `greet` repeats the same line. A trait can implement a member itself, from
+the shape alone. That implementation becomes the default for every Val that does not replace it:
 
 ```ts
 import { Trait, Val, type Self } from "valof";
@@ -109,8 +109,9 @@ User.greet(User.seal({ id: "a", name: "alice" })); // "Hi, alice"
 Admin.greet(Admin.seal({ name: "root", level: 9 })); // "Sir root"
 ```
 
-The function returns the members the trait does not implement, as both Vals return `toWire`. It may
-also return a default to replace it, as `Admin` replaces `greet`.
+The function passed to `implTrait` returns the members the trait does not implement, as both Vals
+return `toWire`. It may also return a member the trait implements, to replace the default, as
+`Admin` replaces `greet`.
 
 ## Forbid replacing a default with `Final`
 
@@ -145,8 +146,8 @@ from the function to replace it. Returning `shout` is an error.
 
 The trait's companion exposes its `Final` members, but not its defaults. `Greetable.shout(user)` can
 be called, and `Greetable.greet` is a type error, because calling a default through the trait would
-run it even for a Val that replaced it. Call a default through the Val's companion, which
-dispatches.
+run it even for a Val that replaced it. Call a default through the Val's companion instead, which
+runs that Val's implementation.
 
 A default calling a `Final` member references the trait and annotates its return type:
 
@@ -174,7 +175,7 @@ const Greetable = Trait.companion<Greetable>()
 ## Implement traits on an enum
 
 An [enum](enums.md) implements each trait it declares over the union, with one `implTrait` per
-trait. What differs per variant is a `match` inside the implementation:
+trait. What differs per variant is handled with `match` inside the implementation:
 
 ```ts
 import { Enum, Trait, type Self } from "valof";
@@ -215,7 +216,7 @@ Item.Book.named(Item.Book.create({ label: "Dune", pages: 412 })); // "Dune, 412 
 ## Hold values of different types together
 
 A companion's `dyn` pairs a value with the companion's implementation of a trait, so values of
-different types share an array. `dyn` takes the trait as its type argument, as in
+different types can be stored in one array. `dyn` takes the trait as its type argument, as in
 `User.dyn<Greetable>(user)`. The box it returns drops the concrete type and keeps only the trait.
 This is inspired by Rust's `Box<dyn Trait>`:
 
@@ -257,26 +258,25 @@ party.map((p) => p.value.name); // ["alice", "root"]: the value, typed as the tr
 
 A box already holds the value, so its members take only the arguments after it. `p.value` returns
 the value, typed `Impl<Greetable>`. The trait's fields are readable on it, and the Val's own fields
-are not. `p.value.id` is a type error, because `dyn` drops the concrete type. A trait member cannot
-be named `value`.
+are not: `p.value.id` is a type error, because `dyn` drops the concrete type.
 
-A box is not a Val. It has no `patch`, and a payload cannot hold one.
+Rules for `dyn` and boxes:
 
-`dyn` takes only a value of the companion's own type, and only a trait that type declares. A
-companion whose type declares no trait has no `dyn`. Neither `.impl` nor `implTrait` can register a
-member named `dyn`.
-
-An enum boxes a trait it declares through its own companion:
-`Cmd.dyn<Describable>(Cmd.Add.create({ id: "c1", n: 2 }))`. A trait one variant declares is boxed
-through that variant: `Item.Book.dyn<Named>(book)`. A variant cannot declare a trait that the enum
-already declares, so each trait has one implementation to box.
-
-A function over boxes is registered on the trait's companion, with `.implAssoc`. `implTrait` does
-not copy it onto a Val.
+- A box is not a Val. It has no `patch`, and a payload cannot hold one.
+- `dyn` takes only a value of the companion's own type, and only a trait that type declares. A
+  companion whose type declares no trait has no `dyn`.
+- A trait member cannot be named `value`, and neither `.impl` nor `.implTrait` can register a member
+  named `dyn`.
+- An enum boxes a trait it declares through its own companion:
+  `Cmd.dyn<Describable>(Cmd.Add.create({ id: "c1", n: 2 }))`. A trait one variant declares is boxed
+  through that variant: `Item.Book.dyn<Named>(book)`. A variant cannot declare a trait that the enum
+  already declares, so each trait has one implementation to box.
+- A function over boxes is registered on the trait's companion, with `.implAssoc`. `implTrait` does
+  not copy it onto a Val.
 
 ## Implement several traits
 
-Intersect them in the declaration, and implement each in its own step:
+Intersect them in the declaration, and implement each in its own step:[^empty-payload]
 
 ```ts
 import { Trait, Val, type Self } from "valof";
@@ -305,3 +305,7 @@ Write `&`, not `|`, inside `Impl`. `Impl<Greetable & Weighed>` accepts a value i
 Intersect the traits in `dyn`'s type argument to box a value for several at once.
 `Crate.dyn<Greetable & Weighed>(crate)` has the members of both, and is assignable to a
 `Dyn<Greetable>`. No two traits on one Val may declare the same member name.
+
+[^empty-payload]:
+    `Record<never, never>` represents an empty object payload, because `{}` in TypeScript accepts
+    any non-nullish value.

@@ -14,7 +14,7 @@ import {
 import { Shared } from "./keys.ts";
 import type { AnyTrait, LoneTrait, OneTrait, VerdictOf } from "./trait.ts";
 // `Wired` is not published from the entry point.
-import type { Allowed, CallBuildFirst, Invalid, Verdict, Wired } from "./val.ts";
+import type { Allowed, Invalid, Verdict, Wired } from "./val.ts";
 
 /** What a Val's payload rules make of it: the payload, or the messages in place of what breaks one. */
 type ValVerdictOf<V> = V extends Verdict<infer X> ? X : never;
@@ -436,11 +436,11 @@ describe("Trait", () => {
         expect([name in bare, name in builder]).toEqual([false, false]);
     });
 
-    test("a builder used as the companion says to call `.build()`", () => {
+    test("a builder used as the companion is rejected by `implTrait`", () => {
       const builder = Trait.companion<Greetable>().impl(() => ({
         shout: (g) => g.name.toUpperCase(),
       }));
-      expectTypeOf(builder.dyn).toEqualTypeOf<CallBuildFirst>();
+      expectTypeOf(builder).not.toHaveProperty("dyn");
       type Named = Val<"Named", Record<never, never>, Greetable>;
       Val.companion<Named>().implTrait(
         // @ts-expect-error pass the trait's companion, then the members it leaves open
@@ -750,9 +750,9 @@ describe("dyn", () => {
     expectTypeOf<"not a trait">().toExtend<keyof LoneTrait<Plain>>();
   });
 
-  test("a box and a companion take one trait, not a union", () => {
+  test("a trait's companion and `implTrait` take one trait, not a union", () => {
     type Weighed = Trait<"Weighed", { kg: number }, { heavy: (self: Self) => boolean }>;
-    expectTypeOf<"`Dyn` and `Trait.companion` take one trait; write one for each trait">().toExtend<
+    expectTypeOf<"`Trait.companion` and `implTrait` take one trait; write one for each trait">().toExtend<
       keyof LoneTrait<Greetable | Weighed>
     >();
   });

@@ -205,8 +205,8 @@ test("names every rule, under the plugin's own name", () => {
     "valof/no-unnecessary-alias": "error",
     "valof/no-unimplemented-trait": "error",
     "valof/no-brand-mismatch": "error",
-    // The value it makes is well formed; what it went around is the type's own way in.
-    "valof/no-bypassed-companion": "warn",
+    // The seal it skips is what keeps the Val's invariants, so the Val can be broken.
+    "valof/no-bypassed-companion": "error",
     "valof/no-companion-mismatch": "error",
     "valof/no-duplicate-brand": "error",
     "valof/no-vague-disable": "error",
