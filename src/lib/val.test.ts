@@ -1766,7 +1766,11 @@ describe("patch", () => {
   test("gives back the value itself where the recipe changes nothing", () => {
     const before = shop();
     expect(Shop.patch(before, () => {})).toBe(before);
-    expect(Shop.patch(before, (s) => void s.owner.contact.email)).toBe(before);
+    expect(
+      Shop.patch(before, (s) => {
+        expect(s.owner.contact.email).toBeTypeOf("string");
+      }),
+    ).toBe(before);
     expect(
       Shop.patch(before, (s) => {
         s.owner.name = "bob";
@@ -2348,7 +2352,7 @@ describe("Val.Record", () => {
       "implTrait",
     );
     // @ts-expect-error a record declares no trait
-    void Val.Record.companion<Prices>().implTrait;
+    expectTypeOf(Val.Record.companion<Prices>().implTrait).toBeAny();
     // The step stays on a Val's builder.
     expectTypeOf(Val.companion<Money>()).toHaveProperty("implTrait");
     // It stays where the payload is not known to be a record, as with an unresolved import.
@@ -3181,7 +3185,7 @@ describe("building", () => {
       type Reading = Val<"Reading", { n: number }>;
       const Reading = Val.companion<Reading>()
         .implSeal((r, seal) => {
-          void r.n; // validation observes the input before the default seal copies it
+          expect(r.n).toBeTypeOf("number"); // validation observes the input before the default seal copies it
           return seal(r);
         })
         .build();

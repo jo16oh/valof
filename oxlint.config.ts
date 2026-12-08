@@ -123,6 +123,10 @@ export default defineConfig({
         "typescript/no-unsafe-member-access": "off",
         "typescript/no-unsafe-return": "off",
         "typescript/no-extraneous-class": "off",
+        // A type test calls `expectTypeOf<T>()` under `@ts-expect-error`, with no matcher.
+        "vitest/valid-expect": "off",
+        // A test passes the object literal a Val must refuse where it expects the Val's class.
+        "typescript/no-unsafe-class-instance-assignment": "off",
         // A matcher cannot give back the value a test unwraps to set itself up.
         "byethrow/prefer-result-matchers": "off",
         ...Object.fromEntries(CODING_RULES.map((rule) => [rule, "off"])),
