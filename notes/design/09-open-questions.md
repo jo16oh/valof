@@ -1023,3 +1023,28 @@
   - **Rejected: the steps' functions receive only `keys`, `values`, `entries` and `has`** (user, 2026-11-18). A Val's
     steps receive `patch`, which changes the value through the seal. `set` and `delete` change a record through the
     seal too. Leaving them out needs a `Pick`. Passing every member needs none
+
+- [x] ~~**A payload passed through a variable keeps keys its type does not declare (2026-12-08, a type hunt).**~~ Left
+      as is, 2026-12-08 (user).
+
+  ```ts
+  const input = { name: "a", extra: 1 };
+  const user = User.seal(input); // accepted; the Val holds `extra`, `JSON.stringify` writes it, and `equals` compares it
+  ```
+
+  - TypeScript checks excess properties only on an object literal. The default seal copies every key, since the types
+    do not exist at run time
+  - Few payloads need a strict check. A Val that needs one registers a custom seal with `.implSeal` that rejects unknown
+    keys, as `custom-constructors.md` advises
+
+- [x] ~~**`A.seal(b)` accepts a Val `b` of another brand with the same shape (2026-12-08, a type hunt).**~~ Left as is,
+      2026-12-08 (user).
+
+  ```ts
+  const admin: Admin = user; // type error: the brand differs
+  const a = Admin.seal(user); // accepted; `a === user`, since the seal does not copy a value that is already sealed
+  ```
+
+  - `Admin.seal` runs `Admin`'s seal on the value, so a custom seal on `Admin` still checks it
+  - Each variable is declared with one type: `a` is an `Admin`, and `user` a `User`. No code reads one variable as both.
+    A Val is immutable, so the object they share cannot change under either
