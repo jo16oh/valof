@@ -62,6 +62,7 @@ grep -rnE '^#+ .*(Rejected|Withdrawn)|^ *(- )?\*\*(Rejected|Withdrawn)' notes/de
 - **§17 Effect v4 investigation** ([17-effect-v4.md](17-effect-v4.md)) The typeclass and HKT layers Effect dropped (the basis for §15.3), placing equality inside the value, the hole that structural comparison of classes opens, what Effect has and valof does not
 - **§18 Distribution shape** ([18-package-shape.md](18-package-shape.md)) Making `Val` / `Enum` / `Trait` namespaces so tree shaking drops unused members. Exporting under the same name as the type, why tsc emits the runtime entry file by file (Rolldown's `__exportAll` and type names in `.d.ts`), the bundle-size base, raising the declaration budget to 96 kB. Moving the library to `src/lib` (`dist` keeps its layout). The rejected `.ts` distribution and `.d.ts` minification. 18.4 the `internal/*` that consumers' declaration emit references (the rejected export from the entry, `PrivateSeal` / `PrivateCreate` made into classes), 18.5 keeping declaration emit from cutting types to `any` (builders printed by name, members printed by name through the exported `Nocopy`, `Sync` and `Drafts`, the decision to keep TypeScript 7.1 out of the ts-compatibility lines), 18.6 `AnyVal`, `AnyEnum` and `AnyTrait` are no longer exported from the entry (no user code needs a Val without knowing which one), 18.7 the entry exports only the types a user writes (builder and companion types referenced through `internal/*`, `SeedOf<VariantOf<E, N>>` in place of `SeedFor`)
 - **§19 Pinning the valof the scripts use** ([19-pinning-valof.md](19-pinning-valof.md)) Pointing `#valof` at a commit's build. How a match is detected, requiring a match only on the release PR, ts-compatibility copying the scripts and reading them, why the hash goes in `package.json` (`optimisticRepeatInstall`), the rejected git dependency, pkg.pr.new and reading in place. The dual members and lint issues found while updating the scripts
+- **§20 Detecting development** ([20-development-detection.md](20-development-detection.md)) How `development` is decided. The spelling a bundler and Vite's dev server replace, why no guard may precede it, what happens with no `process` and no define (it throws), the rejected `typeof process` guard, `try`/`catch`, `import.meta.env` and a default of off (2026-12-07)
 
 ## Code to memo
 
@@ -71,7 +72,7 @@ Before changing the code on the left, read the sections on the right. A path mat
 | ------------------------------------------------------------------------ | -------------------------- |
 | `src/lib/val.ts`, `src/lib/namespace/val.ts`                             | §2–6, §11                  |
 | `src/lib/keys.ts`                                                        | §2.1, §11                  |
-| `src/lib/env.ts`                                                         | §6.11, §7.1                |
+| `src/lib/env.ts`                                                         | §6.11, §7.1, §20           |
 | `src/lib/dual/`                                                          | §6.11, §6.13               |
 | `src/lib/trait.ts`, `src/lib/namespace/trait.ts`                         | §15.1, §15.4               |
 | `src/lib/enum.ts`, `src/lib/namespace/enum.ts`                           | §15.2                      |

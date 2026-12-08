@@ -23,7 +23,7 @@ Freezing adds 25-30% across the board (ns/op). On reads, object property access 
 
 Valof freezes in development because the node sharing in §4.1 **widened the damage an immutability violation does**. When a cast lets code overwrite a value, only that one value used to break. Now the change reaches every value that shares the node.
 
-- The check reads `process.env.NODE_ENV`, as `assertPlainObject` does. It lives in the module constant `development`, so a production build folds the whole branch away
+- The check reads `process.env.NODE_ENV`, as `assertPlainObject` does (§20 covers how it is read). It lives in the module constant `development`, so a production build folds the whole branch away
 - **The production gzip size does not change** (only the development build grows, by about 20 B)
 - `Val.unwrap` runs with `sealing = false`. That one flag turns off three things at once: sharing, registering and freezing. `Val.unwrap` promises a mutable copy, so it needs all three off
 
