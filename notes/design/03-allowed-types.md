@@ -169,8 +169,9 @@ but required in type 'AnyVal'.
 
 ### The `exactOptionalPropertyTypes` wall
 
-**No longer recommended, 2026-11-17.** Every key is required (below), and `patch` takes a recipe (§6.2), so neither a
-payload nor a patch holds an optional key for EOPT to check.
+**Recommended again, 2026-11-18.** It was dropped on 2026-11-17, because every key is required (below) and `patch` takes
+a recipe (§6.2), so neither a payload nor a patch holds an optional key for EOPT to check. The recommendation came back
+(§6.2), because a hole that opens only without it is outside the guarantees (§1).
 
 With EOPT **off** (the TS default), `{ a?: string }` and `{ a?: string | undefined }` are literally the same type, and the language has no way to tell them apart. So the following cannot be detected.
 

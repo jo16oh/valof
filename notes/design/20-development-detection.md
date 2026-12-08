@@ -16,7 +16,10 @@ export const development = process.env.NODE_ENV !== "production";
 - **A bundler that defines it as `"production"` folds every development branch.** `check-dist`
   (§16, `DevCodeKeptError`) passes
 - **No `process` and no define: importing throws `process is not defined`.** Throwing is chosen because the
-  alternative is silent. Every check is off and nothing shows it
+  alternative is silent. Every check is off and nothing shows it.
+  Valof's users write TypeScript, and a browser build of TypeScript almost always goes through a
+  bundler or a dev server, which replaces the expression. The case that reaches the throw is a
+  `tsc` output loaded through an import map, which is rare
 
 ## The bug
 
