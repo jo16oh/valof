@@ -13,6 +13,7 @@ import type {
 import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./index.ts";
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
+import type { CompanionBuilder } from "./val.ts";
 // `AnyVal`, `BrandOf`, `Patch` and `Draft` are not published from the entry point.
 import type {
   Patch,
@@ -2350,6 +2351,10 @@ describe("Val.Record", () => {
     void Val.Record.companion<Prices>().implTrait;
     // The step stays on a Val's builder.
     expectTypeOf(Val.companion<Money>()).toHaveProperty("implTrait");
+    // It stays where the payload is not known to be a record, as with an unresolved import.
+    // oxlint-disable-next-line typescript/no-explicit-any -- the case under test
+    expectTypeOf<CompanionBuilder<any>>().toHaveProperty("implTrait");
+    expectTypeOf<CompanionBuilder<never>>().toHaveProperty("implTrait");
   });
 
   test("is built by its own companion, and has no `patch`", () => {
