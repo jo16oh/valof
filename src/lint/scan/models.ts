@@ -162,7 +162,10 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       payloadAliases.push(name);
       return;
     }
-    if (valof === "Val") return nested(args[1], name);
+    if (valof === "Val") {
+      nested(args[1], name);
+      return;
+    }
     if (valof === "Enum") {
       const record = unparenthesized(args[1]);
       if (record?.type === "TSTypeLiteral") {
@@ -173,7 +176,10 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       return;
     }
     if (valof && VALOF.has(valof)) return;
-    if (primitive(rhs)) return report("Primitive", name, id);
+    if (primitive(rhs)) {
+      report("Primitive", name, id);
+      return;
+    }
     if (extracts(rhs)) {
       report("Extraction", name, id);
     }
