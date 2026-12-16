@@ -304,7 +304,10 @@ function traitNames(
   const visit = (one: Node, occurrence = one): void => {
     const inside = unparenthesized(one);
     if (!inside) return;
-    if (inside !== one) return visit(inside, occurrence === one ? inside : occurrence);
+    if (inside !== one) {
+      visit(inside, occurrence === one ? inside : occurrence);
+      return;
+    }
     if (one.type === "TSIntersectionType") {
       for (const part of one.types) {
         visit(part, occurrence === one ? part : occurrence);
