@@ -222,21 +222,18 @@ tag that selects no variant:
 import { Enum, type SealedPayload } from "valof";
 
 type Shape = Enum<"Shape", { Circle: { r: number }; Square: { side: number } }>;
-// A discriminated union from a schema library, on `_tag`.
-declare const schema: {
-  safeParse(
-    input: unknown,
-  ): { success: true; data: SealedPayload<Shape> } | { success: false; error: Error };
-};
+// A Valibot discriminated union on `_tag`.
+type ShapeSchema = { kind: "ShapeSchema" };
+declare const schema: ShapeSchema;
+declare const v: { is(schema: ShapeSchema, input: unknown): input is SealedPayload<Shape> };
 // ---cut---
 const Shape = Enum.companion<Shape>()
-  .implSeal((input: Record<string, unknown>, seal) => {
-    const result = schema.safeParse(input);
-    return result.success ? seal(result.data) : result.error;
-  })
+  .implSeal((input: Record<string, unknown>, seal) =>
+    v.is(schema, input) ? seal(input) : new Error("invalid shape"),
+  )
   .build();
 
-Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // the schema's Error
+Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // Error
 ```
 
 The `seal` that the enum's `.implSeal` receives selects the variant and runs that variant's seal. A
