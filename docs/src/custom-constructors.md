@@ -71,18 +71,16 @@ const User = Val.companion<User>()
   .build();
 ```
 
-The example uses [Valibot](https://valibot.dev). `v.is` narrows `input` to the payload type, so the
-seal receives `input` itself. The seal copies its payload, so passing it the copy that `v.parse`
-returns would copy the input twice. A schema checked with `v.is` does not normalize. Normalize in
-the seal, as the next section shows.
+Seal `input` itself, not a copy that a schema returns.[^valibot] The seal copies its payload, so
+sealing that copy would copy the input twice. The schema's normalization then does not apply, so
+normalize in the seal, as the next section shows.
 
 Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the seal
 checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor can it
 be `object`, because `Object.entries` and `Object.values` type each of its values as `any`.
 
 The schema runs on every `patch`, not just the first `seal`. A patch is merged as given, so an
-undeclared key survives unless the seal rejects it. `v.strictObject` rejects it, while `v.object`
-accepts it.
+undeclared key survives unless the seal rejects it.[^strict]
 
 ## Normalize in the seal
 
@@ -304,3 +302,9 @@ words,
 The `Interval` type can now represent only valid intervals.
 
 [^seedof]: `SeedOf<V>` is the payload type that `V`'s seal accepts.
+
+[^valibot]:
+    `v.is` from [Valibot](https://valibot.dev) narrows `input` to the payload type, so the seal
+    accepts `input` itself.
+
+[^strict]: `v.strictObject` rejects an undeclared key, while `v.object` accepts it.
