@@ -987,25 +987,59 @@ type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: (value: SeedOf<V>) =>
  * written to decode a JSON string breaks as soon as a value is derived from another.
  *
  * {@link SealImpl} fixes the lower bound at `SeedOf<V>`. This is the upper one: the parameter
- * must not accept a string. That rules out `unknown` and `{}`, leaving `object` and
- * `Record<string, unknown>` alone. The types cannot tell a payload with a string member from a
- * wire format, so its seal is exempt.
+ * must not accept a string. That rules out `unknown` and `{}`, leaving `Record<string, unknown>`
+ * alone. The types cannot tell a payload with a string member from a wire format, so its seal is
+ * exempt from this check. {@link ReadsAny} and {@link TakesObject} reject `object`,
+ * except for an empty payload.
  */
 type CheckedSeal<V extends AnyVal, G extends SealImpl<V>> = Synchronous<
   G,
-  [Extract<SeedOf<V>, string>] extends [never]
-    ? [string] extends [Parameters<G>[0]]
-      ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
-      : ReadsAny<Parameters<G>[0]> extends true
-        ? // Each message recommends a parameter type the payload fits. An empty payload has no value to read, so its seal passes.
-          [SeedOf<V>] extends [Record<string, unknown>]
-          ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
-          : [SeedOf<V>] extends [readonly unknown[]]
-            ? Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
-            : G
-        : G
-    : G
+  TakesObject<SeedOf<V>, Parameters<G>[0]> extends true
+    ? Invalid<"a seal takes the payload, which is a primitive, not an object">
+    : [Extract<SeedOf<V>, string>] extends [never]
+      ? [string] extends [Parameters<G>[0]]
+        ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
+        : ReadsAny<Parameters<G>[0]> extends true
+          ? // Each message recommends a parameter type the payload fits. An empty payload has no value to read, so its seal passes.
+            [SeedOf<V>] extends [Record<string, unknown>]
+            ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
+            : [SeedOf<V>] extends [readonly unknown[]]
+              ? Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
+              : G
+          : G
+      : G
 >;
+
+/**
+ * Whether any member of a primitive payload `T` fits `P` through its tag alone:
+ * `string & { tag?: 1 }` fits `object`, and a plain `string` does not.
+ */
+type TakesObject<T, P> = [T] extends [Primitive]
+  ? // A seal with no parameters.
+    [P] extends [undefined]
+    ? false
+    : [ThroughTag<T, P>] extends [never]
+      ? false
+      : true
+  : false;
+
+/** The members of `T` that fit `P` through their tag alone. */
+type ThroughTag<T, P> = T extends object
+  ? // An unannotated parameter is `T` itself, whose tag may be required.
+    T extends Extract<P, Primitive>
+    ? never
+    : Untagged<T> extends P
+      ? never
+      : T
+  : never;
+
+type Untagged<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends bigint
+      ? bigint
+      : boolean;
 
 /**
  * Whether a seal's parameter accepts every `object` and reads each of its values as `any`, as
