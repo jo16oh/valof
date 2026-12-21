@@ -4,9 +4,6 @@
       `string & { format?: "uuid" }` extends `object`, so a check that tests for `object` before `Primitive` takes the
       wrong branch. The last two have other causes, and came with
       allowing such a type at the root. The others were there before
-  - **A recipe reads a tagged field as an object of string methods.** `d.id = "x"` is accepted, but
-    `const s: string = d.id` and `d.id.toUpperCase()` are type errors. `Drafted` would have to return a tagged primitive
-    unchanged, as it does a plain one
   - **A field cannot hold a tagged primitive beside an object or an array.** `{ f: string | string[] }` passes, and
     `{ f: (string & { format?: "uuid" }) | string[] }` is rejected with the message for a union of objects
   - **An enum accepts one as a variant's payload.** `Enum<"E", { A: string & { format?: "uuid" }; B: { n: number } }>`

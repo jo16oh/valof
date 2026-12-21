@@ -194,6 +194,10 @@ argument to hide a key in.
 - **A plain object field is a draft**, made when the recipe first reads it. A nested Val, an array and a primitive are
   returned as they are, and are read-only in the type. Assigning is the only way to change a value inside a recipe, which
   reads more plainly than a draft that also takes `push` (user)
+- **A primitive intersected with a tag is a primitive in the draft** (§3, 2026-12-21). `string & { format?: "uuid" }`
+  extends `object`, so the draft's type mapped over the methods of `string`. `d.id.toUpperCase()` was a type error, and
+  `d.id = new String("x")` was accepted. `Drafted` now returns whatever extends `Primitive` unchanged. No instantiation
+  added in core, trait or enum
 - **A Val is no draft.** Its own seal never saw an edit inside it. The draft stops at a node the `Root` mark marks, and a
   write into it throws in development, where the node is frozen
 - **Only the changed path is rebuilt.** A recipe that changed nothing returns the value itself. A draft inside an assigned
