@@ -1875,6 +1875,22 @@ describe("patch", () => {
     });
   });
 
+  test("a primitive intersected with a tag is read and assigned as the primitive", () => {
+    type Uuid = string & { format?: "uuid" };
+    type Tagged = Val<
+      "Tagged",
+      { id: Uuid; parent: Uuid | null; meta: { count: number & { type?: "int32" } } }
+    >;
+    const Tagged = Val.companion<Tagged>().build();
+    const before = Tagged.seal({ id: "a", parent: "b", meta: { count: 1 } });
+    const after = Tagged.patch(before, (t) => {
+      expectTypeOf(t.parent).toEqualTypeOf<Uuid | null>();
+      t.id = t.id.toUpperCase();
+      t.meta.count += 1;
+    });
+    expect(after).toEqual({ id: "A", parent: "b", meta: { count: 2 } });
+  });
+
   test("a delete on a draft is a type error, since every key is required", () => {
     Shop.patch(shop(), (s) => {
       // @ts-expect-error the operand of `delete` must be optional
