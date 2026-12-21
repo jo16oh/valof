@@ -307,7 +307,8 @@ type ValidateValue<T, Root extends boolean = false> = [T] extends [Primitive]
     : // oxlint-disable-next-line no-unsafe-function-type
       [T] extends [Function]
       ? Invalid<"functions are not allowed">
-      : [T] extends [object]
+      : // `string & { tag?: 1 }` extends `object`, so a union with an object does too.
+        [T, Extract<Exclude<T, AnyVal>, Primitive>] extends [object, never]
         ? IsUnion<T> extends true
           ? Clash<T>
           : // `keyof` a string index signature is `string | number`.
@@ -406,7 +407,7 @@ type Apart<A, B> = {
 /** Each nested Val read as its payload. */
 type Erased<T> = [T] extends [AnyVal]
   ? Erased<Declared<T>>
-  : [T] extends [Primitive]
+  : T extends Primitive
     ? T
     : { [K in keyof T]: Erased<T[K]> };
 
@@ -529,14 +530,14 @@ type DeepReadonlyValue<
       // after an array member, `entries` or `values`, and a `Rec` in one would resolve the type
       // still being declared. Only an array or a string payload has a numeric key.
       number extends keyof T
-      ? [T] extends [object]
+      ? [T, Extract<T, Primitive>] extends [object, never]
         ? number extends Extract<T, readonly unknown[]>["length"]
           ? ReadonlyArray<DeepReadonly<T[number], Inner>>
           : { readonly [I in keyof T]: DeepReadonly<T[I], Inner> }
         : Mixed<T, Arg, Split>
       : [T] extends [Collection]
         ? Collected<T, Inner>
-        : [T] extends [object]
+        : [T, Extract<T, Primitive>] extends [object, never]
           ? [keyof T] extends [never]
             ? Arg extends true
               ? EmptyField | AnyVal
@@ -785,13 +786,13 @@ type Opened<T> = [T] extends [never]
         ? Opened<Declared<T>>
         : [T] extends [Primitive]
           ? T
-          : number extends keyof T
-            ? { [I in keyof T]: Opened<T[I]> }
-            : [T] extends [object]
-              ? { [K in keyof T]: Opened<Exclude<T[K], undefined>> | Extract<T[K], undefined> }
-              : [Extract<T, Primitive>] extends [never]
-                ? T
-                : Extract<T, Primitive> | Opened<Exclude<T, Primitive>>;
+          : [Extract<T, Primitive>] extends [never]
+            ? number extends keyof T
+              ? { [I in keyof T]: Opened<T[I]> }
+              : [T] extends [object]
+                ? { [K in keyof T]: Opened<Exclude<T[K], undefined>> | Extract<T[K], undefined> }
+                : T
+            : Extract<T, Primitive> | Opened<Exclude<T, Primitive>>;
 
 /**
  * The payload as constructors, `Val.of` and a custom seal accept it.
