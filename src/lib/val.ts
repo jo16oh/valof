@@ -851,7 +851,11 @@ export type Draft<T, X extends keyof T = never> = [X & keyof T] extends [never]
       readonly [K in X & keyof T]: T[K];
     };
 
-type Drafted<T> = T extends AnyVal | ReadonlyArray<unknown> ? T : T extends object ? Draft<T> : T;
+type Drafted<T> = T extends Primitive | AnyVal | ReadonlyArray<unknown>
+  ? T
+  : T extends object
+    ? Draft<T>
+    : T;
 
 /**
  * `patch`, data-first and data-last. The recipe is a type parameter so its return type can be
