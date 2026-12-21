@@ -1318,6 +1318,22 @@ describe("Val", () => {
       }>();
     });
 
+    test("a Rec is rejected as the payload itself", () => {
+      type Fault =
+        Invalid<"a payload cannot be a `Rec`; write its fields, and use `Rec` in one of them">;
+      type Money = Val<"app/Money", { yen: number }>;
+      // @ts-expect-error a payload cannot be a `Rec`
+      type Alone = Val<"app/Alone", Rec<Money>>;
+      // @ts-expect-error nor a primitive intersected with one
+      type Mixed = Val<"app/Mixed", string & Rec<Money>>;
+      // @ts-expect-error nor in a `Payload`
+      type Shared = Payload<Rec<Money>>;
+      expectTypeOf<[Alone, Mixed, Shared]>().not.toBeNever();
+      expectTypeOf<Allowed<Rec<Money>, "Val">>().toEqualTypeOf<Fault>();
+      expectTypeOf<Allowed<string & Rec<Money>, "Val">>().toEqualTypeOf<Fault>();
+      expectTypeOf<Allowed<Rec<string>, "Val">>().toEqualTypeOf<Fault>();
+    });
+
     test("a payload the rules reject is still rejected inside a recursive type", () => {
       // @ts-expect-error functions are not allowed
       type Bad = Val<"app/Bad", { run: () => void; next: Rec<Bad> | undefined }>;
