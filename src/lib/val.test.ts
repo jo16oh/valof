@@ -424,6 +424,54 @@ describe("Val", () => {
       }>();
     });
 
+    test("a primitive intersected with a tag shares a field as the plain primitive does", () => {
+      type Uuid = string & { format?: "uuid" };
+      type Tagged = Val<
+        "Tagged",
+        { ids: Uuid | string[]; at: Uuid | [number, Uuid]; ref: Uuid | { id: Uuid } }
+      >;
+      const Tagged = Val.companion<Tagged>().build();
+      const before = Tagged.seal({ ids: "a", at: [1, "b"], ref: { id: "c" } });
+      expectTypeOf(before.ids).toEqualTypeOf<Uuid | readonly string[]>();
+      expectTypeOf(before.at).toEqualTypeOf<Uuid | readonly [number, Uuid]>();
+      expectTypeOf(before.ref).toEqualTypeOf<Uuid | { readonly id: Uuid }>();
+      expectTypeOf<PayloadOf<Tagged>>().toEqualTypeOf<{
+        ids: Uuid | string[];
+        at: Uuid | [number, Uuid];
+        ref: Uuid | { id: Uuid };
+      }>();
+
+      const after = Tagged.patch(before, (t) => {
+        if (typeof t.ids === "string") t.ids = [t.ids.toUpperCase()];
+        if (typeof t.ref === "object") t.ref.id = "d";
+      });
+      expect(after).toEqual({ ids: ["A"], at: [1, "b"], ref: { id: "d" } });
+
+      // @ts-expect-error not a plain value
+      type Root = Val<"Root", Uuid | string[]>;
+      expectTypeOf<VerdictOf<Root>>().toEqualTypeOf<Invalid<"not a plain value">>();
+      // A Val holding a primitive is still a Val, not the primitive.
+      // @ts-expect-error a Val shares a payload with nothing
+      type Vals = Val<"Vals", Val<"Label", string> | { a: number }>;
+      expectTypeOf<VerdictOf<Vals>>().toEqualTypeOf<
+        Invalid<"only null can share a field with a Val; declare an Enum">
+      >();
+      type Rejected = Val<
+        "Rejected",
+        // @ts-expect-error each field is rejected with the message `string` would get
+        {
+          objects: Uuid | { a: number } | { b: number };
+          arrays: { x: Uuid | string[] }[] | { x: string | { y: number } }[];
+        }
+      >;
+      expectTypeOf<VerdictOf<Rejected>>().toEqualTypeOf<{
+        objects:
+          | Uuid
+          | Invalid<"an object payload cannot be a union; patch sets one field at a time, so it cannot switch variants">;
+        arrays: Invalid<"a union cannot hold objects `equals` cannot tell apart; declare an Enum of them">;
+      }>();
+    });
+
     test("a tuple element no value fits is rejected", () => {
       // @ts-expect-error no value fits a tuple element
       type Clash = Val<"Clash", { pair: [string & number, string] }>;
