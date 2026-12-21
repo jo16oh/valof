@@ -471,7 +471,10 @@ export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [AnyVal]
       ? Refused<M>
       : IsRecord<T> extends true
         ? Fitting<T, ValidateFields<T>>
-        : ValidateFields<T>;
+        : // Mapping over `string & { tag?: 1 }` checks the methods of `string` as fields.
+          [T] extends [Primitive]
+          ? unknown
+          : ValidateFields<T>;
 
 /**
  * A {@link Rec} opens to the Val it references. `Arg` marks an argument position, where an empty
@@ -827,9 +830,10 @@ export type Patch<T, X extends keyof T = never> = [T] extends [AnyVal]
       : Invalid<"`Patch` takes a payload; write `Patch<SeedOf<V>>`">
   : Recipe<T, X>;
 
-// `never` for an array or a primitive, which `patch` leaves out.
+// `never` for an array or a primitive, which `patch` leaves out. `string & { tag?: 1 }` extends
+// `object` too.
 type Recipe<T, X extends keyof T> = T extends object
-  ? T extends ReadonlyArray<unknown> | AnyVal
+  ? T extends Primitive | ReadonlyArray<unknown> | AnyVal
     ? never
     : (draft: Draft<T, X>) => void
   : never;
