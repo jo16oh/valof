@@ -275,6 +275,29 @@ describe("Val", () => {
       expectTypeOf(id).toExtend<string>();
     });
 
+    // The shape type-level tags give a primitive, such as a format a validator checks.
+    test("a primitive intersected with a tag is allowed at the root, as it is in a field", () => {
+      type Uuid = string & { format?: "uuid" };
+      type Key = Val<"Key", Uuid>;
+      const Key = Val.companion<Key>()
+        .impl(() => ({ short: (key) => key.slice(0, 2) }))
+        .build();
+      const key = Key.seal("a1b2c3");
+      expect(key).toBe("a1b2c3");
+      expect(Key.short(key)).toBe("a1");
+      expectTypeOf<PayloadOf<Key>>().toEqualTypeOf<Uuid>();
+
+      type Row = Val<"Row", { key: Key; raw: Uuid }>;
+      expect(Val.companion<Row>().build().seal({ key, raw: "d4" })).toEqual({ key, raw: "d4" });
+
+      expectTypeOf<Payload<Uuid>>().toEqualTypeOf<Uuid>();
+      expectTypeOf<Val<"Required", string & { format: "uuid" }>>().toExtend<AnyVal>();
+      expectTypeOf<Val<"Count", number & { type?: "int32" }>>().toExtend<AnyVal>();
+      expectTypeOf<Val<"Nanos", bigint & { type?: "int64" }>>().toExtend<AnyVal>();
+      expectTypeOf<Val<"Flag", boolean & { tag?: 1 }>>().toExtend<AnyVal>();
+      expectTypeOf<Val<"Either", Uuid | (number & { type?: "int32" })>>().toExtend<AnyVal>();
+    });
+
     test("a key typed `T | undefined` is allowed, and keeps `undefined` in the value", () => {
       type Allowed = Val<
         "Allowed",
@@ -2051,6 +2074,10 @@ describe("patch", () => {
   test("is not offered at all on a non-object Val", () => {
     // Only an object payload has fields to assign. Everything else is rebuilt through the constructor.
     expectTypeOf(Val.companion<ArticleId>().build()).not.toHaveProperty("patch");
+    type Key = Val<"Key", string & { format?: "uuid" }>;
+    expectTypeOf(Val.companion<Key>().build()).not.toHaveProperty("patch");
+    type Count = Val<"Count", number & { type?: "int32" }>;
+    expectTypeOf(Val.companion<Count>().build()).not.toHaveProperty("patch");
     expectTypeOf(Val.companion<Grid>().build()).not.toHaveProperty("patch");
     expectTypeOf(Val.companion<Val<"Pair", [number, string]>>().build()).not.toHaveProperty(
       "patch",
