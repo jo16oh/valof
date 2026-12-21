@@ -1326,6 +1326,16 @@ describe("a broken declaration", () => {
     Enum.companion<Primitive>().build();
     expectTypeOf<NameOf<Primitive & AnyEnum>>().toEqualTypeOf<Fault & string>();
 
+    // @ts-expect-error same, for a primitive intersected with a tag
+    type Tagged = Enum<"Tagged", { Id: string & { format?: "uuid" }; Other: { n: number } }>;
+    expectTypeOf<NameOf<Tagged & AnyEnum>>().toEqualTypeOf<Fault & string>();
+    type Mixed = Enum<
+      "Mixed",
+      // @ts-expect-error same, beside a record
+      { Id: (number & { type?: "int32" }) | { id: string }; Other: { n: number } }
+    >;
+    expectTypeOf<NameOf<Mixed & AnyEnum>>().toEqualTypeOf<Fault & string>();
+
     // @ts-expect-error a variant's payload must be a record of fields
     type Listed = Enum<"Listed", { Many: string[]; Other: { n: number } }>;
     // @ts-expect-error same, for an array
