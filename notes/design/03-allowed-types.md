@@ -191,7 +191,7 @@ but required in type 'AnyVal'.
 - **`Allowed<T, Owner>`, 2026-11-04.** The constraint of `Val` and `Payload`. Given a whole Val as a type argument, it returns a dedicated `Invalid`. If `Validate<T>` returns an `Invalid` at the top level, it returns that. If it returns `Refused` (a `Payload` whose top level was refused, that is, an `Invalid` itself), it returns `Refused`. With `Invalid` as the constraint, an `Invalid` type argument would satisfy it. The rest goes through `ValidateFields<T>`, field by field (the message names the field), except a primitive, which is accepted as is since 2026-12-22 (§3 "A primitive cannot be intersected with an object type")
   - **Reading `Validate<T>` inside a conditional type does not cycle.** `T extends Validate<T>` is TS2313, but using the result of `[Validate<T>] extends [Invalid<infer M>] ? … : …` as the constraint does not cycle (TypeScript 5.9.3 / 7.0.2). §9 left this out because "it would hold the root rules twice", but reading `Validate` directly does not duplicate them
   - **A whole Val as a type argument is refused.** `Val<"UserId", Id>` was already `never` on main, with two brands colliding. `Payload<User>` takes out the shape the way `PayloadOf<User>` does, but it makes the dependency run Val ← Payload. Define the common shape first with `Payload<T>` and use it in the Val (Payload ← Val). The wording is the user's (on the `Payload` side, the subject is `a Payload's`): `a Val cannot be used as {another Val's | a Payload's} type. Define common shape using \`Payload<T>\`, and use it in Val's declaration.`
-  - **No branch for `Rec`.** `Val<"Top", Rec<Other>>` passes without one (confirmed by a test-audit mutation). A self-referencing `Val<"Self", Rec<Self>>` is TS2456 with or without the branch
+  - ~~**No branch for `Rec`.** `Val<"Top", Rec<Other>>` passes without one (confirmed by a test-audit mutation). A self-referencing `Val<"Self", Rec<Self>>` is TS2456 with or without the branch~~ → Reversed, 2026-12-21 (§3.7 "A `Rec` is not a payload")
   - **What leaked when the constraint was `ValidateFields` alone.** Passing a whole primitive or array Val made `ValidateFields` map the Val type itself, which gave a confusing TS2344. An object Val passed through and became `never`
 - **A Val whose payload contains a type parameter cannot be written.** `type Page<T> = Val<"Page", { items: T[] }>` is TS2344. `Val<K, string>`, with only the brand as a type parameter, passes. `Page<User>` and `Page<Post>` sharing one brand goes against nominal typing, so rejecting it is fine. `type Branded<K, T> = Val<K, T>` (§14.7) can no longer be written either
 - **Enum Variants are not constrained.** `Enum` and `VariantOf` build the Variant Vals generically, so they use `UncheckedVal`, which has no constraint. Hovers and error output still print `Val<…>` / `VariantOf<…>`. Reporting a Variant's payload on the Enum declaration line has not been started
@@ -551,8 +551,18 @@ so they need the type that is being resolved. The check moved to the type of a p
 ### The type argument is unconstrained
 
 `Rec<V extends AnyVal>` makes the constraint check force `V` to resolve, which brings back the cycle. So `Rec<number>` passes and
-opens to `number`, and `Rec<Other>` (a `Rec` that is not self-referencing) opens to `Other`. **There is no need to block it.** The opened type is
-identical to writing `number` or `Other`, so it does no harm (§14.26).
+opens to `number`, and `Rec<Other>` (a `Rec` that is not self-referencing) opens to `Other`. **There is no need to block it in a field.** The opened type is identical to writing `number` or `Other`, so it does no harm (§14.26). As the payload itself, it is rejected (below).
+
+### A `Rec` is not a payload, 2026-12-21
+
+`Val<"A", Rec<Money>>` was accepted and resolved to `never`, because the brand of `Money` collides with the outer one, as it
+does for `Val<"A", Money>` (§3.5 "A type alias cannot have a self-referencing constraint"). The declaration passed, and the first use failed, as at `Val.companion` or `Val.of`. `Allowed` now rejects it, and a `Payload` of it, with "a payload cannot be a `Rec`; write its fields, and use `Rec` in one of them". At the root, `Val<"B", string & Rec<Money>>` gets the `Rec` message too, instead of the one from §3 "A primitive cannot be intersected with an object type".
+
+- **It reads the keys alone, as `IsRec` does,** because opening the `Rec` is circular for a type that references itself. So it
+  also rejects `Val<"A", Rec<string>>`, which worked as `Val<"A", string>`
+- **A self-reference is unaffected.** In a field, as `Val<"Tree", { children: Rec<Tree>[] }>`, it passes. As the payload
+  itself, `Val<"Self", Rec<Self>>` is TS2456, as before
+- **Cost.** core 13,096 → 13,114, trait 27,476 → 27,492, enum 58,450 → 58,460 instantiations, `index.d.ts` 122.25 → 122.38 kB
 
 ### Rejected shapes
 

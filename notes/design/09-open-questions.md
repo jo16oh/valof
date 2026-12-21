@@ -1,8 +1,5 @@
 # 9. Open questions / to confirm
 
-- [ ] **`Val<"A", Rec<Money>>` passes, and resolves to `never` (2026-12-21, §3.7).** The companion rejects it. `Allowed`
-      could reject a `Rec` by its keys
-
 - [ ] **Tagged primitives that the check of 2026-12-22 misjudges (§3 "A primitive cannot be intersected with an object type").**
   - **A Val holding a primitive, intersected with a tag.** `Val<"V", { id: UserId & { format?: "uuid" } }>` passes, as on
     `main`. The check leaves out every Val, because the brand of a Val holding a primitive is an object part that the plain primitive does not fit
@@ -43,6 +40,20 @@
   - **An enum compares its variants' fields with the members of a primitive shape.** With a trait whose shape is `string`, a variant with a field `length` is
     rejected with "a variant cannot redeclare the shared field \`length\`", not with
     "the payload does not hold what the trait requires"
+
+- [ ] **`Rec`, left open by the type hunt of 2026-12-21 (§3.7).**
+  - **A `Rec` passes as a trait's shape, and as an enum's shared fields.** A Val that declares `Trait<"T", Rec<Money>>`
+    resolves to `never`, and so does `Enum<"E", { A: { a: 1 }; B: { b: 1 } }, Rec<Money>>`. The Val's companion fails with
+    "name the Val: \`Val.companion<V>()\`", which does not name the fault. The enum's companion is accepted, and the first error
+    is at a variant, as `E.A`. In a trial, testing `IsRec` in `DeclarableShape` and `SharedFaults` rejected both at the
+    declaration. The type cost was not measured
+  - **An enum cannot declare a trait whose member references the enum.** With `m: (self: Self) => X` in the trait that the
+    enum `X` declares, `X` is TS2456. A Val that declares such a trait passes
+  - **A payload that is an array, a tuple or an inline mapped type cannot hold its own `Rec`.** `Val<"C", Rec<C>[]>` is
+    TS2456. Inside an object payload, as `Val<"C", { items: Rec<C>[] }>`, it passes
+  - **A self-reference without `Rec` crashes TypeScript 5.9 and 6.0.** `type P = Payload<{ v: number; n: V }>` and
+    `type V = Val<"V", P>`, with `Val.companion<V>().build()`, give "Maximum call stack size exceeded". TypeScript 7 reports
+    TS2615
 
 - [x] ~~**Call a payload's key a "property", as JavaScript does.**~~ Closed, 2026-11-20: the docs keep "field" (user)
   - **"Field" says the Val holds data alone.** A JavaScript property also covers methods and getters. A companion's functions are
