@@ -91,6 +91,16 @@ A payload may be a primitive intersected with an object type, as a field already
   argument. A field accepts it, and the types cannot tell such a key from a required tag
 - **The companion has no `patch`,** as for any primitive. `string & {…}` extends `object`, so `Patch` gave it a recipe until it excluded `Primitive` (§6.2)
 - **Cost.** core, trait and enum +7 instantiations each, `index.d.ts` 121.28 → 121.33 kB
+- **In a field, a tagged primitive may stand beside an object or an array, as a plain primitive may** (§3.6).
+  `string[] | null` and `string | string[]` passed, but `Uuid | string[]` got the message for a union of objects, because
+  both of its members extend `object`. `ValidateValue`, `DeepReadonly` and `PayloadOf` now split off the primitives of such
+  a union first. The root still rejects such a union, now with "not a plain value"
+  - **`Erased`, which reads each nested Val as its payload, now checks each member of a union.** Before, it mapped over the
+    methods of a tagged `string` beside an array, so `{ x: Uuid | string[] }[] | { x: string | { y: number } }[]` passed,
+    although `equals` cannot tell the two apart
+  - **Cost.** core 13,080 → 13,201, trait 27,462 → 27,506, enum 58,404 → 58,957 instantiations, `index.d.ts` 121.34 →
+    121.45 kB. Splitting first for every type in `DeepReadonly`, rather than only where the type extends `object`, cost core
+    112 more instantiations
 
 ## 3.5 `null` and `undefined`
 

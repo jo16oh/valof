@@ -4,8 +4,6 @@
       `string & { format?: "uuid" }` extends `object`, so a check that tests for `object` before `Primitive` takes the
       wrong branch. The last two have other causes, and came with
       allowing such a type at the root. The others were there before
-  - **A field cannot hold a tagged primitive beside an object or an array.** `{ f: string | string[] }` passes, and
-    `{ f: (string & { format?: "uuid" }) | string[] }` is rejected with the message for a union of objects
   - **An enum accepts one as a variant's payload.** `Enum<"E", { A: string & { format?: "uuid" }; B: { n: number } }>`
     passes, while `A: string` is rejected with "a variant's payload must be a record of fields". The variant cannot be
     built: `E.A.seal("x")` is a type error, and throws at run time
@@ -15,6 +13,26 @@
     a `Val<"Count", number>`, the function is rejected. The companion's `seal` then takes any object
   - **`Val<"A", string & Rec<Money>>` passes, and resolves to `never`.** `Val<"A", Rec<Money>>` already did. The companion
     rejects both. `Allowed` could reject a `Rec` by its keys
+
+- [ ] **`PayloadOf` keeps the brand of a primitive Val that stands beside `null` in a field (2026-12-21).** `PayloadOf` of a
+      `Val<"N", { id: UserId | null }>`, with `UserId` a `Val<"UserId", string>`, types `id` as `UserId | null`, not
+      `string | null`. `Val.unwrap` returns the same type. `UserId | null` extends `Primitive`, so `Opened` returns it
+      unchanged. A field typed `UserId` alone loses the brand as it should, and so does `User | null`, where `User` has an
+      object payload
+
+- [ ] **Unions that hold a tagged primitive, left open by the type hunt of 2026-12-21 (§3, §3.6).**
+  - **Two primitives with conflicting required tags count as holding no value in common.** With `UserId` a
+    `string & { tag: "UserId" }` and `PostId` a `string & { tag: "PostId" }`,
+    `{ x: UserId | { y: number } }[] | { x: PostId | { z: number } }[]` passes, although `equals` finds an `x` of `"1"` equal
+    in both. With `string` in place of both `UserId` and `PostId`, the union is rejected. `UserId & PostId` resolves to
+    `never`, which `Opens` reads as no value in common. `main` already accepts
+    `{ id: UserId; y: string }[] | { id: PostId; y: string | null }[]` for the same reason. A fix would test whether both
+    tagged primitives extend the same one of `string`, `number`, `bigint` and `boolean`, and keep `"a" & Tag` and
+    `"b" & Tag` apart. It would also reject `{ id: UserId }[] | { id: PostId }[]`
+  - **Some type errors do not name the broken rule.** `(string & { id?: "x" }) | { id: Date }` is rejected, but the error
+    ends with "Type '{ id: Date; }' is not assignable to type 'string'". It happens where the object shares a key with the
+    tag, or has an index signature. Having `Beside` return `string` in place of the tagged type where the object breaks a
+    rule restored most messages, but multiplied the instantiations of the hunt's probe file by 34
 
 - [x] ~~**Call a payload's key a "property", as JavaScript does.**~~ Closed, 2026-11-20: the docs keep "field" (user)
   - **"Field" says the Val holds data alone.** A JavaScript property also covers methods and getters. A companion's functions are
