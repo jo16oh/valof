@@ -655,9 +655,10 @@ type Agrees<T, Tr extends AnyTrait> =
       ? true
       : "the payload does not hold what the trait requires"
     : // A primitive shape has no field for a record to disagree with.
-      [ShapeOf<Tr>] extends [object]
-      ? Redeclared<T, Tr>
-      : "the payload does not hold what the trait requires";
+      // Tested as `Primitive`, since `string & { tag?: 1 }` extends `object` too.
+      [ShapeOf<Tr>] extends [Primitive]
+      ? "the payload does not hold what the trait requires"
+      : Redeclared<T, Tr>;
 
 /** A member name two of the traits declare. A Val registers each name once. */
 type Overlap<B> = {
