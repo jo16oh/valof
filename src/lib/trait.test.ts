@@ -840,6 +840,21 @@ describe("dyn", () => {
       // @ts-expect-error the payload does not hold what the trait requires
       type Boxed = Val<"Boxed", { a: string }, Wire>;
       expectTypeOf<Boxed>().not.toBeNever();
+
+      type Uuid = string & { format?: "uuid" };
+      type Tagged = Trait<"Tagged", Uuid>;
+      // @ts-expect-error the same, for a primitive intersected with a tag
+      type Held = Val<"Held", { a: string }, Tagged>;
+      type Int = Trait<"Int", number & { type?: "int32" }>;
+      // @ts-expect-error the same, in every variant of an enum
+      type Variants = Enum<"Variants", { A: { a: string }; B: { b: string } }, Int>;
+      type Id = Val<"Id", Uuid, Tagged>;
+      expectTypeOf<Held | Variants | Id>().not.toBeNever();
+
+      type Named = Trait<"Named", { name: string }>;
+      // @ts-expect-error a trait beside it that requires a field does not make the shape a record
+      type Both = Val<"Both", { a: string }, Named & Wire>;
+      expectTypeOf<Both>().not.toBeNever();
     });
   });
 });
