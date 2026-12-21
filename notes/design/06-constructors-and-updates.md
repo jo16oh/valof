@@ -61,6 +61,8 @@ type PatchMethod<V, M> = [Patch<SeedOf<V>>] extends [never]
 
 The wrapped form `[...] extends [never]` stops the conditional type from distributing over `never` (distribution would collapse the whole conditional to `never`).
 
+A primitive intersected with a tag, as `string & { format?: "uuid" }`, extends `object`, so `Patch` excludes a primitive explicitly (§3, 2026-12-21).
+
 - The run-time `TypeError` guard stays. A call from JS that skips the types still needs it. Its role only drops from "main defence" to "last safety net"
 - An array Val gets the same treatment. `Patch` cannot express an element-wise patch, so the right path is to rebuild the whole value with the constructor or `seal` (§6.4)
 

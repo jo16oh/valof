@@ -71,6 +71,27 @@ export type IsoDate = Val<"IsoDate", string>;
 
 An important use case (§8.2).
 
+### A primitive intersected with a tag, 2026-12-21
+
+```ts
+type Uuid = string & { format?: "uuid" }; // a tag, as type-level validators declare it
+
+type User = Val<"User", { id: Uuid }>; // passed before
+type UserId = Val<"UserId", Uuid>; // TS2344 before, on `toString`
+```
+
+A payload may be a primitive intersected with an object type, as a field already could. This covers `string`, `number`,
+`boolean` and `bigint`, and a union of them.
+
+- **`Validate` accepted it at the root and in a field.** At the root, `Allowed` then passed it to `ValidateFields`. A mapped type returns `string`
+  unchanged, but expands `string & {…}` as an object, so the methods of `string` were checked as fields. `Allowed` now accepts
+  whatever extends `Primitive` once `Validate` has accepted it
+- **The tag exists only in the type.** The seal does not check the format. A Val that needs the check registers `.implSeal`
+- **A required key is accepted too, as `string & { a: number }`.** No string has that key, so a caller needs a cast to build the
+  argument. A field accepts it, and the types cannot tell such a key from a required tag
+- **The companion has no `patch`,** as for any primitive. `string & {…}` extends `object`, so `Patch` gave it a recipe until it excluded `Primitive` (§6.2)
+- **Cost.** core, trait and enum +7 instantiations each, `index.d.ts` 121.28 → 121.33 kB
+
 ## 3.5 `null` and `undefined`
 
 |                        | Verdict                                                                        |
@@ -157,7 +178,7 @@ but required in type 'AnyVal'.
 **2026-11-04: report on the type definition line too.** `Val<K, T extends ValidateFields<T>, Tr>`. `ValidateFields` is the object branch of `ValidateValue` extracted as a mapped type, and it is the same constraint as `Payload`'s (§9 "Add the payload rule checks to `Payload`"). A mapped type does not give TS2313. A Val that references itself through `Rec` does not cycle either (TypeScript 5.9.3 / 7.0.2). The conditional type above (the verdict) stays.
 
 - **What the type definition line does not catch.** ~~Root `null`, `bigint`, `symbol`, functions, numeric keys, unions of valid objects.~~ → The top level is now reported on the type definition line too (`Allowed` below). Only conflicts with a trait remain. The constraint reads only `T`
-- **`Allowed<T, Owner>`, 2026-11-04.** The constraint of `Val` and `Payload`. Given a whole Val as a type argument, it returns a dedicated `Invalid`. If `Validate<T>` returns an `Invalid` at the top level, it returns that. If it returns `Refused` (a `Payload` whose top level was refused, that is, an `Invalid` itself), it returns `Refused`. With `Invalid` as the constraint, an `Invalid` type argument would satisfy it. The rest goes through `ValidateFields<T>`, field by field (the message names the field)
+- **`Allowed<T, Owner>`, 2026-11-04.** The constraint of `Val` and `Payload`. Given a whole Val as a type argument, it returns a dedicated `Invalid`. If `Validate<T>` returns an `Invalid` at the top level, it returns that. If it returns `Refused` (a `Payload` whose top level was refused, that is, an `Invalid` itself), it returns `Refused`. With `Invalid` as the constraint, an `Invalid` type argument would satisfy it. The rest goes through `ValidateFields<T>`, field by field (the message names the field), except a primitive, which is accepted as is since 2026-12-21 (above)
   - **Reading `Validate<T>` inside a conditional type does not cycle.** `T extends Validate<T>` is TS2313, but using the result of `[Validate<T>] extends [Invalid<infer M>] ? … : …` as the constraint does not cycle (TypeScript 5.9.3 / 7.0.2). §9 left this out because "it would hold the root rules twice", but reading `Validate` directly does not duplicate them
   - **A whole Val as a type argument is refused.** `Val<"UserId", Id>` was already `never` on main, with two brands colliding. `Payload<User>` takes out the shape the way `PayloadOf<User>` does, but it makes the dependency run Val ← Payload. Define the common shape first with `Payload<T>` and use it in the Val (Payload ← Val). The wording is the user's (on the `Payload` side, the subject is `a Payload's`): `a Val cannot be used as {another Val's | a Payload's} type. Define common shape using \`Payload<T>\`, and use it in Val's declaration.`
   - **No branch for `Rec`.** `Val<"Top", Rec<Other>>` passes without one (confirmed by a test-audit mutation). A self-referencing `Val<"Self", Rec<Self>>` is TS2456 with or without the branch

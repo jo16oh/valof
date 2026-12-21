@@ -1,5 +1,24 @@
 # 9. Open questions / to confirm
 
+- [ ] **Other checks still mishandle a primitive intersected with an object type (2026-12-21, §3).**
+      `string & { format?: "uuid" }` extends `object`, so a check that tests for `object` before `Primitive` takes the
+      wrong branch. The last two have other causes, and came with
+      allowing such a type at the root. The others were there before
+  - **A recipe reads a tagged field as an object of string methods.** `d.id = "x"` is accepted, but
+    `const s: string = d.id` and `d.id.toUpperCase()` are type errors. `Drafted` would have to return a tagged primitive
+    unchanged, as it does a plain one
+  - **A field cannot hold a tagged primitive beside an object or an array.** `{ f: string | string[] }` passes, and
+    `{ f: (string & { format?: "uuid" }) | string[] }` is rejected with the message for a union of objects
+  - **An enum accepts one as a variant's payload.** `Enum<"E", { A: string & { format?: "uuid" }; B: { n: number } }>`
+    passes, while `A: string` is rejected with "a variant's payload must be a record of fields". The variant cannot be
+    built: `E.A.seal("x")` is a type error, and throws at run time
+  - **A Val with an object payload may declare a trait whose shape is a tagged primitive.** With `string` as the trait's shape, the declaration is rejected with
+    "the payload does not hold what the trait requires". `Agrees` would have to test for `Primitive` first
+  - **`.implSeal` accepts a function whose parameter is `object`** for a `Val<"Count", number & { type?: "int32" }>`. For
+    a `Val<"Count", number>`, the function is rejected. The companion's `seal` then takes any object
+  - **`Val<"A", string & Rec<Money>>` passes, and resolves to `never`.** `Val<"A", Rec<Money>>` already did. The companion
+    rejects both. `Allowed` could reject a `Rec` by its keys
+
 - [x] ~~**Call a payload's key a "property", as JavaScript does.**~~ Closed, 2026-11-20: the docs keep "field" (user)
   - **"Field" says the Val holds data alone.** A JavaScript property also covers methods and getters. A companion's functions are
     its members, and a Val's keys are its fields, as in a Rust struct
