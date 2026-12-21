@@ -3499,6 +3499,41 @@ describe("building", () => {
         expectTypeOf<Parameters<typeof marker.implSeal<ForMarker>>[0]>().toEqualTypeOf<Wire>();
       });
 
+      test("a primitive intersected with a tag takes no object either", () => {
+        type Count = Val<"Count", number & { type?: "int32" }>;
+        type Uuid = Val<"Uuid", string & { format: "uuid" }>;
+        type Nanos = Val<"Nanos", bigint & { type?: "int64" }>;
+        type Flag = Val<"Flag", boolean & { tag?: 1 }>;
+        type Code = Val<"Code", string | (number & { type?: "int32" })>;
+        type Wrong = Invalid<"a seal takes the payload, which is a primitive, not an object">;
+        const count = Val.companion<Count>();
+        const uuid = Val.companion<Uuid>();
+        const nanos = Val.companion<Nanos>();
+        const flag = Val.companion<Flag>();
+        const code = Val.companion<Code>();
+        type For<V extends AnyVal, P> = (payload: P, seal: (payload: SeedOf<V>) => V) => V;
+        // The payload fits each of these through its tag alone.
+        type Rejected = [
+          Parameters<typeof count.implSeal<For<Count, object>>>[0],
+          Parameters<typeof count.implSeal<For<Count, object | null>>>[0],
+          Parameters<typeof code.implSeal<For<Code, object | string>>>[0],
+          Parameters<typeof uuid.implSeal<For<Uuid, { format: string }>>>[0],
+          Parameters<typeof nanos.implSeal<For<Nanos, object>>>[0],
+          Parameters<typeof flag.implSeal<For<Flag, object>>>[0],
+        ];
+        expectTypeOf<Rejected>().toEqualTypeOf<[Wrong, Wrong, Wrong, Wrong, Wrong, Wrong]>();
+
+        // What a plain primitive's seal may take stays accepted.
+        count.implSeal((n: number, seal) => seal(n)).build();
+        count.implSeal((n: { toFixed(): string }, seal) => seal(Number(n.toFixed()))).build();
+        uuid.implSeal((u, seal) => seal(u)).build();
+        uuid.implSeal((u: unknown, seal) => seal(u as SeedOf<Uuid>)).build();
+        count.implSeal(() => null).build();
+        Val.companion<Age>()
+          .implSeal(() => null)
+          .build();
+      });
+
       test("a payload that is a string is exempt", () => {
         const Email = Val.companion<Email>()
           .implSeal((e: unknown, seal) => seal(e as string))
