@@ -1,11 +1,7 @@
 # 9. Open questions / to confirm
 
-- [ ] **Two checks still mishandle a primitive intersected with an object type (2026-12-21, §3).** Both came with allowing
-      such a type at the root
-  - **`.implSeal` accepts a function whose parameter is `object`** for a `Val<"Count", number & { type?: "int32" }>`. For
-    a `Val<"Count", number>`, the function is rejected. The companion's `seal` then takes any object
-  - **`Val<"A", string & Rec<Money>>` passes, and resolves to `never`.** `Val<"A", Rec<Money>>` already did. The companion
-    rejects both. `Allowed` could reject a `Rec` by its keys
+- [ ] **`Val<"A", string & Rec<Money>>` passes, and resolves to `never` (2026-12-21, §3).** `Val<"A", Rec<Money>>` already
+      did before a tagged primitive was allowed at the root. The companion rejects both. `Allowed` could reject a `Rec` by its keys
 
 - [ ] **`PayloadOf` keeps the brand of a primitive Val that stands beside `null` in a field (2026-12-21).** `PayloadOf` of a
       `Val<"N", { id: UserId | null }>`, with `UserId` a `Val<"UserId", string>`, types `id` as `UserId | null`, not

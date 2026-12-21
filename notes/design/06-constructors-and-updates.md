@@ -536,6 +536,22 @@ The subset form (`seal(f: { name: string })`) still passes the `SealImpl<V>` con
 
 A Val whose payload is itself a `string` (`Val<"Email", string>`) is exempt. The types have no way to tell the payload from the wire format.
 
+**The seal of a tagged primitive takes no object, 2026-12-21** (§3). For a `Val<"Count", number>`, `SealImpl`'s lower bound
+rejects a parameter typed `object`, since a `number` does not fit it. `number & { type?: "int32" }` fits `object` through its
+tag, so the parameter was accepted, and `Count.seal(new Date())` with it. `CheckedSeal` now drops the tag and tests whether
+`number` fits the parameter (`TakesObject`), with a message of its own. The check runs before the exemption for a `string`
+payload, because that exemption covers `string & { format?: "uuid" }` too.
+
+- **A parameter passes the check if its type includes a primitive that the tagged payload fits.** An unannotated parameter is
+  inferred as the tagged type. A plain `number` does not fit a type with a required tag, so without this exception the check
+  would reject that parameter. `number | object` passes too, as it does for a plain `number`. `object | null` is rejected,
+  because the payload does not fit `null`
+- **A seal with no parameters passes,** as it did before this check. `Parameters<G>[0]` is `undefined` there, which a
+  `number` does not fit, so `TakesObject` exempts it
+- **Rejected: refuse whatever extends `object` and not `Primitive`.** It also rejects `Number` and `{ toFixed(): string }`,
+  which a seal for a plain `number` may take
+- **Cost.** core 13,201 → 13,254 instantiations, `index.d.ts` 121.53 → 122.33 kB
+
 **The exemptions depend on the payload's type, 2026-11-18** (type-hunt). The checks above rejected a parameter that three payloads need:
 
 - **An array or a tuple.** `Record<string, unknown>` does not take `readonly number[]`, so the recommended parameter failed `SealImpl`'s lower bound. The message recommends `readonly unknown[]` for an array payload
