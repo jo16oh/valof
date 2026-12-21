@@ -1,11 +1,7 @@
 # 9. Open questions / to confirm
 
-- [ ] **Other checks still mishandle a primitive intersected with an object type (2026-12-21, §3).**
-      `string & { format?: "uuid" }` extends `object`, so a check that tests for `object` before `Primitive` takes the
-      wrong branch. Only the first below has this cause, and it was there before such a type was allowed at the root. The
-      other two have other causes, and came with allowing it
-  - **A Val with an object payload may declare a trait whose shape is a tagged primitive.** With `string` as the trait's shape, the declaration is rejected with
-    "the payload does not hold what the trait requires". `Agrees` would have to test for `Primitive` first
+- [ ] **Two checks still mishandle a primitive intersected with an object type (2026-12-21, §3).** Both came with allowing
+      such a type at the root
   - **`.implSeal` accepts a function whose parameter is `object`** for a `Val<"Count", number & { type?: "int32" }>`. For
     a `Val<"Count", number>`, the function is rejected. The companion's `seal` then takes any object
   - **`Val<"A", string & Rec<Money>>` passes, and resolves to `never`.** `Val<"A", Rec<Money>>` already did. The companion
@@ -39,6 +35,23 @@
     it was not measured
   - **A primitive as the third type argument gets TypeScript's message, not one of Valof's.** `Enum<"X", { A: { a: string } }, string>` is rejected with
     "does not satisfy the constraint 'never'". `SharedFaults` could report it
+
+- [ ] **Trait shapes, left open on 2026-12-21 (§15.1).** `main` accepts and rejects the
+      same declarations, though the message for contradictory traits can differ
+  - **An array cannot be a trait's shape.** `Trait<"Tags", string[]>` is rejected with "no value fits" and a list of the
+    array's methods, while a primitive shape passes. `DeclarableShape` looks for `never` fields with `Unfit`, and
+    `Unfit<string[]>` returns the methods of an array. Either an array shape should pass, for a Val with an array payload,
+    or the message should say that a shape is a record or a primitive
+  - **A Val passes as a trait's shape.** `Trait<"S", Val<"P", { z: string }>>` is accepted, and so is a `Val` that declares it.
+    The companion then fails with "name the Val: \`Val.companion<V>()\`", which does not name the fault. `DeclarableShape` could reject it
+  - **The error for contradictory traits does not name the contradiction.** The shapes `{ t: "x" }` and `{ t: "y" }` intersect to `never`, as do `string`
+    and `number`. A Val that declares both traits is rejected with "the payload does not hold what the trait requires", although no
+    payload could. An enum that declares both is rejected with "the shared fields cannot be keyed by any string". `Agrees` could test for
+    `never` first. In a trial, the test fixed the Val's message but not the enum's, and added about 1% to the
+    instantiations of the hunt's probe files
+  - **An enum compares its variants' fields with the members of a primitive shape.** With a trait whose shape is `string`, a variant with a field `length` is
+    rejected with "a variant cannot redeclare the shared field \`length\`", not with
+    "the payload does not hold what the trait requires"
 
 - [x] ~~**Call a payload's key a "property", as JavaScript does.**~~ Closed, 2026-11-20: the docs keep "field" (user)
   - **"Field" says the Val holds data alone.** A JavaScript property also covers methods and getters. A companion's functions are
