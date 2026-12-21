@@ -63,6 +63,7 @@ import {
   type Options,
   type Passes,
   type PatchFn,
+  type Primitive,
   type PrivateCreate,
   type PrivateSeal,
   type Registered as Steps,
@@ -216,7 +217,8 @@ type VariantsFault<D, Tr extends AnyTrait, Tg extends string, Held extends Prope
           ? "a variant's name must be a string"
           : [D[N]] extends [AnyVal]
             ? "a variant's payload cannot be a Val; write its fields"
-            : [D[N]] extends [object]
+            : // `string & { tag?: 1 }` extends `object` too.
+              [D[N], Extract<D[N], Primitive>] extends [object, never]
               ? [D[N]] extends [ReadonlyArray<unknown>]
                 ? "a variant's payload must be a record of fields"
                 : string extends keyof D[N]

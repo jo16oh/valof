@@ -43,7 +43,7 @@ import type {
 } from "./trait.ts";
 
 /** Primitives allowed as values. `undefined` is deliberately excluded. */
-type Primitive = string | number | boolean | bigint | null;
+export type Primitive = string | number | boolean | bigint | null;
 
 /** Type-only nominal identity. Private members disappear from `keyof` and object spreads. */
 declare class Phantom<K extends string, T> {
