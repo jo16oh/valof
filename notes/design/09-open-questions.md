@@ -2,11 +2,8 @@
 
 - [ ] **Other checks still mishandle a primitive intersected with an object type (2026-12-21, §3).**
       `string & { format?: "uuid" }` extends `object`, so a check that tests for `object` before `Primitive` takes the
-      wrong branch. The last two have other causes, and came with
-      allowing such a type at the root. The others were there before
-  - **An enum accepts one as a variant's payload.** `Enum<"E", { A: string & { format?: "uuid" }; B: { n: number } }>`
-    passes, while `A: string` is rejected with "a variant's payload must be a record of fields". The variant cannot be
-    built: `E.A.seal("x")` is a type error, and throws at run time
+      wrong branch. Only the first below has this cause, and it was there before such a type was allowed at the root. The
+      other two have other causes, and came with allowing it
   - **A Val with an object payload may declare a trait whose shape is a tagged primitive.** With `string` as the trait's shape, the declaration is rejected with
     "the payload does not hold what the trait requires". `Agrees` would have to test for `Primitive` first
   - **`.implSeal` accepts a function whose parameter is `object`** for a `Val<"Count", number & { type?: "int32" }>`. For
@@ -33,6 +30,15 @@
     ends with "Type '{ id: Date; }' is not assignable to type 'string'". It happens where the object shares a key with the
     tag, or has an index signature. Having `Beside` return `string` in place of the tagged type where the object breaks a
     rule restored most messages, but multiplied the instantiations of the hunt's probe file by 34
+
+- [ ] **Enum declarations the type hunt of 2026-12-21 left open (§15.2).** `main` has both
+  - **A variant's payload can be a `Rec` alone.** `Enum<"V", { A: Rec<string>; B: { b: 1 } }>` passes, and so does its companion.
+    `V.A.create("x")` is accepted, then throws "an enum variant's payload is a plain object". `Rec<User>` works at run
+    time, but bypasses "a variant's payload cannot be a Val; write its fields". Adding `Rec<unknown>` to the types
+    `VariantsFault` extracts rejected both, and self-referencing enums still passed. The type cost of adding
+    it was not measured
+  - **A primitive as the third type argument gets TypeScript's message, not one of Valof's.** `Enum<"X", { A: { a: string } }, string>` is rejected with
+    "does not satisfy the constraint 'never'". `SharedFaults` could report it
 
 - [x] ~~**Call a payload's key a "property", as JavaScript does.**~~ Closed, 2026-11-20: the docs keep "field" (user)
   - **"Field" says the Val holds data alone.** A JavaScript property also covers methods and getters. A companion's functions are
