@@ -850,7 +850,10 @@ type Opened<T> = [T] extends [never]
       : [T] extends [AnyVal]
         ? Opened<Declared<T>>
         : [T] extends [Primitive]
-          ? T
+          ? // A Val holding a primitive, as `UserId` in `UserId | null`, extends `Primitive` too.
+            [Extract<T, AnyVal>] extends [never]
+            ? T
+            : Exclude<T, AnyVal> | Opened<Declared<Extract<T, AnyVal>>>
           : number extends keyof T
             ? { [I in keyof T]: Opened<T[I]> }
             : [T] extends [object]
