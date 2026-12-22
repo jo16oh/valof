@@ -1,15 +1,10 @@
 # 9. Open questions / to confirm
 
 - [ ] **Tagged primitives that the check of 2026-12-22 misjudges (§3 "A primitive cannot be intersected with an object type").**
-  - **A Val holding a primitive, intersected with a tag.** `Val<"V", { id: UserId & { format?: "uuid" } }>` passes, as on
-    `main`. The check leaves out every Val, because the brand of a Val holding a primitive is an object part that the plain primitive does not fit
-  - **A pattern template literal intersected with `{}` is rejected at the root, as on `main`.** ``Val<"A", `x${string}` & {}>``
-    and `` `${number}` & {} `` fail with the expanded constraint of `Allowed`, whose conditional type on such a type stays deferred.
-    The plain template literal passes at the root, and the intersection passes in a field
-  - **A literal's numeric key is not checked.** `"a" & { 0: "b" }` passes, as `"a" & { 0: "a" }` does
-  - **The key of a `Val.Record` is not checked.** `Val.Record<"R", string & { length: 5 }, number>` passes, as on `main`
-  - **An enum's variant whose payload is `string & {}`.** The declaration passes, and the companion fails with "a primitive cannot be intersected with an object type". `B: string` is rejected on the declaration with "a variant's payload must be a record of fields". `main` accepts
-    both the declaration and the companion
+  - **A literal's numeric key is not checked.** `"a" & { 0: "b" }` passes, as `"a" & { 0: "a" }` does. `keyof` folds `0`
+    into the `number` index of `string`, and neither `infer X` nor a template literal pattern separates the object part. `infer X` returns the whole type, and the pattern does not match. No other way to read the key was found (2026-12-22)
+
+- [ ] **A `Rec` intersected with an object type drops the object part (2026-12-22, §3.7).** `Val<"H", { a: Rec<UserId> & { length: 5 } }>` passes, and `PayloadOf<H>` types `a` as `string`. `UserId & { length: 5 }` without the `Rec` is rejected. `Validate` could reject a `Rec` with keys beyond its own
 
 - [ ] **`PayloadOf` keeps the brand of a primitive Val that stands beside `null` in a field (2026-12-21).** `PayloadOf` of a
       `Val<"N", { id: UserId | null }>`, with `UserId` a `Val<"UserId", string>`, types `id` as `UserId | null`, not
