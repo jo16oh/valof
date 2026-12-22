@@ -194,7 +194,11 @@ type SharedFaults<X, S, Tr extends AnyTrait, Tg extends string> = [X] extends [A
     ? "the shared fields must be a record of fields"
     : IsRec<X> extends true
       ? "the shared fields cannot be a `Rec`; write its fields"
-      : SharedRecordFaults<X, S, Tr, Tg>;
+      : [TraitsIn<X>] extends [never]
+        ? SharedRecordFaults<X, S, Tr, Tg>
+        : [FieldsOf<TraitsIn<X>>] extends [never]
+          ? "the traits' shapes contradict each other; no payload holds them all"
+          : SharedRecordFaults<X, S, Tr, Tg>;
 
 type SharedRecordFaults<X, S, Tr extends AnyTrait, Tg extends string> =
   | (IsUnion<X> extends true ? "the shared fields cannot be a union" : never)
@@ -229,25 +233,34 @@ type VariantsFault<D, Tr extends AnyTrait, Tg extends string, Held extends Prope
             ? "a variant's payload cannot be a Val; write its fields"
             : IsRec<D[N]> extends true
               ? "a variant's payload cannot be a `Rec`; write its fields"
-              : // `string & {}` extends `object`.
-                [D[N]] extends [Primitive]
-                ? "a variant's payload must be a record of fields"
-                : [D[N]] extends [object]
-                  ? [D[N]] extends [ReadonlyArray<unknown>]
-                    ? "a variant's payload must be a record of fields"
-                    : string extends keyof D[N]
-                      ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
-                      : IsOneLiteral<Tg> extends true
-                        ? Tg extends keyof FieldsIn<D[N]>
-                          ? "the tag cannot take the name of a field the payload holds"
+              : Contradicting<D[N]> extends true
+                ? "the traits' shapes contradict each other; no payload holds them all"
+                : // `string & {}` extends `object`.
+                  [D[N]] extends [Primitive]
+                  ? "a variant's payload must be a record of fields"
+                  : [D[N]] extends [object]
+                    ? [D[N]] extends [ReadonlyArray<unknown>]
+                      ? "a variant's payload must be a record of fields"
+                      : string extends keyof D[N]
+                        ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
+                        : IsOneLiteral<Tg> extends true
+                          ? Tg extends keyof FieldsIn<D[N]>
+                            ? "the tag cannot take the name of a field the payload holds"
+                            : SharedRedeclared<D[N], Tr, Held>
                           : SharedRedeclared<D[N], Tr, Held>
-                        : SharedRedeclared<D[N], Tr, Held>
-                  : "a variant's payload must be a record of fields";
+                    : "a variant's payload must be a record of fields";
     }[VariantKeys<D>]
   // The companion reads a member first, so the type would show the library's and run the member.
   | ([MemberNames<Tr> & VariantKeys<D>] extends [never]
       ? never
       : "a trait member cannot take a variant's name");
+
+/** Whether the traits a variant declares have shapes no payload holds together. */
+type Contradicting<P> = [TraitsIn<P>] extends [never]
+  ? false
+  : [FieldsOf<TraitsIn<P>>] extends [never]
+    ? true
+    : false;
 
 // A narrower type belongs under a key of its own. It reads the keys alone, because reading a shared field that holds a `Rec` would resolve the enum being declared.
 type SharedRedeclared<P, Tr extends AnyTrait, Held extends PropertyKey> = [keyof P & Held] extends [
@@ -263,7 +276,8 @@ type Unshared<P, Held extends PropertyKey> = [keyof P & Held] extends [never] ? 
 /** The keys every variant holds: the shared fields and the ones the enum's traits require. */
 type SharedKeys<X> = keyof X | KeysOf<FieldsOf<TraitsIn<X>>>;
 
-type KeysOf<T> = T extends unknown ? keyof T : never;
+// A primitive shape holds no field, so its members are not keys a variant could redeclare.
+type KeysOf<T> = T extends Primitive ? never : T extends unknown ? keyof T : never;
 
 // `dyn` picks the implementation by the companion it is passed, so the enum's and the variant's
 // would answer the same call differently.
@@ -278,7 +292,7 @@ type VariantTraitFault<P, Tr extends AnyTrait> = [
 // `OneLiteral` does: passing it to a conditional in its own constraint is circular (TS2313).
 // The payload rules apply to each variant's fields and to the shared fields, as `Val`'s constraint
 // applies them to a payload. The variants are read against the shared fields and the traits only where neither argument has a fault. Each argument reports its own fault.
-type DeclarableVariants<D, X> = [D] extends [infer V]
+export type DeclarableVariants<D, X> = [D] extends [infer V]
   ? [SharedArg<X>] extends [infer Y]
     ? Faulted<
         [SharedFault<Y, SharedIn<Y>, TraitsIn<Y>, TagIn<Y>>] extends [never]

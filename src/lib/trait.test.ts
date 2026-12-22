@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
+import type { AnyEnum, DeclarableShared, DeclarableVariants } from "./enum.ts";
 import {
   Enum,
   Trait,
@@ -12,7 +13,7 @@ import {
   type Self,
 } from "./index.ts";
 import { Shared } from "./keys.ts";
-import type { AnyTrait, LoneTrait, OneTrait, VerdictOf } from "./trait.ts";
+import type { AnyTrait, DeclarableShape, LoneTrait, OneTrait, VerdictOf } from "./trait.ts";
 // `Wired` is not published from the entry point.
 import type { Allowed, Invalid, Verdict, Wired } from "./val.ts";
 
@@ -348,6 +349,41 @@ describe("Trait", () => {
         { f: (self: Self) => number }
       >;
       expectTypeOf<Loose>().not.toBeNever();
+    });
+
+    test("is a record of fields or a primitive, not an array, a Val or a `Rec`", () => {
+      type Held = Val<"ShapeHeld", { z: string }>;
+      // @ts-expect-error a trait's shape must be a record of fields or a primitive
+      type Listed = Trait<"Listed", string[]>;
+      expectTypeOf<VerdictOf<Listed>>().toEqualTypeOf<{
+        readonly Listed: Invalid<"a trait's shape must be a record of fields or a primitive">;
+      }>();
+      // `DeclarableShape` reports each at the declaration, separately from the verdict.
+      expectTypeOf<DeclarableShape<string[]>>().toEqualTypeOf<
+        Invalid<"a trait's shape must be a record of fields or a primitive">
+      >();
+      expectTypeOf<DeclarableShape<Held>>().toEqualTypeOf<
+        Invalid<"a trait's shape cannot be a Val or an enum; write its fields">
+      >();
+      expectTypeOf<DeclarableShape<Rec<Held>>>().toEqualTypeOf<
+        Invalid<"a trait's shape cannot be a `Rec`; write its fields">
+      >();
+      // @ts-expect-error a trait's shape cannot be a Val
+      type Valued = Trait<"Valued", Held>;
+      type Choice = Enum<"ShapeChoice", { A: { a: number }; B: { b: number } }>;
+      // @ts-expect-error a trait's shape cannot be an enum
+      type Chosen = Trait<"Chosen", Choice>;
+      expectTypeOf<VerdictOf<Chosen>>().toEqualTypeOf<{
+        readonly Chosen: Invalid<"a trait's shape cannot be a Val or an enum; write its fields">;
+      }>();
+      expectTypeOf<VerdictOf<Valued>>().toEqualTypeOf<{
+        readonly Valued: Invalid<"a trait's shape cannot be a Val or an enum; write its fields">;
+      }>();
+      // @ts-expect-error a trait's shape cannot be a `Rec`
+      type Recd = Trait<"Recd", Rec<Held>>;
+      expectTypeOf<VerdictOf<Recd>>().toEqualTypeOf<{
+        readonly Recd: Invalid<"a trait's shape cannot be a `Rec`; write its fields">;
+      }>();
     });
 
     test("leaves no field without a value", () => {
@@ -840,6 +876,31 @@ describe("dyn", () => {
       // @ts-expect-error the payload does not hold what the trait requires
       type Boxed = Val<"Boxed", { a: string }, Wire>;
       expectTypeOf<Boxed>().not.toBeNever();
+      type Fault = Invalid<"the payload does not hold what the trait requires">;
+      // Nor does a record hold a shape that is a primitive in part.
+      type Open = Trait<"OpenWire", string & {}>;
+      // @ts-expect-error the payload does not hold what the trait requires
+      type Opened = Val<"Opened", { a: number }, Open>;
+      expectTypeOf<ValVerdictOf<Opened>>().toEqualTypeOf<Fault>();
+      type Named = Trait<"NamedShape", { z: string }>;
+      // @ts-expect-error the payload does not hold what the trait requires
+      type Both = Val<"Both", { z: string }, Named & Wire>;
+      expectTypeOf<ValVerdictOf<Both>>().toEqualTypeOf<Fault>();
+    });
+
+    test("an enum's variant does not hold a primitive shape, whatever fields it has", () => {
+      type Wire = Trait<"EnumWire", string>;
+      // The variant's `length` is not read as a member of `string`.
+      type Lengths = Enum<
+        "Lengths",
+        // @ts-expect-error the payload does not hold what the trait requires
+        { A: { length: number }; B: { b: number } },
+        Wire
+      >;
+      expectTypeOf<Lengths>().not.toExtend<AnyEnum>();
+      type Fault = Invalid<"the payload does not hold what the trait requires">;
+      type Variants = { A: { length: number }; B: { b: number } };
+      expectTypeOf<DeclarableVariants<Variants, Wire>>().toExtend<Fault>();
     });
   });
 });
@@ -1025,6 +1086,33 @@ describe("nesting", () => {
     expectTypeOf<ValVerdictOf<Card>>().toEqualTypeOf<
       Invalid<"a payload cannot declare a trait; pass it as Val's third type argument">
     >();
+  });
+
+  test("traits whose shapes contradict each other are rejected, naming the contradiction", () => {
+    type Ex = Trait<"Ex", { t: "x" }>;
+    type Why = Trait<"Why", { t: "y" }>;
+    type Str = Trait<"Str", string>;
+    type Num = Trait<"Num", number>;
+    type Fault = Invalid<"the traits' shapes contradict each other; no payload holds them all">;
+    // @ts-expect-error the traits' shapes contradict each other
+    type Fields = Val<"Fields", { a: string }, Ex & Why>;
+    expectTypeOf<ValVerdictOf<Fields>>().toEqualTypeOf<Fault>();
+    // @ts-expect-error the traits' shapes contradict each other
+    type Prim = Val<"Prim", string, Str & Num>;
+    expectTypeOf<ValVerdictOf<Prim>>().toEqualTypeOf<Fault>();
+    // Literal shapes intersect the traits' declarations themselves to `never`.
+    type LitX = Trait<"LitX", "x">;
+    type LitY = Trait<"LitY", "y">;
+    // @ts-expect-error the traits' shapes contradict each other
+    type Lit = Val<"Lit", "x", LitX & LitY>;
+    expectTypeOf<ValVerdictOf<Lit>>().toEqualTypeOf<Fault>();
+    // Contradicting traits that a variant declares, not the enum.
+    type Own = { A: { a: number } & Ex & Why; B: { b: number } };
+    expectTypeOf<DeclarableVariants<Own, Record<never, never>>>().toExtend<Fault>();
+    // @ts-expect-error the traits' shapes contradict each other
+    type Variants = Enum<"Variants", { A: { a: number }; B: { b: number } }, Ex & Why>;
+    expectTypeOf<DeclarableShared<Ex & Why>>().toEqualTypeOf<Fault>();
+    expectTypeOf<Variants>().not.toExtend<AnyEnum>();
   });
 
   test("a field cannot be typed with the trait itself", () => {
