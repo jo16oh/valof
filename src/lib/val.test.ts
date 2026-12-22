@@ -243,6 +243,30 @@ describe("Val", () => {
       }>();
     });
 
+    test("a Val holding a primitive comes back as data beside null and in a union", () => {
+      type Mode = Val<"UnwrapMode", "on" | "off">;
+      type Flag = Val<"UnwrapFlag", boolean>;
+      type Row = Val<
+        "UnwrapRow",
+        { id: ArticleId | null; mode: Mode | null; flag: Flag | undefined }
+      >;
+      const Row = Val.companion<Row>().build();
+      const row = Row.seal({ id: Val.of<ArticleId>("a"), mode: null, flag: undefined });
+
+      const raw = Val.unwrap(row);
+      expect(raw).toEqual({ id: "a", mode: null, flag: undefined });
+      expectTypeOf(raw).toEqualTypeOf<{
+        id: string | null;
+        mode: "on" | "off" | null;
+        flag: boolean | undefined;
+      }>();
+      expectTypeOf<PayloadOf<Row>>().toEqualTypeOf<{
+        id: string | null;
+        mode: "on" | "off" | null;
+        flag: boolean | undefined;
+      }>();
+    });
+
     test("a Val nested two deep comes back as data too", () => {
       type Money = Val<"Money", { amount: number; currency: string }>;
       type Line = Val<"Line", { price: Money }>;
