@@ -76,8 +76,8 @@ export type AnyVal = Phantom<string, unknown> & Verdict<true>;
  * root.children[0]; // Tree
  * ```
  *
- * Write it around the type being declared and nothing else. `Rec<number>` erases to `number`, and
- * `Rec<Other>` to `Other`: neither is a type error, so nothing reports either one.
+ * Write it in a field, around the type being declared and nothing else. There `Rec<number>` erases
+ * to `number`, and `Rec<Other>` to `Other`: neither is a type error, so nothing reports either one.
  */
 // The type parameter is unconstrained because checking a constraint would resolve the type that is
 // still being declared, which is the circularity this breaks.
@@ -507,18 +507,20 @@ export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [AnyVal]
   ? // Passed whole to `Val`, a Val's brand collides with the outer one, so the outer Val resolves
     // to `never`.
     Invalid<`a Val cannot be used as ${Owner extends "Val" ? "another Val's" : "a Payload's"} type. Define common shape using \`Payload<T>\`, and use it in Val's declaration.`>
-  : [Validate<T, true, Owner>] extends [Invalid<infer M>]
-    ? Invalid<M>
-    : // A `Payload` rejected at its top level resolves to an `Invalid`, which an `Invalid`
-      // constraint accepts.
-      [Validate<T, true, Owner>] extends [Refused<infer M>]
-      ? Refused<M>
-      : IsRecord<T> extends true
-        ? Fitting<T, ValidateFields<T>>
-        : // Mapping over `string & {}` checks the methods of `string` as fields.
-          [T] extends [Primitive]
-          ? unknown
-          : ValidateFields<T>;
+  : IsRec<T> extends true
+    ? Invalid<"a payload cannot be a `Rec`; write its fields, and use `Rec` in one of them">
+    : [Validate<T, true, Owner>] extends [Invalid<infer M>]
+      ? Invalid<M>
+      : // A `Payload` rejected at its top level resolves to an `Invalid`, which an `Invalid`
+        // constraint accepts.
+        [Validate<T, true, Owner>] extends [Refused<infer M>]
+        ? Refused<M>
+        : IsRecord<T> extends true
+          ? Fitting<T, ValidateFields<T>>
+          : // Mapping over `string & {}` checks the methods of `string` as fields.
+            [T] extends [Primitive]
+            ? unknown
+            : ValidateFields<T>;
 
 /**
  * A {@link Rec} opens to the Val it references. `Arg` marks an argument position, where an empty
