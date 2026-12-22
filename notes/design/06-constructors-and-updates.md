@@ -630,7 +630,7 @@ check misses `(x: unknown, seal) => …`.
 
 `NoInfer` is for the type cost. Without it, inference gives the same types, and enum grows to 72,720 instantiations.
 
-**`Phantom` and `RecordOf` in `val.ts`, `TraitPhantom` and `EnumPhantom` are exported from `valof/internal/*`** (type-hunt). For a helper generic in the Val on its outer call,
+**`Phantom`, `RecordOf`, `TraitPhantom` and `EnumPhantom` are exported from `valof/internal/*`** (type-hunt). For a helper generic in the Val on its outer call,
 `<V, O>() => (input: O, seal: (value: O) => V) => …`, TypeScript infers `V` without its alias. Before the export, a user's `.d.ts`
 wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`, `TraitPhantom` for a Val with a trait, and `EnumPhantom` for a variant. The compat fixture
 `declarations.ts` has this helper for all four.
