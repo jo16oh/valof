@@ -1119,7 +1119,8 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
               : unknown
           : unknown
       >
-    : // Not `SealImpl<V>`, which an overload and a parameter with only optional keys both satisfy.
+    : // Not `SealImpl<V>`. An overload with one fitting signature is assignable to it, and so is
+      // a seal whose second parameter has only optional keys.
       (
         value: SeedOf<V>,
         seal: (value: SeedOf<V>) => V,
