@@ -119,7 +119,8 @@ export type Tag<T extends OneLiteral<T, "the tag's name must be one string liter
  * Type-only nominal identity carrying the whole declaration, so a companion can read the
  * variants, the shared fields, the traits and the tag name back off the union.
  */
-declare class EnumPhantom<K, V, S, Tr, Tg, VT> {
+// Exported for the reason `Phantom` in `val.ts` is.
+export declare class EnumPhantom<K, V, S, Tr, Tg, VT> {
   private readonly [EnumKey]: [K, V, S, Tr, Tg, VT];
   /** Declaration emit erases private field types; protected keeps the type arguments recoverable. */
   protected readonly [EnumTypes]: [K, V, S, Tr, Tg, VT];
