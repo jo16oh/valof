@@ -718,11 +718,18 @@ type Agrees<T, Tr extends AnyTrait> =
   IsRecord<T> extends false
     ? DeepReadonly<Checked<T>> extends ShapeOf<Tr>
       ? true
-      : "the payload does not hold what the trait requires"
-    : // A primitive shape has no field for a record to disagree with.
-      [ShapeOf<Tr>] extends [object]
-      ? Redeclared<T, Tr>
-      : "the payload does not hold what the trait requires";
+      : Unheld<Tr>
+    : [ShapeOf<Tr>] extends [never]
+      ? "the traits' shapes contradict each other; no payload holds them all"
+      : // A shape that is a primitive, even in part, has no field for a record to disagree with.
+        [ShapeOf<Tr>] extends [Primitive]
+        ? "the payload does not hold what the trait requires"
+        : Redeclared<T, Tr>;
+
+/** Read only once the payload fails, so a Val that holds its traits pays nothing for it. */
+type Unheld<Tr extends AnyTrait> = [ShapeOf<Tr>] extends [never]
+  ? "the traits' shapes contradict each other; no payload holds them all"
+  : "the payload does not hold what the trait requires";
 
 /** A member name two of the traits declare. A Val registers each name once. */
 type Overlap<B> = {

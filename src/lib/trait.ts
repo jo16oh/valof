@@ -19,6 +19,7 @@ import {
   type Grown,
   type Invalid,
   type IsOneLiteral,
+  type IsRec,
   type OneLiteral,
   type IsUnion,
   type Reserved,
@@ -148,14 +149,20 @@ type Trait<
                     ? Invalid<"a trait's shape cannot be an `Impl`; write its fields">
                     : [Shape] extends [AnyTrait]
                       ? Invalid<"a trait's shape cannot be a trait; write its fields">
-                      : [Shape] extends [Checked<Shape>]
-                        ? // An `any` member satisfies the check below too.
-                          [AnyMembers<M>] extends [never]
-                          ? [M] extends [Declarable<Shape, M>]
-                            ? M
-                            : Declarable<Shape, M>
-                          : Invalid<"a trait member cannot be `any`; write its signature">
-                        : Checked<Shape>;
+                      : [Shape] extends [AnyVal]
+                        ? Invalid<"a trait's shape cannot be a Val or an enum; write its fields">
+                        : IsRec<Shape> extends true
+                          ? Invalid<"a trait's shape cannot be a `Rec`; write its fields">
+                          : [Shape] extends [ReadonlyArray<unknown>]
+                            ? Invalid<"a trait's shape must be a record of fields or a primitive">
+                            : [Shape] extends [Checked<Shape>]
+                              ? // An `any` member satisfies the check below too.
+                                [AnyMembers<M>] extends [never]
+                                ? [M] extends [Declarable<Shape, M>]
+                                  ? M
+                                  : Declarable<Shape, M>
+                                : Invalid<"a trait member cannot be `any`; write its signature">
+                              : Checked<Shape>;
             }
           : Invalid<"a trait's members must be one object type, not a union">;
 }>;
@@ -166,16 +173,22 @@ export { Trait };
 // them for `any` and `never`, which satisfy every constraint. Each reads its argument through
 // `infer`, as `OneLiteral` does: passing it to a conditional in its own constraint is circular
 // (TS2313).
-type DeclarableShape<Shape> = [Shape] extends [infer S]
+export type DeclarableShape<Shape> = [Shape] extends [infer S]
   ? [S] extends [AnyImpl]
     ? Invalid<"a trait's shape cannot be an `Impl`; write its fields">
     : [S] extends [AnyTrait]
       ? Invalid<"a trait's shape cannot be a trait; write its fields">
-      : [S] extends [object]
-        ? [Unfit<S>] extends [never]
-          ? Checked<S>
-          : Invalid<`no value fits ${Code<Unfit<S> & string>}`>
-        : Checked<S>
+      : [S] extends [AnyVal]
+        ? Invalid<"a trait's shape cannot be a Val or an enum; write its fields">
+        : IsRec<S> extends true
+          ? Invalid<"a trait's shape cannot be a `Rec`; write its fields">
+          : [S] extends [ReadonlyArray<unknown>]
+            ? Invalid<"a trait's shape must be a record of fields or a primitive">
+            : [S] extends [object]
+              ? [Unfit<S>] extends [never]
+                ? Checked<S>
+                : Invalid<`no value fits ${Code<Unfit<S> & string>}`>
+              : Checked<S>
   : unknown;
 
 type AnyMembers<M> = { [K in keyof M]-?: 0 extends 1 & M[K] ? K : never }[keyof M];
@@ -236,7 +249,15 @@ export type AnyImpl = TraitPhantom<unknown>;
 export type ShapeOf<Tr extends AnyTrait> = DeepReadonly<FieldsOf<Tr>>;
 
 /** The fields a trait requires, as the declaration wrote them. */
-export type FieldsOf<Tr> = Tr extends TraitDeclaration<{ readonly shape: infer S }> ? S : never;
+export type FieldsOf<Tr> =
+  Tr extends TraitDeclaration<infer D>
+    ? // Literal shapes that contradict intersect the declarations to `never`, and inferring the shape from `never` gives `unknown`.
+      [D] extends [never]
+      ? never
+      : D extends { readonly shape: infer S }
+        ? S
+        : never
+    : never;
 
 /** The trait's name mapped to its members, as declared. */
 export type BrandsOf<Tr> = Tr extends TraitDeclaration<{ readonly brands: infer B }> ? B : never;
