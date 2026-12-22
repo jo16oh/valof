@@ -3562,8 +3562,8 @@ describe("building", () => {
           .implSeal((u: object, seal) => seal(u as SeedOf<User>))
           .build();
         const builder = Val.companion<User>();
-        type Reading = (u: object, seal: (u: SeedOf<User>) => User) => User;
-        expectTypeOf<Parameters<typeof builder.implSeal<Reading>>[0]>().toEqualTypeOf<
+        type Reading = [u: object, seal: (u: SeedOf<User>) => User];
+        expectTypeOf<Parameters<typeof builder.implSeal<Reading, User>>[0]>().toExtend<
           Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
         >();
         Val.companion<User>()
@@ -3589,20 +3589,22 @@ describe("building", () => {
         const user = Val.companion<User>();
         const age = Val.companion<Age>();
         const marker = Val.companion<Marker>();
-        type ForUser<P> = (u: P, seal: (u: SeedOf<User>) => User) => User;
-        type ForAge<P> = (n: P, seal: (n: number) => Age) => Age;
-        expectTypeOf<Parameters<typeof user.implSeal<ForUser<unknown>>>[0]>().toEqualTypeOf<Wire>();
+        type ForUser<P> = [u: P, seal: (u: SeedOf<User>) => User];
+        type ForAge<P> = [n: P, seal: (n: number) => Age];
+        expectTypeOf<
+          Parameters<typeof user.implSeal<ForUser<unknown>, User>>[0]
+        >().toExtend<Wire>();
         // `{}` accepts a string too.
-        expectTypeOf<Parameters<typeof user.implSeal<ForUser<{}>>>[0]>().toEqualTypeOf<Wire>();
+        expectTypeOf<Parameters<typeof user.implSeal<ForUser<{}>, User>>[0]>().toExtend<Wire>();
         // A primitive payload has nothing to parse.
-        expectTypeOf<Parameters<typeof age.implSeal<ForAge<unknown>>>[0]>().toEqualTypeOf<Wire>();
+        expectTypeOf<Parameters<typeof age.implSeal<ForAge<unknown>, Age>>[0]>().toExtend<Wire>();
         // Widening to include a string is the same hole.
         expectTypeOf<
-          Parameters<typeof age.implSeal<ForAge<number | string>>>[0]
-        >().toEqualTypeOf<Wire>();
+          Parameters<typeof age.implSeal<ForAge<number | string>, Age>>[0]
+        >().toExtend<Wire>();
         // An empty payload is an object too, not a string.
-        type ForMarker = (m: unknown, seal: (m: SeedOf<Marker>) => Marker) => Marker;
-        expectTypeOf<Parameters<typeof marker.implSeal<ForMarker>>[0]>().toEqualTypeOf<Wire>();
+        type ForMarker = [m: unknown, seal: (m: SeedOf<Marker>) => Marker];
+        expectTypeOf<Parameters<typeof marker.implSeal<ForMarker, Marker>>[0]>().toExtend<Wire>();
       });
 
       test("a payload that is a string is exempt", () => {
@@ -3633,9 +3635,9 @@ describe("building", () => {
           .implSeal((s: readonly unknown[], seal) => seal(s.map(Number)))
           .build();
         const builder = Val.companion<Scores>();
-        type Reading = (s: object, seal: (s: SeedOf<Scores>) => Scores) => Scores;
+        type Reading = [s: object, seal: (s: SeedOf<Scores>) => Scores];
         // `Record<string, unknown>` does not take an array, so the message names what does.
-        expectTypeOf<Parameters<typeof builder.implSeal<Reading>>[0]>().toEqualTypeOf<
+        expectTypeOf<Parameters<typeof builder.implSeal<Reading, Scores>>[0]>().toExtend<
           Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
         >();
       });
@@ -3674,6 +3676,80 @@ describe("building", () => {
           .implSeal((n, seal): any => seal(n))
           .build();
       });
+    });
+
+    describe("a seal made by a generic helper", () => {
+      type Tag = Val<"HelperTag", { name: string }>;
+      const named = (input: unknown): Result<{ name: string }> => {
+        const { name } = input as { name?: unknown };
+        return typeof name === "string"
+          ? { ok: true, value: { name } }
+          : { ok: false, error: "name must be a string" };
+      };
+      // Stands in for a helper that takes a schema.
+      const by =
+        <O>(parse: (input: unknown) => Result<O>) =>
+        <V>(input: Record<string, unknown>, seal: (value: O) => V): Result<V> => {
+          const parsed = parse(input);
+          return parsed.ok ? { ok: true, value: seal(parsed.value) } : parsed;
+        };
+
+      test("`seal`, `create` and `patch` return the Val in the helper's return type", () => {
+        const Tag = Val.companion<Tag>()
+          .implSeal(by(named))
+          .implCreate(() => ({ name: "new" }))
+          .build();
+
+        expectTypeOf(Tag.seal).parameters.toEqualTypeOf<[input: Record<string, unknown>]>();
+        expectTypeOf(Tag.seal).returns.toEqualTypeOf<Result<Tag>>();
+        expectTypeOf(Tag.create).returns.toEqualTypeOf<Result<Tag>>();
+        const sealed = Tag.seal({ name: "a", extra: 1 });
+        expect(sealed).toEqual({ ok: true, value: { name: "a" } });
+        expect(Tag.seal({})).toEqual({ ok: false, error: "name must be a string" });
+        const patched = Tag.patch(Val.of<Tag>({ name: "a" }), (d) => {
+          d.name = "b";
+        });
+        expectTypeOf(patched).toEqualTypeOf<Result<Tag>>();
+        expect(patched).toEqual({ ok: true, value: { name: "b" } });
+      });
+
+      test("a helper whose output is not the payload is rejected", () => {
+        const counted = (): Result<{ name: number }> => ({ ok: true, value: { name: 1 } });
+        Val.companion<Tag>()
+          // @ts-expect-error `name` is a number
+          .implSeal(by(counted))
+          .build();
+      });
+
+      test("a helper's parameter and return are checked as a written seal's are", () => {
+        const wire = <V>(input: unknown, seal: (value: { name: string }) => V): V =>
+          seal(input as { name: string });
+        const later = <V>(input: { name: string }, seal: (value: { name: string }) => V) =>
+          Promise.resolve(seal(input));
+        Val.companion<Tag>()
+          // @ts-expect-error a seal takes the payload, not a wire format
+          .implSeal(wire)
+          .build();
+        Val.companion<Tag>()
+          // @ts-expect-error a seal is synchronous
+          .implSeal(later)
+          .build();
+      });
+    });
+
+    test("a seal may leave out the default seal, or take it as an optional parameter", () => {
+      const One = Val.companion<User>()
+        .implSeal((u) => u.name)
+        .build();
+      const Optional = Val.companion<User>()
+        .implSeal((u, seal?: (u: SeedOf<User>) => User) => seal?.(u))
+        .build();
+
+      const raw = { id: "a", name: "bob", nickname: undefined };
+      expectTypeOf(One.seal).returns.toEqualTypeOf<string>();
+      expect(One.seal(raw)).toBe("bob");
+      expectTypeOf(Optional.seal(raw)).toEqualTypeOf<User | undefined>();
+      expect(Optional.seal(raw)).toEqual(raw);
     });
   });
 

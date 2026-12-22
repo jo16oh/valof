@@ -1648,6 +1648,13 @@ describe("a broken declaration", () => {
   });
 });
 
+/** Stands in for a helper that takes a schema whose output is `O`. */
+const helped =
+  <O>() =>
+  <V>(input: Record<string, unknown>, seal: (value: O) => V): { sealed: V } => ({
+    sealed: seal(input as O),
+  });
+
 describe("a variant's seal", () => {
   type Money = Enum<"Money", { Cash: { yen: number }; Card: { limit: number } }, { id: string }>;
   const Money = Enum.companion<Money>()
@@ -1725,6 +1732,22 @@ describe("a variant's seal", () => {
       .build();
   });
 
+  test("a generic helper's return type holds the variant", () => {
+    const Helped = Enum.companion<Money>()
+      .Cash.implSeal(helped<{ _tag: "Cash"; id: string; yen: number }>())
+      .build();
+    const cash = Helped.Cash.create({ id: "m1", yen: 100 });
+    expectTypeOf(cash).toEqualTypeOf<{ sealed: VariantOf<Money, "Cash"> }>();
+    expect(cash).toEqual({ sealed: { id: "m1", yen: 100, _tag: "Cash" } });
+    expectTypeOf(Helped.seal).returns.toEqualTypeOf<
+      { sealed: VariantOf<Money, "Cash"> } | VariantOf<Money, "Card">
+    >();
+    Enum.companion<Money>()
+      // @ts-expect-error the helper seals another variant
+      .Cash.implSeal(helped<{ _tag: "Card"; id: string; limit: number }>())
+      .build();
+  });
+
   test("a variant's member reaching the enum names the companion and annotates its return", () => {
     const Twinned = Enum.companion<Shape>()
       .Circle.impl(() => ({ twin: (c): Shape => Twinned.Square.create({ side: c.r }) }))
@@ -1764,6 +1787,22 @@ describe("the enum's seal", () => {
       _tag: "Cash",
     });
     expect(ran).toEqual(["enum", "enum", "Cash"]);
+  });
+
+  test("a generic helper's return type holds what the variants' seals return", () => {
+    const Helped = Enum.companion<Money>()
+      .Cash.implSeal((c, seal) => (c.yen > 0 ? seal(c) : new RangeError("yen must be positive")))
+      .implSeal(helped<Wire>())
+      .build();
+    const sealed = Helped.seal({ _tag: "Cash", id: "m", yen: 1 });
+    expectTypeOf(sealed).toEqualTypeOf<{
+      sealed: VariantOf<Money, "Cash"> | VariantOf<Money, "Card"> | RangeError;
+    }>();
+    expect(sealed).toEqual({ sealed: { id: "m", yen: 1, _tag: "Cash" } });
+    Enum.companion<Money>()
+      // @ts-expect-error `id` is a number
+      .implSeal(helped<{ _tag: "Cash"; id: number; yen: number }>())
+      .build();
   });
 
   test("takes what its parameter takes, and returns what it returns", () => {
