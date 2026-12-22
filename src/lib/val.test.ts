@@ -2609,6 +2609,39 @@ describe("Val.Record", () => {
     Keys.fromEntries([["x", true]]);
   });
 
+  test("a key Val holding literals keeps its keys, and `PayloadOf` removes the brand from a key Val", () => {
+    type Mode = Val<"RecordMode", "on" | "off">;
+    type Switches = Val.Record<"RecordSwitches", Mode, number>;
+    const Switches = Val.Record.companion<Switches>().build();
+    const on = Val.of<Mode>("on");
+    const switches = Switches.fromEntries([[on, 1]]);
+    // An object cannot be indexed with a literal intersected with the brand, so the key is read as written.
+    expect(switches.on).toBe(1);
+    expectTypeOf(switches.off).toEqualTypeOf<number | undefined>();
+    expectTypeOf<PayloadOf<Switches>>().toEqualTypeOf<{ on?: number; off?: number }>();
+    expectTypeOf<SeedOf<Switches>>().toEqualTypeOf<{
+      readonly on?: number;
+      readonly off?: number;
+    }>();
+    // @ts-expect-error a key the Val does not hold
+    const stray: SeedOf<Switches> = { x: 1 };
+    expect(stray).toBeDefined();
+
+    type Ranks = Val.Record<"RecordOpenRanks", ArticleId, number>;
+    expectTypeOf<PayloadOf<Ranks>>().toEqualTypeOf<{ [x: string]: number | undefined }>();
+    // The value keeps the brand on a key Val holding `string`, so indexing it with a plain string is rejected.
+    const ranks = Val.Record.companion<Ranks>().build().fromEntries([]);
+    // @ts-expect-error a plain string is not an ArticleId
+    expect(ranks["x"]).toBeUndefined();
+    // A plain string that matches a pattern the key Val holds is not a key either.
+    type Header = Val<"RecordHeader", "a" | `x-${string}`>;
+    type Headers = Val.Record<"RecordHeaders", Header, number>;
+    const listed: SeedOf<Headers> = { a: 1 };
+    // @ts-expect-error a plain string is not a Header
+    const matched: SeedOf<Headers> = { "x-a": 1 };
+    expect([listed, matched]).toHaveLength(2);
+  });
+
   test("`set` compares with `Object.is`", () => {
     type Counts = Val.Record<"RecordCounts", string, number>;
     const Counts = Val.Record.companion<Counts>().build();
