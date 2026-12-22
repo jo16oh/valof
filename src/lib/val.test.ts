@@ -548,10 +548,26 @@ describe("Val", () => {
       expectTypeOf<[Variant, InVariant, InShared, Shape, InShape]>().not.toBeNever();
     });
 
+    test("a tag is rejected on a Val holding a primitive and on a record's key", () => {
+      type Tagged =
+        Invalid<"a primitive cannot be intersected with an object type; write the plain type">;
+      type Fields<T> = Allowed<{ f: T }, "Val"> extends { f: infer F } ? F : never;
+      expectTypeOf<Fields<ArticleId & { format?: "uuid" }>>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<(ArticleId & { length: 5 }) | null>>().toEqualTypeOf<Tagged>();
+
+      // @ts-expect-error a primitive cannot be intersected with an object type
+      type Keyed = Val.Record<"Keyed", string & { length: 5 }, number>;
+      // @ts-expect-error a primitive cannot be intersected with an object type
+      type ValKeyed = Val.Record<"ValKeyed", ArticleId & { format?: "uuid" }, number>;
+      expectTypeOf<[Keyed, ValKeyed]>().not.toBeNever();
+    });
+
     test("`string & {}` is not a tagged primitive", () => {
       type Open = Val<"Open", "a" | (string & {})>;
       expectTypeOf<PayloadOf<Open>>().toEqualTypeOf<"a" | (string & {})>();
       expectTypeOf<Val<"Prefixed", { a: `x${string}` & {} }>>().toExtend<AnyVal>();
+      expectTypeOf<Val<"PrefixedRoot", `x${string}` & {}>>().toExtend<AnyVal>();
+      expectTypeOf<Val<"NumericRoot", `${number}` & {}>>().toExtend<AnyVal>();
       expectTypeOf<Val<"Flags", { a: boolean & Record<never, never> }>>().toExtend<AnyVal>();
       // An object part that restates a member at the primitive's own type narrows nothing.
       type Restated = {

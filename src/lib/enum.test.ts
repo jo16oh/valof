@@ -1331,6 +1331,11 @@ describe("a broken declaration", () => {
     // @ts-expect-error same, for an array
     Enum.companion<Listed>().build();
     expectTypeOf<NameOf<Listed & AnyEnum>>().toEqualTypeOf<Fault & string>();
+
+    // A primitive intersected with `{}` is still a primitive.
+    // @ts-expect-error a variant's payload must be a record of fields
+    type Open = Enum<"Open", { One: string & {}; Two: { n: number } }>;
+    expectTypeOf<NameOf<Open & AnyEnum>>().toEqualTypeOf<Fault & string>();
   });
 
   test("a variant field no value fits is rejected at the declaration", () => {
