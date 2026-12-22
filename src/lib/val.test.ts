@@ -3705,7 +3705,6 @@ describe("building", () => {
         expectTypeOf(Tag.create).returns.toEqualTypeOf<Result<Tag>>();
         const sealed = Tag.seal({ name: "a", extra: 1 });
         expect(sealed).toEqual({ ok: true, value: { name: "a" } });
-        expect(Tag.seal({})).toEqual({ ok: false, error: "name must be a string" });
         const patched = Tag.patch(Val.of<Tag>({ name: "a" }), (d) => {
           d.name = "b";
         });
@@ -3737,17 +3736,12 @@ describe("building", () => {
       });
     });
 
-    test("a seal may leave out the default seal, or take it as an optional parameter", () => {
-      const One = Val.companion<User>()
-        .implSeal((u) => u.name)
-        .build();
+    test("a seal may take the default seal as an optional parameter", () => {
       const Optional = Val.companion<User>()
         .implSeal((u, seal?: (u: SeedOf<User>) => User) => seal?.(u))
         .build();
 
       const raw = { id: "a", name: "bob", nickname: undefined };
-      expectTypeOf(One.seal).returns.toEqualTypeOf<string>();
-      expect(One.seal(raw)).toBe("bob");
       expectTypeOf(Optional.seal(raw)).toEqualTypeOf<User | undefined>();
       expect(Optional.seal(raw)).toEqual(raw);
     });

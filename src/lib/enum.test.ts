@@ -1730,6 +1730,31 @@ describe("a variant's seal", () => {
       // @ts-expect-error `object` reads each value as `any`
       .Cash.implSeal((p: object, seal) => seal(p as never))
       .build();
+    // Not an `object`, so the wire-format check alone rejects it.
+    Enum.companion<Money>()
+      // @ts-expect-error a string beside the payload is a wire format too
+      .Cash.implSeal((p: string | { readonly yen: number }) => p)
+      .build();
+  });
+
+  test("a seal may leave out the default seal, or take it as an optional parameter", () => {
+    type Cash = VariantOf<Money, "Cash">;
+    type Tagged = { readonly id: string; readonly yen: number; readonly _tag: "Cash" };
+    const raw: Tagged = { id: "m1", yen: 100, _tag: "Cash" };
+    const One = Enum.companion<Money>()
+      .Cash.implSeal((c) => c.yen)
+      .implSeal((m) => m.id)
+      .build();
+    const Optional = Enum.companion<Money>()
+      .Cash.implSeal((c, seal?: (c: Tagged) => Cash) => seal?.(c))
+      .build();
+
+    expectTypeOf(One.Cash.seal(raw)).toEqualTypeOf<number>();
+    expect(One.Cash.seal(raw)).toBe(100);
+    expectTypeOf(One.seal(raw)).toEqualTypeOf<string>();
+    expect(One.seal(raw)).toBe("m1");
+    expectTypeOf(Optional.Cash.seal(raw)).toEqualTypeOf<Cash | undefined>();
+    expect(Optional.Cash.seal(raw)).toEqual(raw);
   });
 
   test("a generic helper's return type holds the variant", () => {
