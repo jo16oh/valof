@@ -10,15 +10,6 @@
       `Val<"Mode", "on" | "off">`, `PayloadOf` of `Val.Record<"RB", Mode, number>` is `{}`, and `RB.seal({ x: "nope" })` passes.
       `PayloadOf` also keeps the brand on the key of a record keyed by `UserId`
 
-- [ ] **Enum declarations the type hunt of 2026-12-21 left open (§15.2).**
-  - **A variant's payload can be a `Rec` alone.** `Enum<"V", { A: Rec<string>; B: { b: 1 } }>` passes, and so does its companion.
-    `V.A.create("x")` is accepted, then throws "an enum variant's payload is a plain object". `Rec<User>` works at run
-    time, but bypasses "a variant's payload cannot be a Val; write its fields". Adding `Rec<unknown>` to the types
-    `VariantsFault` extracts rejected both, and self-referencing enums still passed. The type cost of adding
-    it was not measured
-  - **A primitive as the third type argument gets TypeScript's message, not one of Valof's.** `Enum<"X", { A: { a: string } }, string>` is rejected with
-    "does not satisfy the constraint 'never'". `SharedFaults` could report it
-
 - [ ] **Trait shapes, left open on 2026-12-21 (§15.1).**
   - **An array cannot be a trait's shape.** `Trait<"Tags", string[]>` is rejected with "no value fits" and a list of the
     array's methods, while a primitive shape passes. `DeclarableShape` looks for `never` fields with `Unfit`, and
@@ -35,11 +26,9 @@
     "the payload does not hold what the trait requires"
 
 - [ ] **`Rec`, left open by the type hunt of 2026-12-21 (§3.7).**
-  - **A `Rec` passes as a trait's shape, and as an enum's shared fields.** A Val that declares `Trait<"T", Rec<Money>>`
-    resolves to `never`, and so does `Enum<"E", { A: { a: 1 }; B: { b: 1 } }, Rec<Money>>`. The Val's companion fails with
-    "name the Val: \`Val.companion<V>()\`", which does not name the fault. The enum's companion is accepted, and the first error
-    is at a variant, as `E.A`. In a trial, testing `IsRec` in `DeclarableShape` and `SharedFaults` rejected both at the
-    declaration. The type cost was not measured
+  - **A `Rec` passes as a trait's shape.** A Val that declares `Trait<"T", Rec<Money>>` resolves to `never`. The Val's
+    companion fails with "name the Val: \`Val.companion<V>()\`", which does not name the fault. In a trial, testing `IsRec` in
+    `DeclarableShape` rejected it at the declaration. The type cost was not measured. Since 2026-12-22, an enum rejects a `Rec` as its shared fields (§15.2)
   - **An enum cannot declare a trait whose member references the enum.** With `m: (self: Self) => X` in the trait that the
     enum `X` declares, `X` is TS2456. A Val that declares such a trait passes
   - **A payload that is an array, a tuple or an inline mapped type cannot hold its own `Rec`.** `Val<"C", Rec<C>[]>` is
