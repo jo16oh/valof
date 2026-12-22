@@ -273,9 +273,11 @@ declare const interval: Interval;
 type Interval = Val<"Interval", { min: number; max: number }>;
 
 const Interval = Val.companion<Interval>()
-  .implSeal((interval, seal): Result<Interval> =>
-    interval.min <= interval.max ? ok(seal(interval)) : err("min must not exceed max"),
-  )
+  .implSeal((interval, seal): Result<Interval> => {
+    if (!(interval.min <= interval.max)) return err("min must not exceed max");
+    // Round outward to whole numbers.
+    return ok(seal({ min: Math.floor(interval.min), max: Math.ceil(interval.max) }));
+  })
   .implCreate((size: number) => ({ min: 0, max: size }))
   .implAssoc(({ seal }) => ({
     parse: (text: string): Result<Interval> => {
@@ -291,6 +293,7 @@ Interval.parse("1..10"); // Ok(…)
 Interval.parse("1-10"); // Err("expected min..max")
 Interval.parse("10..1"); // Err("min must not exceed max")
 Interval.create(5); // Ok(…)
+Interval.seal({ min: 0.5, max: 9.5 }); // Ok({ min: 0, max: 10 })
 Interval.patch(interval, (i) => {
   i.max = -1;
 }); // Err("min must not exceed max")
