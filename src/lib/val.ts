@@ -269,10 +269,12 @@ type Rest<T, Root extends boolean, Owner extends "Val" | "Payload"> = [T] extend
               : ValidateValue<T>;
 
 type ValidateValue<T, Root extends boolean = false> = [T] extends [Primitive]
-  ? // A Val with a primitive payload extends `Primitive` too.
-    [Extract<T, AnyVal>] extends [never]
-    ? T
-    : Beside<T, Root>
+  ? [Tagged<T>] extends [never]
+    ? // A Val with a primitive payload extends `Primitive` too.
+      [Extract<T, AnyVal>] extends [never]
+      ? T
+      : Beside<T, Root>
+    : Invalid<"a primitive cannot be intersected with an object type; write the plain type">
   : [T] extends [ReadonlyArray<unknown>]
     ? // Arrays are replaced whole, so a union of them passes unless their elements together break
       // a rule about Vals.
@@ -319,7 +321,49 @@ type ValidateValue<T, Root extends boolean = false> = [T] extends [Primitive]
               [MethodKeys<T>] extends [never]
               ? Invalid<"keys must be strings; a number or symbol key does not survive a JSON round trip">
               : Invalid<"not a plain value">
-        : Beside<T, Root>;
+        : [Tagged<T>] extends [never]
+          ? Beside<T, Root>
+          : Invalid<"a primitive cannot be intersected with an object type; write the plain type">;
+
+/**
+ * The members of `T` that intersect a primitive with an object type, such as `string & { format?:
+ * "uuid" }`.
+ */
+type Tagged<T> = T extends object ? TaggedObject<T> : never;
+
+// Separate aliases, because in the branch of `T extends object`, a check of `T` against a primitive
+// reads `string & object`, which is `never`. A Val holding a primitive is left out, because its
+// brand would read as the object part.
+type TaggedObject<T> = T extends Primitive ? (T extends AnyVal ? never : Tag<T>) : never;
+
+// The object part is the tag where it holds a key neither the primitive nor `Object` has, or
+// narrows one the primitive has, as `string & { length: 5 }` does. `string & {}` does neither, so it
+// reads as `string`. For a literal or a template literal type, TypeScript infers the object part as
+// the whole type, so the members of `T` are compared with the primitive's too.
+type Tag<T> = T extends Plain<T> & (infer X)
+  ? // The members every object has, such as `constructor`, are not a tag.
+    // oxlint-disable-next-line no-wrapper-object-types
+    [Exclude<keyof X, keyof Plain<T> | keyof Object>] extends [never]
+    ? [{ [K in keyof Plain<T>]: Plain<T>[K] }] extends [{ [K in keyof Plain<T>]: T[K] }]
+      ? [X] extends [Primitive]
+        ? never
+        : // An overloaded member, such as `toLocaleString`, fits a narrower one in the comparison above.
+          [Plain<T>] extends [X]
+          ? never
+          : T
+      : T
+    : T
+  : never;
+
+type Plain<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends bigint
+      ? bigint
+      : T extends boolean
+        ? boolean
+        : T;
 
 /**
  * Checks a field that holds `null` or a primitive beside one other kind, which `patch` replaces
@@ -471,7 +515,10 @@ export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [AnyVal]
       ? Refused<M>
       : IsRecord<T> extends true
         ? Fitting<T, ValidateFields<T>>
-        : ValidateFields<T>;
+        : // Mapping over `string & {}` checks the methods of `string` as fields.
+          [T] extends [Primitive]
+          ? unknown
+          : ValidateFields<T>;
 
 /**
  * A {@link Rec} opens to the Val it references. `Arg` marks an argument position, where an empty

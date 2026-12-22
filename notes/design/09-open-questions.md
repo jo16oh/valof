@@ -1,5 +1,49 @@
 # 9. Open questions / to confirm
 
+- [ ] **`Val<"A", Rec<Money>>` passes, and resolves to `never` (2026-12-21, §3.7).** The companion rejects it. `Allowed`
+      could reject a `Rec` by its keys
+
+- [ ] **Tagged primitives that the check of 2026-12-22 misjudges (§3 "A primitive cannot be intersected with an object type").**
+  - **A Val holding a primitive, intersected with a tag.** `Val<"V", { id: UserId & { format?: "uuid" } }>` passes, as on
+    `main`. The check leaves out every Val, because the brand of a Val holding a primitive is an object part that the plain primitive does not fit
+  - **A pattern template literal intersected with `{}` is rejected at the root, as on `main`.** ``Val<"A", `x${string}` & {}>``
+    and `` `${number}` & {} `` fail with the expanded constraint of `Allowed`, whose conditional type on such a type stays deferred.
+    The plain template literal passes at the root, and the intersection passes in a field
+  - **A literal's numeric key is not checked.** `"a" & { 0: "b" }` passes, as `"a" & { 0: "a" }` does
+  - **The key of a `Val.Record` is not checked.** `Val.Record<"R", string & { length: 5 }, number>` passes, as on `main`
+  - **An enum's variant whose payload is `string & {}`.** The declaration passes, and the companion fails with "a primitive cannot be intersected with an object type". `B: string` is rejected on the declaration with "a variant's payload must be a record of fields". `main` accepts
+    both the declaration and the companion
+
+- [ ] **`PayloadOf` keeps the brand of a primitive Val that stands beside `null` in a field (2026-12-21).** `PayloadOf` of a
+      `Val<"N", { id: UserId | null }>`, with `UserId` a `Val<"UserId", string>`, types `id` as `UserId | null`, not
+      `string | null`. `Val.unwrap` returns the same type. `UserId | null` extends `Primitive`, so `Opened` returns it
+      unchanged. A field typed `UserId` alone loses the brand as it should, and so does `User | null`, where `User` has an
+      object payload
+
+- [ ] **Enum declarations the type hunt of 2026-12-21 left open (§15.2).**
+  - **A variant's payload can be a `Rec` alone.** `Enum<"V", { A: Rec<string>; B: { b: 1 } }>` passes, and so does its companion.
+    `V.A.create("x")` is accepted, then throws "an enum variant's payload is a plain object". `Rec<User>` works at run
+    time, but bypasses "a variant's payload cannot be a Val; write its fields". Adding `Rec<unknown>` to the types
+    `VariantsFault` extracts rejected both, and self-referencing enums still passed. The type cost of adding
+    it was not measured
+  - **A primitive as the third type argument gets TypeScript's message, not one of Valof's.** `Enum<"X", { A: { a: string } }, string>` is rejected with
+    "does not satisfy the constraint 'never'". `SharedFaults` could report it
+
+- [ ] **Trait shapes, left open on 2026-12-21 (§15.1).**
+  - **An array cannot be a trait's shape.** `Trait<"Tags", string[]>` is rejected with "no value fits" and a list of the
+    array's methods, while a primitive shape passes. `DeclarableShape` looks for `never` fields with `Unfit`, and
+    `Unfit<string[]>` returns the methods of an array. Either an array shape should pass, for a Val with an array payload,
+    or the message should say that a shape is a record or a primitive
+  - **A Val passes as a trait's shape.** `Trait<"S", Val<"P", { z: string }>>` is accepted, and so is a `Val` that declares it.
+    The companion then fails with "name the Val: \`Val.companion<V>()\`", which does not name the fault. `DeclarableShape` could reject it
+  - **The error for contradictory traits does not name the contradiction.** The shapes `{ t: "x" }` and `{ t: "y" }` intersect to `never`, as do `string`
+    and `number`. A Val that declares `string` and `number` shapes is rejected with "the payload does not hold what the trait requires", although no payload could. A Val that declares the two object shapes is rejected with "a payload cannot redeclare the trait's field `a`" for a field `a` it holds. An enum that declares both is rejected with "the shared fields cannot be keyed by any string". `Agrees` could test for
+    `never` first. In a trial, the test fixed the Val's message but not the enum's, and added about 1% to the
+    instantiations of the hunt's probe files
+  - **An enum compares its variants' fields with the members of a primitive shape.** With a trait whose shape is `string`, a variant with a field `length` is
+    rejected with "a variant cannot redeclare the shared field \`length\`", not with
+    "the payload does not hold what the trait requires"
+
 - [x] ~~**Call a payload's key a "property", as JavaScript does.**~~ Closed, 2026-11-20: the docs keep "field" (user)
   - **"Field" says the Val holds data alone.** A JavaScript property also covers methods and getters. A companion's functions are
     its members, and a Val's keys are its fields, as in a Rust struct

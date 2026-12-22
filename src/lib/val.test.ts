@@ -501,6 +501,68 @@ describe("Val", () => {
       }>();
     });
 
+    // The shape type-level validators give a primitive, such as a format they check. A Val's brand
+    // tells values apart, and the seal does not check the format.
+    test("a primitive intersected with a tag is rejected, at the root and in a field", () => {
+      type Tagged =
+        Invalid<"a primitive cannot be intersected with an object type; write the plain type">;
+      type Uuid = string & { format?: "uuid" };
+
+      // @ts-expect-error a primitive cannot be intersected with an object type
+      type Root = Val<"Root", Uuid>;
+      expectTypeOf<VerdictOf<Root>>().toEqualTypeOf<Tagged>();
+      // @ts-expect-error a primitive cannot be intersected with an object type
+      type Field = Val<"Field", { id: Uuid }>;
+      expectTypeOf<VerdictOf<Field>>().toEqualTypeOf<{ id: Tagged }>();
+
+      expectTypeOf<Allowed<string & { format: "uuid" }, "Val">>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Allowed<number & { type?: "int32" }, "Payload">>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Allowed<bigint & { type?: "int64" }, "Val">>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Allowed<("a" | "b") & { tag?: 1 }, "Val">>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Allowed<Uuid | number, "Val">>().toEqualTypeOf<Tagged>();
+      type Fields<T> = Allowed<{ f: T }, "Val"> extends { f: infer F } ? F : never;
+      expectTypeOf<Fields<boolean & { tag?: 1 }>>().toEqualTypeOf<Tagged>();
+      // A tag may narrow a member the primitive has.
+      expectTypeOf<Allowed<string & { length: 5 }, "Val">>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<true & { valueOf(): true }>>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<string & { toLocaleString(): "x" }>>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<"a" & { length: 1 }>>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<`x${string}` & { length: 5 }>>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<Uuid | null>>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<Uuid | undefined>>().toEqualTypeOf<Tagged | undefined>();
+      expectTypeOf<Fields<Uuid | string[]>>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<Uuid | null | { id: string }>>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<Uuid[]>>().toEqualTypeOf<Tagged[]>();
+      expectTypeOf<Fields<[Uuid]>>().toEqualTypeOf<[Tagged]>();
+
+      // @ts-expect-error a primitive cannot be intersected with an object type
+      type Variant = Enum<"Variant", { A: Uuid; B: { n: number } }>;
+      // @ts-expect-error a primitive cannot be intersected with an object type
+      type InVariant = Enum<"InVariant", { A: { id: Uuid }; B: { n: number } }>;
+      // @ts-expect-error a primitive cannot be intersected with an object type
+      type InShared = Enum<"InShared", { A: { a: number }; B: { b: number } }, { id: Uuid }>;
+      // @ts-expect-error a primitive cannot be intersected with an object type
+      type Shape = Trait<"Shape", Uuid>;
+      // @ts-expect-error a primitive cannot be intersected with an object type
+      type InShape = Trait<"InShape", { id: Uuid }>;
+      expectTypeOf<[Variant, InVariant, InShared, Shape, InShape]>().not.toBeNever();
+    });
+
+    test("`string & {}` is not a tagged primitive", () => {
+      type Open = Val<"Open", "a" | (string & {})>;
+      expectTypeOf<PayloadOf<Open>>().toEqualTypeOf<"a" | (string & {})>();
+      expectTypeOf<Val<"Prefixed", { a: `x${string}` & {} }>>().toExtend<AnyVal>();
+      expectTypeOf<Val<"Flags", { a: boolean & Record<never, never> }>>().toExtend<AnyVal>();
+      // An object part that restates a member at the primitive's own type narrows nothing.
+      type Restated = {
+        a: string & { length: number };
+        b: number & { toFixed(d?: number): string };
+        // oxlint-disable-next-line no-wrapper-object-types
+        c: string & Object;
+      };
+      expectTypeOf<Payload<Restated>>().toEqualTypeOf<Restated>();
+    });
+
     test("the rule that rejected a payload is carried in the verdict", () => {
       // @ts-expect-error functions are not allowed
       type BadFn = Val<"Bad", { run: () => void }>;
