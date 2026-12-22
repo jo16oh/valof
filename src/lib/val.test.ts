@@ -3738,8 +3738,8 @@ describe("building", () => {
 
     test("a second parameter that is not the default seal is rejected, even an object of options", () => {
       Val.companion<User>()
-        // @ts-expect-error `options` would receive the default seal, and the return is a promise
-        .implSeal((u: SeedOf<User>, _options?: { strict?: boolean }) => Promise.resolve(u))
+        // @ts-expect-error `options` would receive the default seal
+        .implSeal((u: SeedOf<User>, _options?: { strict?: boolean }) => u)
         .build();
     });
 

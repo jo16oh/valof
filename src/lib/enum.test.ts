@@ -1740,11 +1740,11 @@ describe("a variant's seal", () => {
   test("a second parameter that is not the default seal is rejected, even an object of options", () => {
     Enum.companion<Money>()
       // @ts-expect-error `options` would receive the default seal
-      .Cash.implSeal((p: unknown, _options?: { strict?: boolean }) => p)
+      .Cash.implSeal((p: { readonly yen: number }, _options?: { strict?: boolean }) => p)
       .build();
     Enum.companion<Money>()
       // @ts-expect-error same, on the enum
-      .implSeal((p: unknown, _options?: { strict?: boolean }) => p)
+      .implSeal((p: { readonly id: string }, _options?: { strict?: boolean }) => p)
       .build();
   });
 

@@ -117,6 +117,11 @@ export const named = Name.seal({ text: "a" });
 export type Prices = Val.Record<"Prices", string, number>;
 export const Prices = Val.Record.companion<Prices>().implSeal(sealing()).build();
 export const priced = Prices.fromEntries([["a", 1]]);
+export type Titled = Val<"Titled", { id: string }, Greetable>;
+export const Titled = Val.companion<Titled>().implSeal(sealing()).implTrait(Greetable).build();
+export const titled = Titled.seal({ id: "a", name: "alice" });
+export const SealedCircle = Enum.companion<Shape>().Circle.implSeal(sealing()).build();
+export const sealedCircle = SealedCircle.Circle.seal({ r: 1, name: "c", _tag: "Circle" });
 
 // Its type references `AnyVal`, which the root does not export.
 export const same = equals;
