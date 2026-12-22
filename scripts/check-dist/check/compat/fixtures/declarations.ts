@@ -105,5 +105,18 @@ export type Ledger = Val<
 export const Ledger = Val.companion<Ledger>().build();
 export type LedgerRow = Payload<{ owner: User | null; next: Rec<Ledger> | null }>;
 
+// A helper generic in the Val on its outer call. TypeScript infers the Val without its alias, so the
+// `.d.ts` writes the Val's phantom out.
+declare function sealing<V, O>(): (
+  input: O,
+  seal: (value: O) => V,
+) => { ok: true; value: V } | { ok: false };
+export type Name = Val<"Name", { text: string }>;
+export const Name = Val.companion<Name>().implSeal(sealing()).build();
+export const named = Name.seal({ text: "a" });
+export type Prices = Val.Record<"Prices", string, number>;
+export const Prices = Val.Record.companion<Prices>().implSeal(sealing()).build();
+export const priced = Prices.fromEntries([["a", 1]]);
+
 // Its type references `AnyVal`, which the root does not export.
 export const same = equals;

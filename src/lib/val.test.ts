@@ -3736,6 +3736,25 @@ describe("building", () => {
       });
     });
 
+    test("a second parameter that is not the default seal is rejected, even an object of options", () => {
+      Val.companion<User>()
+        // @ts-expect-error `options` would receive the default seal, and the return is a promise
+        .implSeal((u: SeedOf<User>, _options?: { strict?: boolean }) => Promise.resolve(u))
+        .build();
+    });
+
+    test("an overload whose last signature does not take the payload is rejected", () => {
+      function trimmed(u: SeedOf<User>, seal: (u: SeedOf<User>) => User): User;
+      function trimmed(s: string): string;
+      function trimmed(u: unknown): unknown {
+        return u;
+      }
+      Val.companion<User>()
+        // @ts-expect-error the companion's `seal` would take the string
+        .implSeal(trimmed)
+        .build();
+    });
+
     test("a seal may take the default seal as an optional parameter", () => {
       const Optional = Val.companion<User>()
         .implSeal((u, seal?: (u: SeedOf<User>) => User) => seal?.(u))

@@ -1737,6 +1737,17 @@ describe("a variant's seal", () => {
       .build();
   });
 
+  test("a second parameter that is not the default seal is rejected, even an object of options", () => {
+    Enum.companion<Money>()
+      // @ts-expect-error `options` would receive the default seal
+      .Cash.implSeal((p: unknown, _options?: { strict?: boolean }) => p)
+      .build();
+    Enum.companion<Money>()
+      // @ts-expect-error same, on the enum
+      .implSeal((p: unknown, _options?: { strict?: boolean }) => p)
+      .build();
+  });
+
   test("a seal may leave out the default seal, or take it as an optional parameter", () => {
     type Cash = VariantOf<Money, "Cash">;
     type Tagged = { readonly id: string; readonly yen: number; readonly _tag: "Cash" };
