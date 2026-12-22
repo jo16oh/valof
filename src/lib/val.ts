@@ -43,7 +43,7 @@ import type {
 } from "./trait.ts";
 
 /** Primitives allowed as values. `undefined` is deliberately excluded. */
-type Primitive = string | number | boolean | bigint | null;
+export type Primitive = string | number | boolean | bigint | null;
 
 /** Type-only nominal identity. Private members disappear from `keyof` and object spreads. */
 declare class Phantom<K extends string, T> {
@@ -107,9 +107,16 @@ type Collection = RecordOf<string, unknown>;
  */
 export type ValRecord<
   B extends OneLiteral<B, "a Val's brand must be one string literal">,
-  K extends string,
+  K extends string & RecordKey<K>,
   V extends RecordValue<V>,
 > = UncheckedVal<B, RecordOf<K, V>>;
+
+/** What a {@link ValRecord}'s key may be: a string, or a Val holding one, but not a string intersected with an object type. */
+export type RecordKey<K> = [K] extends [infer X]
+  ? [Tagged<X>] extends [never]
+    ? unknown
+    : Invalid<"a primitive cannot be intersected with an object type; write the plain type">
+  : never;
 
 /**
  * What a {@link ValRecord}'s value may be: any payload type. `undefined` is not one, since a key
@@ -184,7 +191,15 @@ type OptionalKeys<T> = {
  * type argument, and that is the resolution `Rec` exists to defer. A string or symbol index
  * signature matches every key of its kind, so both are excluded first.
  */
-type IsRec<T> = string extends keyof T
+type IsRec<T> =
+  // `keyof` of `` `x${string}` & {} `` stays unresolved, so `IsRec` reads a primitive's object part alone.
+  [T] extends [string | number | bigint | boolean]
+    ? [T] extends [Plain<T> & (infer X)]
+      ? RecKeys<X>
+      : false
+    : RecKeys<T>;
+
+type RecKeys<T> = string extends keyof T
   ? false
   : symbol extends keyof T
     ? false
@@ -207,7 +222,9 @@ type Validate<T, Root extends boolean = true, Owner extends "Val" | "Payload" = 
       : [T] extends [Primitive]
         ? true extends HoldsObject<T>
           ? Invalid<"no value fits a Val holding an object intersected with a primitive">
-          : T
+          : [Tagged<T>] extends [never]
+            ? T
+            : Invalid<"a primitive cannot be intersected with an object type; write the plain type">
         : T
     : Rest<T, Root, Owner>;
 
@@ -331,10 +348,9 @@ type ValidateValue<T, Root extends boolean = false> = [T] extends [Primitive]
  */
 type Tagged<T> = T extends object ? TaggedObject<T> : never;
 
-// Separate aliases, because in the branch of `T extends object`, a check of `T` against a primitive
-// reads `string & object`, which is `never`. A Val holding a primitive is left out, because its
-// brand would read as the object part.
-type TaggedObject<T> = T extends Primitive ? (T extends AnyVal ? never : Tag<T>) : never;
+// A separate alias, because in the branch of `T extends object`, a check of `T` against a primitive
+// reads `string & object`, which is `never`.
+type TaggedObject<T> = T extends Primitive ? Tag<T> : never;
 
 // The object part is the tag where it holds a key neither the primitive nor `Object` has, or
 // narrows one the primitive has, as `string & { length: 5 }` does. `string & {}` does neither, so it
@@ -347,10 +363,14 @@ type Tag<T> = T extends Plain<T> & (infer X)
     ? [{ [K in keyof Plain<T>]: Plain<T>[K] }] extends [{ [K in keyof Plain<T>]: T[K] }]
       ? [X] extends [Primitive]
         ? never
-        : // An overloaded member, such as `toLocaleString`, fits a narrower one in the comparison above.
-          [Plain<T>] extends [X]
+        : // The brand of a Val holding a primitive is an object part the primitive does not fit.
+          T extends AnyVal
           ? never
-          : T
+          : // An overloaded member, such as `toLocaleString`, fits a narrower one in the comparison
+            // above.
+            [Plain<T>] extends [X]
+            ? never
+            : T
       : T
     : T
   : never;

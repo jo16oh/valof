@@ -65,6 +65,7 @@ import {
   type PatchFn,
   type PrivateCreate,
   type PrivateSeal,
+  type Primitive,
   type Registered as Steps,
   type Synchronous,
   type ReadsAny,
@@ -216,17 +217,20 @@ type VariantsFault<D, Tr extends AnyTrait, Tg extends string, Held extends Prope
           ? "a variant's name must be a string"
           : [D[N]] extends [AnyVal]
             ? "a variant's payload cannot be a Val; write its fields"
-            : [D[N]] extends [object]
-              ? [D[N]] extends [ReadonlyArray<unknown>]
-                ? "a variant's payload must be a record of fields"
-                : string extends keyof D[N]
-                  ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
-                  : IsOneLiteral<Tg> extends true
-                    ? Tg extends keyof FieldsIn<D[N]>
-                      ? "the tag cannot take the name of a field the payload holds"
+            : // `string & {}` extends `object`.
+              [D[N]] extends [Primitive]
+              ? "a variant's payload must be a record of fields"
+              : [D[N]] extends [object]
+                ? [D[N]] extends [ReadonlyArray<unknown>]
+                  ? "a variant's payload must be a record of fields"
+                  : string extends keyof D[N]
+                    ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
+                    : IsOneLiteral<Tg> extends true
+                      ? Tg extends keyof FieldsIn<D[N]>
+                        ? "the tag cannot take the name of a field the payload holds"
+                        : SharedRedeclared<D[N], Tr, Held>
                       : SharedRedeclared<D[N], Tr, Held>
-                    : SharedRedeclared<D[N], Tr, Held>
-              : "a variant's payload must be a record of fields";
+                : "a variant's payload must be a record of fields";
     }[VariantKeys<D>]
   // The companion reads a member first, so the type would show the library's and run the member.
   | ([MemberNames<Tr> & VariantKeys<D>] extends [never]

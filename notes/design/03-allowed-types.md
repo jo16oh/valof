@@ -101,6 +101,15 @@ a field, in an enum's variants and shared fields, and in a trait's shape, with "
 - **Breaking change.** A field or a trait's shape typed with a tagged primitive passed before, and is now rejected. It ships as a fix, because such a payload is rare
   (user, 2026-12-22)
 - **Cost.** core 13,073 → 13,096, trait 27,455 → 27,476, enum 58,397 → 58,450 instantiations, `index.d.ts` 121.28 → 122.25 kB
+- **What the check missed, 2026-12-22.** The type hunts found four cases, and each is now rejected or accepted as it should be
+  - **A Val holding a primitive, intersected with a tag,** as `UserId & { format?: "uuid" }`. `Validate` read a Val by its brand alone, and `Tag` left every Val out. Now `Validate` tests a Val holding a primitive with `Tagged` too. `Tag` reads as a tag a key the Val's public members lack, or a member the object part narrows. For a Val, `Tag` skips the test of whether the plain primitive fits the object part, since the brand is an object part no primitive fits
+  - **`` `x${string}` & {} `` at the root,** which was rejected with the expanded constraint of `Allowed`. `keyof` of such a type
+    stays unresolved, so the conditional type in `IsRec` stayed deferred. `IsRec` now reads the object part of a primitive alone
+  - **A tagged key of a `Val.Record`.** `Val.Record` now constrains its key with `RecordKey`, which tests it with `Tagged`. An alias whose key is a type parameter, such as `type G<K extends string> = Val.Record<"G", K, number>`, is now rejected, as an alias whose value is a type parameter already was
+  - **An enum's variant whose payload is `string & {}`.** `VariantsFault` tested `[P] extends [object]` first, and such a type
+    extends `object`. It now tests `Primitive` first, so the declaration is rejected with "a variant's payload must be a record of fields"
+  - **Cost.** core 13,114 → 13,294, trait 27,492 → 27,820, enum 58,460 → 59,438 instantiations, `index.d.ts` 122.38 →
+    123.09 kB. Testing every primitive with `Tagged` in `IsRec` added about 4,000 to trait. Inferring the object part instead adds a tenth of that
 
 ## 3.5 `null` and `undefined`
 
