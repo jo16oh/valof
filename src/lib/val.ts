@@ -570,9 +570,25 @@ type Position = boolean | "field";
 type Collected<T, Inner extends Position> =
   T extends RecordOf<infer K, infer V>
     ? Inner extends false
-      ? { readonly [P in K]?: DeepReadonly<V, Inner> }
-      : Keyed<K, DeepReadonly<V, Inner>>
+      ? { readonly [P in LiteralKeys<K>]?: DeepReadonly<V, Inner> }
+      : Keyed<LiteralKeys<K>, DeepReadonly<V, Inner>>
     : never;
+
+/** A key Val as the string it holds. */
+type OpenedKey<K> = K extends AnyVal ? Declared<K> & string : K;
+
+/**
+ * A key Val holding literals, as those literals, because a mapped type drops a literal intersected
+ * with the brand. Where a key Val holds `string` or a pattern such as `` `x-${string}` ``, that union member keeps the
+ * brand, which an index signature accepts as its key type.
+ */
+type LiteralKeys<K extends string> = K extends AnyVal ? HeldKeys<Declared<K> & string, K> : K;
+
+type HeldKeys<L extends string, K> = L extends unknown
+  ? Pattern<L> extends true
+    ? L & K
+    : L
+  : never;
 
 /**
  * An argument keyed by `K`. A listed key may be left out. A key such as `string` or `` `x-${string}` ``
@@ -860,7 +876,7 @@ type Opened<T> = [T] extends [never]
   ? never
   : [T] extends [Collection]
     ? T extends RecordOf<infer K, infer V>
-      ? { [P in K]?: Opened<V> }
+      ? { [P in OpenedKey<K>]?: Opened<V> }
       : never
     : IsRec<T> extends true
       ? T extends Rec<infer V>

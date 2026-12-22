@@ -411,6 +411,20 @@ erased, and at run time a record's input looks like an array Val's.
     The record branch is one conditional in `Supplied` and one in `Companion`. Testing for a record separately in each of
     `SealMethod`, `PatchMethod` and `FromEntriesMethod` put trait at 26,113, over its budget
 
+### A key Val holding literals keeps its keys, 2026-12-22
+
+`Val.Record<"S", Mode, number>`, with `Mode` a `Val<"Mode", "on" | "off">`, had no key. A mapped type drops a literal
+intersected with the brand, so the value, its seal and `PayloadOf` were all `{}`, and a seed `{ x: 1 }` passed.
+
+- **The value and the seal map over the literals the key Val holds.** `LiteralKeys` reads `Declared<K>` for a key Val that
+  holds literals. A key Val that holds `string`, or a pattern such as `` `x-${string}` ``, keeps its brand on that union member, which an index
+  signature accepts as its key type, so a plain string is still not a key of it
+- **`PayloadOf` maps over the string a key Val holds,** literals or `string`, as it opens every other Val
+- **An object cannot be indexed with a literal intersected with the brand.** `switches[on]`, with `on` a `Mode`, is TS7053.
+  Read the key as written, as `switches.on`, or through the companion's `entries`
+- **Cost.** core 13,374 → 13,466, trait 27,977 → 28,056, enum 59,569 → 59,623 instantiations, `index.d.ts` 126.10 → 126.71 kB.
+  The keys of the value and of the seal, the pattern test included, cost 58 in core, and those of `PayloadOf` 34. Testing `string extends K` first, to skip a key that is not a Val, cost 8 more
+
 ## 3.6 Forbid unions of objects
 
 `patch` merges into the node that already exists. With a different variant, there is nothing to merge into, and the old variant's keys remain.
