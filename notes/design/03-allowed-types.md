@@ -573,6 +573,18 @@ does for `Val<"A", Money>` (§3.5 "A type alias cannot have a self-referencing c
   itself, `Val<"Self", Rec<Self>>` is TS2456, as before
 - **Cost.** core 13,096 → 13,114, trait 27,476 → 27,492, enum 58,450 → 58,460 instantiations, `index.d.ts` 122.25 → 122.38 kB
 
+### A Val or a `Rec` intersected with an object type, and an array that references its own Val, 2026-12-22
+
+- **A Val or a `Rec` intersected with an object type that adds a key is rejected in a field,** with "a Val cannot be
+  intersected with an object type; write the Val alone" or "a `Rec` cannot be intersected with an object type; write the `Rec`
+  alone". `Val<"H", { a: Rec<UserId> & { length: 5 } }>` and `{ a: Money & { x: 1 } }` passed, and `PayloadOf` dropped the key.
+  `Validate` compares the field's keys with those of the Val's payload or of `Rec<unknown>`, and skips a `Val.Record`, whose keys the
+  payload does not list. A function type adds no key, so a Val or a `Rec` intersected with one is checked apart, and is rejected with the same message. The check on a Val costs 78 instantiations in core
+- **An array payload can reference its own Val,** as `Val<"C", Rec<C>[]>`. It was TS2456. `DeepReadonly` and `Opened` compared the
+  array with `readonly unknown[]`, which reads the element and resolves the Val being declared. They now read `length` by index, and `Opened` checks for a `push` key and builds the array with `Array`, whose type argument is deferred. `Opened` reads each member of a union separately, and tells a plain array from a tuple with a rest element by `E[] extends T`, since both have a `number` length. A tuple stays TS2456, because a mapped type over a tuple resolves each element
+- **Cost.** core 13,305 → 13,374, trait 28,003 → 27,977, enum 59,822 → 59,569 instantiations, `index.d.ts` 125.35 → 126.10 kB.
+  Reading `length` by index costs less than `Extract`
+
 ### Rejected shapes
 
 - **`interface Tree extends Val<"app/Tree", TreeShape> {}`** → TS2310. Getting the base members requires the type

@@ -4,7 +4,17 @@
   - **A literal's numeric key is not checked.** `"a" & { 0: "b" }` passes, as `"a" & { 0: "a" }` does. `keyof` folds `0`
     into the `number` index of `string`, and neither `infer X` nor a template literal pattern separates the object part. `infer X` returns the whole type, and the pattern does not match. No other way to read the key was found (2026-12-22)
 
-- [ ] **A `Rec` intersected with an object type drops the object part (2026-12-22, §3.7).** `Val<"H", { a: Rec<UserId> & { length: 5 } }>` passes, and `PayloadOf<H>` types `a` as `string`. `UserId & { length: 5 }` without the `Rec` is rejected. `Validate` could reject a `Rec` with keys beyond its own
+- [ ] **A `Val.Record` intersected with an object type passes in a field (2026-12-22, §3.7).** `{ p: Prices & { x: 1 } }`
+      passes, and `PayloadOf` drops `x`. `Validate` skips a `Val.Record` when it compares a Val's keys with its payload's, since
+      a record's payload does not list its keys
+
+- [ ] **Two `Rec`s intersected pass in a field (2026-12-22, §3.7).** `{ m: Rec<Money> & Rec<Yen> }` passes, and `SeedOf` types
+      `m` as `never`, so `seal` fails. The two `Rec`s have the same keys. Reading their type arguments makes every
+      self-referencing declaration fail with TS2589 or TS2615
+
+- [ ] **A seal reads a tuple with a rest element as an array (2026-12-22).** With `a: [number, ...string[]]`, `seal({ a: ["x"] })`
+      and `seal({ a: [] })` pass. `DeepReadonlyValue` identifies an array by its `number` length, which a rest tuple has too. `Opened`
+      tells them apart by `E[] extends T`
 
 - [ ] **A `Val.Record` keyed by a Val holding a literal union loses its keys (2026-12-22).** With `Mode` a
       `Val<"Mode", "on" | "off">`, `PayloadOf` of `Val.Record<"RB", Mode, number>` is `{}`, and `RB.seal({ x: "nope" })` passes.
@@ -15,9 +25,12 @@
 
 - [ ] **`Rec`, left open by the type hunt of 2026-12-21 (§3.7).**
   - **An enum cannot declare a trait whose member references the enum.** With `m: (self: Self) => X` in the trait that the
-    enum `X` declares, `X` is TS2456. A Val that declares such a trait passes
-  - **A payload that is an array, a tuple or an inline mapped type cannot hold its own `Rec`.** `Val<"C", Rec<C>[]>` is
-    TS2456. Inside an object payload, as `Val<"C", { items: Rec<C>[] }>`, it passes
+    enum `X` declares, `X` is TS2456. A Val that declares such a trait passes. `TraitsIn` compares the third type argument
+    with `LooseTrait`, which reads the members. In a trial on 2026-12-22, matching only the key that every `TraitDeclaration` holds, instead of `LooseTrait`, let the
+    enum-level trait pass, but `TraitsIn` then returned a type that does not satisfy `AnyTrait`, and intersecting it with
+    `LooseTrait` broke 116 assertions. An enum whose variant declares such a trait stayed TS2456 even then
+  - **A payload that is a tuple cannot hold its own `Rec`.** `Val<"C", [Rec<C>, number]>` is TS2456, because a mapped type over
+    a tuple resolves each element. An array payload has passed since 2026-12-22 (§3.7)
   - **A self-reference without `Rec` crashes TypeScript 5.9 and 6.0.** `type P = Payload<{ v: number; n: V }>` and
     `type V = Val<"V", P>`, with `Val.companion<V>().build()`, give "Maximum call stack size exceeded". TypeScript 7 reports
     TS2615

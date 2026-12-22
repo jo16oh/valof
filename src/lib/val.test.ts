@@ -586,6 +586,21 @@ describe("Val", () => {
       expectTypeOf<[Keyed, ValKeyed]>().not.toBeNever();
     });
 
+    test("a Val or a `Rec` intersected with an object type is rejected in a field", () => {
+      type Fields<T> = Allowed<{ f: T }, "Val"> extends { f: infer F } ? F : never;
+      type Amount = Val<"ExtraAmount", { cents: number }>;
+      type OnVal = Invalid<"a Val cannot be intersected with an object type; write the Val alone">;
+      type OnRec =
+        Invalid<"a `Rec` cannot be intersected with an object type; write the `Rec` alone">;
+      expectTypeOf<Fields<Amount & { x: 1 }>>().toEqualTypeOf<OnVal>();
+      expectTypeOf<Fields<(Amount & { x: 1 }) | null>>().toEqualTypeOf<OnVal | null>();
+      // A function type adds no key, and no value is both.
+      expectTypeOf<Fields<Amount & (() => void)>>().toEqualTypeOf<OnVal>();
+      expectTypeOf<Fields<Rec<Amount> & (() => void)>>().toEqualTypeOf<OnRec>();
+
+      expectTypeOf<Fields<Rec<ArticleId> & { length: 5 }>>().toEqualTypeOf<OnRec>();
+    });
+
     test("`string & {}` is not a tagged primitive", () => {
       type Open = Val<"Open", "a" | (string & {})>;
       expectTypeOf<PayloadOf<Open>>().toEqualTypeOf<"a" | (string & {})>();
@@ -1236,6 +1251,37 @@ describe("Val", () => {
           { value: 1, children: [] },
         ],
       });
+    });
+
+    test("an array payload can reference its own Val through Rec", () => {
+      type Chain = Val<"app/Chain", Rec<Chain>[]>;
+      const Chain = Val.companion<Chain>().build();
+      const end = Chain.seal([]);
+      const chain = Chain.seal([end, end]);
+
+      expectTypeOf<Chain>().toExtend<AnyVal>();
+      expectTypeOf(chain[0]).toEqualTypeOf<Chain | undefined>();
+      expect(chain[0]).toBe(end);
+      expect(Val.unwrap(chain)).toEqual([[], []]);
+    });
+
+    test("a tuple and a union of arrays open as they were declared", () => {
+      type Point = Val<"app/Point", string>;
+      type Pair = Val<
+        "app/Pair",
+        {
+          at: [Point, number];
+          fixed: readonly [Point, number];
+          rest: [Point, ...number[]];
+          either: boolean[] | number[];
+        }
+      >;
+      expectTypeOf<PayloadOf<Pair>>().toEqualTypeOf<{
+        at: [string, number];
+        fixed: readonly [string, number];
+        rest: [string, ...number[]];
+        either: boolean[] | number[];
+      }>();
     });
 
     test("Rec is erased from the seed and from the value", () => {

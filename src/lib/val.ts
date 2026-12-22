@@ -225,7 +225,21 @@ type Validate<T, Root extends boolean = true, Owner extends "Val" | "Payload" = 
           : [Tagged<T>] extends [never]
             ? T
             : Invalid<"a primitive cannot be intersected with an object type; write the plain type">
-        : T
+        : // `PayloadOf` reads a Val by its payload, and drops a key the object type adds.
+          IsRec<T> extends true
+          ? [Exclude<keyof T, keyof Rec<unknown>>] extends [never]
+            ? [T] extends [AnyFn]
+              ? Invalid<"a `Rec` cannot be intersected with an object type; write the `Rec` alone">
+              : T
+            : Invalid<"a `Rec` cannot be intersected with an object type; write the `Rec` alone">
+          : [Exclude<keyof T, keyof Declared<T>>] extends [never]
+            ? // A function type adds no key.
+              [T] extends [AnyFn]
+              ? Invalid<"a Val cannot be intersected with an object type; write the Val alone">
+              : T
+            : [Declared<T>] extends [Collection]
+              ? T
+              : Invalid<"a Val cannot be intersected with an object type; write the Val alone">
     : Rest<T, Root, Owner>;
 
 // A Val holding a primitive extends `Primitive` too, and a value fits it.
@@ -596,7 +610,7 @@ type DeepReadonlyValue<
       // still being declared. Only an array or a string payload has a numeric key.
       number extends keyof T
       ? [T] extends [object]
-        ? number extends Extract<T, readonly unknown[]>["length"]
+        ? number extends T["length" & keyof T]
           ? ReadonlyArray<DeepReadonly<T[number], Inner>>
           : { readonly [I in keyof T]: DeepReadonly<T[I], Inner> }
         : Mixed<T, Arg, Split>
@@ -841,9 +855,7 @@ export type Payload<T extends Allowed<T, "Payload">> = Validate<T, true, "Payloa
 // the declaration wrote stays, and so does the mutability {@link Val.unwrap} hands back. The marker
 // is the declaration's, so no type derived from the payload may carry it.
 //
-// One mapped type covers an array and a tuple both: homomorphic over either, it keeps the length,
-// the positions and the mutability. {@link DeepReadonly} needs the two apart only because it
-// rewrites them.
+// A homomorphic mapped type covers a tuple, and keeps its length, its positions and its mutability.
 type Opened<T> = [T] extends [never]
   ? never
   : [T] extends [Collection]
@@ -862,7 +874,17 @@ type Opened<T> = [T] extends [never]
             ? T
             : Exclude<T, AnyVal> | Opened<Declared<Extract<T, AnyVal>>>
           : number extends keyof T
-            ? { [I in keyof T]: Opened<T[I]> }
+            ? // Rebuilds an array with `Array`, whose type argument is deferred. A mapped type over the array would resolve a `Rec` of the Val being opened.
+              // Reads each member of a union separately. A tuple with a rest element has a `number` length too, but only an array satisfies `E[] extends T`.
+              T extends unknown
+              ? (
+                  T extends readonly (infer E)[] ? (E[] extends T ? true : false) : false
+                ) extends true
+                ? "push" extends keyof T
+                  ? Opened<T[number & keyof T]>[]
+                  : readonly Opened<T[number & keyof T]>[]
+                : { [I in keyof T]: Opened<T[I]> }
+              : never
             : [T] extends [object]
               ? { [K in keyof T]: Opened<Exclude<T[K], undefined>> | Extract<T[K], undefined> }
               : [Extract<T, Primitive>] extends [never]
