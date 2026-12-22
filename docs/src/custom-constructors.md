@@ -2,7 +2,9 @@
 
 Without `.implSeal`, a companion's `seal` accepts every payload allowed by the type. When
 construction has rules of its own, replace it with `.implSeal`. Every other constructor passes its
-payload to that seal, so the seal checks every Val the companion builds.
+payload to that seal, except a `create` registered with
+[`.implCreate.noseal`](#bypass-the-seal-in-create). So the seal checks every other Val the companion
+builds.
 
 ## Validate in the seal
 
@@ -37,7 +39,8 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library can check a wider input before calling the default seal:[^seedof]
+A schema library can check a wider input. The custom seal then passes the schema's output to the
+default seal:
 
 ```ts
 import { Val, type SeedOf } from "valof";
@@ -55,7 +58,11 @@ declare const v: {
   uuid(): unknown;
   minLength(length: number): unknown;
   email(): unknown;
-  is(schema: UserSchema, input: unknown): input is SeedOf<User>;
+  safeParse(
+    schema: UserSchema,
+    input: unknown,
+  ): { success: true; output: SeedOf<User> } | { success: false; issues: [string] };
+  summarize(issues: [string]): string;
 };
 // ---cut---
 const schema = v.strictObject({
@@ -65,22 +72,25 @@ const schema = v.strictObject({
 });
 
 const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal): Result<User> =>
-    v.is(schema, input) ? ok(seal(input)) : err("invalid user"),
-  )
+  .implSeal((input: Record<string, unknown>, seal): Result<User> => {
+    const parsed = v.safeParse(schema, input);
+    return parsed.success ? ok(seal(parsed.output)) : err(v.summarize(parsed.issues));
+  })
   .build();
 ```
 
-Seal `input` itself, not a copy that a schema returns.[^valibot] The seal copies its payload, so
-sealing that copy would copy the input twice. The schema's normalization then does not apply, so
-normalize in the seal, as the next section shows.
+With byethrow, `Result.pipe(Result.parse(schema, input), Result.map(seal))` checks the input and
+seals the schema's output, for any schema that implements
+[Standard Schema](https://standardschema.dev), such as one from [Valibot](https://valibot.dev), Zod
+or ArkType.
 
 Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the seal
 checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor can it
 be `object`, because `Object.entries` and `Object.values` type each of its values as `any`.
 
-The schema runs on every `patch`, not just the first `seal`. A patch is merged as given, so an
-undeclared key survives unless the seal rejects it.[^strict]
+The schema runs on every `patch`, not just the first `seal`, so its transforms must be idempotent. A
+patch is merged as given, so an undeclared key reaches the schema. `v.strictObject` rejects the key,
+while `v.object` leaves it out of its output.
 
 ## Normalize in the seal
 
@@ -201,8 +211,8 @@ Options in the second type argument of `Val.companion` restrict what the compani
 Any of them can be combined.
 
 `create` can generate an id. `PrivateSeal` removes `seal` from the companion, so a caller cannot
-pass an id of their own. `Unpatchable` makes keys read-only in the draft that `patch` passes, so an
-id keeps the value `create` generated:
+pass an id of their own. `Unpatchable` makes keys read-only in the draft that `patch` passes to its
+callback, so an id keeps the value `create` generated:
 
 ```ts
 // @errors: 2339 2540
@@ -300,11 +310,3 @@ Parsing includes validation, but preserves its result in a more precise type. In
 words,
 [parse, don't **(just)** validate](https://speakerdeck.com/twada/growing-reliable-code-php-conference-fukuoka-2025?slide=101).
 The `Interval` type can now represent only valid intervals.
-
-[^seedof]: `SeedOf<V>` is the payload type that `V`'s seal accepts.
-
-[^valibot]:
-    `v.is` from [Valibot](https://valibot.dev) narrows `input` to the payload type, so the seal
-    accepts `input` itself.
-
-[^strict]: `v.strictObject` rejects an undeclared key, while `v.object` accepts it.
