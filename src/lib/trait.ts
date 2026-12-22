@@ -70,7 +70,7 @@ export type Members = Readonly<Record<string, AnyMember>>;
  * Type-only nominal identity, carried by every Val declaring a trait and by {@link Impl}. Private
  * members disappear from `keyof` and object spreads, so the brand stays out of `{ ...value }`.
  */
-// Exported for the reason `Phantom` in `val.ts` is.
+// Exported for the same reason as `Phantom` in `val.ts`.
 export declare class TraitPhantom<B> {
   private readonly [TraitBrands]: B;
   /** Declaration emit erases private field types; protected keeps the brand map recoverable. */

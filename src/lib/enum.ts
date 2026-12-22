@@ -119,7 +119,7 @@ export type Tag<T extends OneLiteral<T, "the tag's name must be one string liter
  * Type-only nominal identity carrying the whole declaration, so a companion can read the
  * variants, the shared fields, the traits and the tag name back off the union.
  */
-// Exported for the reason `Phantom` in `val.ts` is.
+// Exported for the same reason as `Phantom` in `val.ts`.
 export declare class EnumPhantom<K, V, S, Tr, Tg, VT> {
   private readonly [EnumKey]: [K, V, S, Tr, Tg, VT];
   /** Declaration emit erases private field types; protected keeps the type arguments recoverable. */
@@ -349,8 +349,8 @@ type MemberNames<Tr extends AnyTrait> =
 
 // The fault is placed in the brand the phantom carries, never at the top level of `Enum`. An alias
 // whose top level is a conditional loses its name once it resolves, and a consumer's `.d.ts`
-// then expands the union onto val.ts's private `Phantom`: TS4094 on the one line
-// `export const Shape = Enum.companion<Shape>().build()`.
+// then expands the union onto val.ts's `Phantom`. While `Phantom` was private, that was TS4094 on
+// the one line `export const Shape = Enum.companion<Shape>().build()`.
 type Named<K extends string, D, X, S, Tr extends AnyTrait, Tg extends string> = [
   Fault<K, D, X, S, Tr, Tg>,
 ] extends [never]
