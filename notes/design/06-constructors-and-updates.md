@@ -630,9 +630,10 @@ check misses `(x: unknown, seal) => …`.
 
 `NoInfer` is for the type cost. Without it, inference gives the same types, and enum grows to 72,720 instantiations.
 
-**`Phantom` and `RecordOf` are exported from `valof/internal/val`** (type-hunt). For a helper generic in the Val on its outer call,
+**`Phantom` and `RecordOf` in `val.ts`, `TraitPhantom` and `EnumPhantom` are exported from `valof/internal/*`** (type-hunt). For a helper generic in the Val on its outer call,
 `<V, O>() => (input: O, seal: (value: O) => V) => …`, TypeScript infers `V` without its alias. Before the export, a user's `.d.ts`
-wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`. The compat fixture `declarations.ts` has this helper for both.
+wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`, `TraitPhantom` for a Val with a trait, and `EnumPhantom` for a variant. The compat fixture
+`declarations.ts` has this helper for all four.
 
 **What we lost** (type-hunt):
 
@@ -641,7 +642,7 @@ wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`. The comp
 - In such a union, where one seal's return is typed `object`, an async seal beside it is accepted
 - Where the seal is written as a type guard, the companion's `seal` returns `boolean`, not the type predicate
 
-**Cost.** core 13,466 → 13,537, enum 59,623 → 60,598 instantiations, `index.d.ts` 126.71 → 127.65 kB. The core budget goes from
+**Cost.** core 13,466 → 13,537, enum 59,623 → 60,598 instantiations, `index.d.ts` 126.71 → 127.66 kB. The core budget goes from
 13,500 to 13,600. The production bundle does not change.
 
 ### Rejected: `create` on a sealer
