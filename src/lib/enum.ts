@@ -561,7 +561,9 @@ type VariantSealImpl<E extends AnyEnum, N extends keyof VariantsOf<E>> = (
  * not so wide that it accepts a wire format. `S` is the seal the step expects. See `Val`'s
  * `implSeal`.
  */
-type CheckedSeal<S, A extends readonly unknown[], R> = ((...args: A) => R) extends S
+type CheckedSeal<S extends (...args: never[]) => unknown, A extends readonly unknown[], R> = ((
+  ...args: A
+) => R) extends S
   ? Synchronous<
       R,
       [string] extends [A[0]]
@@ -570,7 +572,10 @@ type CheckedSeal<S, A extends readonly unknown[], R> = ((...args: A) => R) exten
           ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
           : unknown
     >
-  : S;
+  : // See `CheckedSeal` in `val.ts`.
+    (
+      ...args: Parameters<S>
+    ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
 
 /** A list a variant's options sit in. See {@link VariantOptions}. */
 declare class VariantOptionsPhantom<N extends string, L> {

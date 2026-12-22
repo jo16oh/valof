@@ -46,7 +46,8 @@ import type {
 export type Primitive = string | number | boolean | bigint | null;
 
 /** Type-only nominal identity. Private members disappear from `keyof` and object spreads. */
-declare class Phantom<K extends string, T> {
+// Exported, as `Nocopy` is, for the `.d.ts` of a Val inferred without its alias.
+export declare class Phantom<K extends string, T> {
   private readonly [PhantomBrand]: K;
   private readonly [PhantomPayload]: T;
   /** Declaration emit erases private field types; protected keeps the type arguments recoverable. */
@@ -86,7 +87,7 @@ export interface Rec<V> {
 }
 
 /** The payload of a {@link ValRecord}: a value `V` under each key `K`. */
-interface RecordOf<K extends string, V> {
+export interface RecordOf<K extends string, V> {
   readonly [RecordKey]: readonly [K, V];
 }
 
@@ -1118,7 +1119,11 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
               : unknown
           : unknown
       >
-    : SealImpl<V>;
+    : // Not `SealImpl<V>`, which an overload and a parameter with only optional keys both satisfy.
+      (
+        value: SeedOf<V>,
+        seal: (value: SeedOf<V>) => V,
+      ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
 
 /**
  * Whether a seal's parameter accepts every `object` and reads each of its values as `any`, as
