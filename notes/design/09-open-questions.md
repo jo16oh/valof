@@ -16,10 +16,6 @@
       and `seal({ a: [] })` pass. `DeepReadonlyValue` identifies an array by its `number` length, which a rest tuple has too. `Opened`
       tells them apart by `E[] extends T`
 
-- [ ] **A `Val.Record` keyed by a Val holding a literal union loses its keys (2026-12-22).** With `Mode` a
-      `Val<"Mode", "on" | "off">`, `PayloadOf` of `Val.Record<"RB", Mode, number>` is `{}`, and `RB.seal({ x: "nope" })` passes.
-      `PayloadOf` also keeps the brand on the key of a record keyed by `UserId`
-
 - [ ] **A `Dyn` as a trait's shape is rejected with a message about a field (2026-12-22, §15.1).** `Trait<"T", Dyn<G>>` is rejected
       with "a field cannot hold an `Impl`", through the payload rules. `DeclarableShape` could test for a `Dyn` as it does for an `Impl`
 
