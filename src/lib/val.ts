@@ -1097,22 +1097,27 @@ type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: (value: SeedOf<V>) =>
  * must not accept a string. That rules out `unknown` and `{}`, leaving `object` and
  * `Record<string, unknown>` alone. The types cannot tell a payload with a string member from a
  * wire format, so its seal is exempt.
+ *
+ * `unknown` where the seal passes, since `implSeal` intersects this with the seal's own type.
  */
-type CheckedSeal<V extends AnyVal, G extends SealImpl<V>> = Synchronous<
-  G,
-  [Extract<SeedOf<V>, string>] extends [never]
-    ? [string] extends [Parameters<G>[0]]
-      ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
-      : ReadsAny<Parameters<G>[0]> extends true
-        ? // Each message recommends a parameter type the payload fits. An empty payload has no value to read, so its seal passes.
-          [SeedOf<V>] extends [Record<string, unknown>]
-          ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
-          : [SeedOf<V>] extends [readonly unknown[]]
-            ? Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
-            : G
-        : G
-    : G
->;
+type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
+  ((...args: A) => R) extends SealImpl<V>
+    ? Synchronous<
+        R,
+        [Extract<SeedOf<V>, string>] extends [never]
+          ? [string] extends [A[0]]
+            ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
+            : ReadsAny<A[0]> extends true
+              ? // Each message recommends a parameter type the payload fits. An empty payload has no value to read, so its seal passes.
+                [SeedOf<V>] extends [Record<string, unknown>]
+                ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
+                : [SeedOf<V>] extends [readonly unknown[]]
+                  ? Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
+                  : unknown
+              : unknown
+          : unknown
+      >
+    : SealImpl<V>;
 
 /**
  * Whether a seal's parameter accepts every `object` and reads each of its values as `any`, as
@@ -1127,11 +1132,11 @@ export type ReadsAny<P> = [object] extends [P]
     : true
   : false;
 
-export type Synchronous<G extends (...args: never[]) => unknown, Checked> =
+export type Synchronous<R, Checked> =
   // `any` is exempt. It matches a promise as it matches everything, so it shows nothing.
-  0 extends 1 & ReturnType<G>
+  0 extends 1 & R
     ? Checked
-    : [Extract<ReturnType<G>, PromiseLike<unknown>>] extends [never]
+    : [Extract<R, PromiseLike<unknown>>] extends [never]
       ? Checked
       : Invalid<"a seal is synchronous; await before sealing">;
 
@@ -1579,13 +1584,21 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
        * validate it. It may not accept a string unless the payload is one. Decode a wire format
        * before sealing.
        */
+      // `A` and `R` are separate, so that TypeScript infers a generic helper's type parameters here.
+      // Inferred as one function type, the helper stays generic, and its return is read as
+      // `unknown`. `A` is the whole parameter list, because inferring the first parameter alone
+      // gives the payload in place of the helper's own parameter type. `NoInfer` is for the type
+      // cost.
       implSeal: "implCreate" extends D
         ? (
             seal: "write `implSeal` before `implCreate`",
           ) => CompanionBuilder<V, N, F, O, Record<never, never>, D>
-        : <G extends SealImpl<V>>(
-            seal: CheckedSeal<V, G>,
-          ) => CompanionBuilder<V, N, G, O, Record<never, never>, D | "implSeal">;
+        : <
+            A extends readonly unknown[] = [value: SeedOf<V>, seal: (value: SeedOf<V>) => V],
+            R = unknown,
+          >(
+            seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
+          ) => CompanionBuilder<V, N, (...args: A) => R, O, Record<never, never>, D | "implSeal">;
     }) &
   ("implCreate" extends D
     ? unknown

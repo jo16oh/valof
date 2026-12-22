@@ -558,16 +558,19 @@ type VariantSealImpl<E extends AnyEnum, N extends keyof VariantsOf<E>> = (
 
 /**
  * The seal's parameter may be wider than the payload, so a schema library can parse into it, but
- * not so wide that it accepts a wire format. See `Val`'s `implSeal`.
+ * not so wide that it accepts a wire format. `S` is the seal the step expects. See `Val`'s
+ * `implSeal`.
  */
-type CheckedSeal<G extends (...args: never[]) => unknown> = Synchronous<
-  G,
-  [string] extends [Parameters<G>[0]]
-    ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
-    : ReadsAny<Parameters<G>[0]> extends true
-      ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
-      : G
->;
+type CheckedSeal<S, A extends readonly unknown[], R> = ((...args: A) => R) extends S
+  ? Synchronous<
+      R,
+      [string] extends [A[0]]
+        ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
+        : ReadsAny<A[0]> extends true
+          ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
+          : unknown
+    >
+  : S;
 
 /** A list a variant's options sit in. See {@link VariantOptions}. */
 declare class VariantOptionsPhantom<N extends string, L> {
@@ -977,9 +980,15 @@ export type VariantSteps<
            */
           implSeal: "create" extends S
             ? (seal: "write `implSeal` before `implCreate`") => EnumBuilder<E, O, VM, M, N>
-            : <G extends VariantSealImpl<E, N>>(
-                seal: CheckedSeal<G>,
-              ) => EnumBuilder<E, O, VM & { [K in `${N}:seal`]: G }, M, N>;
+            : <
+                A extends readonly unknown[] = [
+                  value: Tagged<E, N>,
+                  seal: (value: Tagged<E, N>) => VariantOf<E, N>,
+                ],
+                R = unknown,
+              >(
+                seal: ((...args: A) => R) & NoInfer<CheckedSeal<VariantSealImpl<E, N>, A, R>>,
+              ) => EnumBuilder<E, O, VM & { [K in `${N}:seal`]: (...args: A) => R }, M, N>;
         }) &
       ("create" extends S
         ? unknown
@@ -1093,9 +1102,15 @@ export type EnumBuilder<
               ? (
                   seal: "write `implSeal` before `implCreate`",
                 ) => EnumBuilder<E, O, VM, M, L, F, C, D>
-              : <G extends EnumSealImpl<E, VM>>(
-                  seal: CheckedSeal<G>,
-                ) => EnumBuilder<E, O, VM, M, L, G, C, D | "implSeal">;
+              : <
+                  A extends readonly unknown[] = [
+                    value: Exclusive<E>,
+                    seal: (value: Exclusive<E>) => Dispatched<E, VM>,
+                  ],
+                  R = unknown,
+                >(
+                  seal: ((...args: A) => R) & NoInfer<CheckedSeal<EnumSealImpl<E, VM>, A, R>>,
+                ) => EnumBuilder<E, O, VM, M, L, (...args: A) => R, C, D | "implSeal">;
           }) &
         ("implCreate" extends D
           ? unknown
