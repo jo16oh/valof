@@ -499,7 +499,7 @@ A seal "seals a payload", so **`seal(the payload of v)` must return `v`**. Gener
 
 | step            | constraint                                                                                  | adds     |
 | --------------- | ------------------------------------------------------------------------------------------- | -------- |
-| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, ...rest: never[]) => unknown`)                        | `seal`   |
+| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown`)           | `seal`   |
 | `implCreate(f)` | `f: CreateImpl<V>` (`(...args: never[]) => SeedOf<V>`. Any parameters, returns the payload) | `create` |
 
 1. **The error appears where the mistake is.** A constructor with several parameters is rejected **when `implSeal` registers it**. Before, the error appeared ten lines below, at `Point.patch(...)`. The branch that explained "write your own patch" became unnecessary and was removed
@@ -516,7 +516,7 @@ The subset form (`seal(f: { name: string })`) still passes the `SealImpl<V>` con
 
 ### Upper bound on the seal's argument: it must not accept `string`
 
-`SealImpl<V>` sets only the lower bound (it must accept `SeedOf<V>`). `CheckedSeal<V, G>` checks the upper bound separately and makes it **a type error when the parameter accepts `string`**.
+`SealImpl<V>` sets only the lower bound (it must accept `SeedOf<V>`). `CheckedSeal<V, A, R>` applies that bound, then checks the upper one and makes it **a type error when the parameter accepts `string`**.
 
 ```ts
 .implSeal((json: string, seal) => seal(JSON.parse(json))); // type error
@@ -554,7 +554,7 @@ The seal's return type was `unknown`, so the types accepted an async seal. It is
   the caller can modify the input. Still, such a modification is visible in the code. Development detects it with
   `changedDuringSeal`, and production does not check
 
-`Synchronous<G, Checked>` rejects a seal whose return type includes `PromiseLike`, through `Invalid<…>`.
+`Synchronous<R, Checked>` rejects a seal whose return type includes `PromiseLike`, through `Invalid<…>`.
 It applies to `Val.companion`, `Enum.companion` and a variant's `implSeal`. It does not exempt a Val whose payload is
 a `string` either. Only the argument check exempts them.
 
@@ -574,6 +574,55 @@ an await is still detected in development by `changedDuringSeal`.
 
 The production bundle does not change (852 B gzip). Type instantiations: core 5,665 → 5,781, enum
 33,264 → 33,537.
+
+### `implSeal` infers the parameters and the return separately, 2026-12-23
+
+A helper that builds a seal from a schema is generic in the Val, because it takes the Val's type from the `seal` it receives:
+
+```ts
+function bySchema<O>(schema: StandardSchemaV1<unknown, O>) {
+  return <V>(input: Record<string, unknown>, seal: (value: O) => V) =>
+    Result.pipe(Result.parse(schema, input), Result.map(seal));
+}
+
+const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
+User.seal(input); // Result<User, …>. Before, Result<unknown, …>
+```
+
+`implSeal` used to infer the whole function as one type argument, `G extends SealImpl<V>`. A generic function stayed generic in
+`G`, and reading its return with `infer R` gave `unknown` for `V`. Only a helper declared with the Val as its own type argument avoided this, called as `bySchema<User>(…)`. Now the
+parameter list `A` and the return `R` are type arguments of their own, so TypeScript infers `V` at the call:
+
+```ts
+implSeal: <A extends readonly unknown[] = [value: SeedOf<V>, seal: (value: SeedOf<V>) => V], R = unknown>(
+  seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
+) => CompanionBuilder<V, N, (...args: A) => R, …>;
+```
+
+- `CheckedSeal` resolves to `unknown` for a valid seal, and otherwise to an `Invalid<…>` or `SealImpl<V>`. The text in each `Invalid<…>` is the same as before
+- The default of `A` types the parameters of a seal written without annotations
+- A variant's `implSeal` and the enum's have the same shape
+- A call that writes the type argument, `implSeal<G>(…)`, no longer compiles. In this repository, only the tests wrote one
+- Checked with zod 4.6.7 and valibot 1.6.0 on TypeScript 5.9.3, 6.0.3 and 7.0.2
+
+**Rejected: a type argument for the first parameter alone,** `<I, R>(seal: (value: I, seal: …) => R)`. It is shorter, but the
+helper's seal then takes `SeedOf<V>` instead of its own `Record<string, unknown>`. When the argument is a generic function, TypeScript keeps a type parameter of
+`implSeal` open only where it types a rest parameter.
+
+**Rejected: constrain `A` to `[value?: any, seal?: Nocopy<V>]`.** The first trial used it. A seal with an optional third
+parameter, or whose `seal` parameter is optional, failed. `readonly unknown[]` accepts both.
+
+**Rejected: put the check in a rest parameter,** `(seal, ...fault: [Invalid<…>])`. The error reads "Expected 2 arguments", and the reason
+does not appear.
+
+**Rejected: intersect `SealImpl<V>` directly,** in place of the `SealImpl<V>` branch in `CheckedSeal`. It costs fewer instantiations (core
+13,422), but the parameter then has two call signatures. The helper's return is `unknown` again, and the wire format
+check misses `(x: unknown, seal) => …`.
+
+`NoInfer` is for the type cost. Without it, inference gives the same types, and enum grows to 72,720 instantiations.
+
+**Cost.** core 13,466 → 13,538, enum 59,623 → 60,598 instantiations, `index.d.ts` 126.71 → 127.32 kB. The core budget goes from
+13,500 to 13,600. The production bundle does not change.
 
 ### Rejected: `create` on a sealer
 
