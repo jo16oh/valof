@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
-import type { AnyEnum, NameOf, SeedFor } from "./enum.ts";
+import type { AnyEnum, DeclarableShared, NameOf, SeedFor } from "./enum.ts";
 import {
   equals,
   Val,
@@ -1461,6 +1461,69 @@ describe("a broken declaration", () => {
     // @ts-expect-error a variant's payload cannot be a Val
     type Wrapped = Enum<"Wrapped", { X: Inner; Y: { b: number } }>;
     expectTypeOf<Wrapped>().not.toBeNever();
+  });
+
+  test("a variant's payload and the shared fields cannot be a `Rec`", () => {
+    type Inner = Val<"RecInner", { a: number }>;
+    // @ts-expect-error a variant's payload cannot be a `Rec`
+    type Held = Enum<"Held", { X: Rec<Inner>; Y: { b: number } }>;
+    expectTypeOf<NameOf<Held & AnyEnum>>().toEqualTypeOf<
+      Invalid<"a variant's payload cannot be a `Rec`; write its fields"> & string
+    >();
+    // @ts-expect-error a variant's payload cannot be a `Rec`
+    type Plain = Enum<"Plain", { X: Rec<string>; Y: { b: number } }>;
+    expectTypeOf<NameOf<Plain & AnyEnum>>().toEqualTypeOf<
+      Invalid<"a variant's payload cannot be a `Rec`; write its fields"> & string
+    >();
+
+    // @ts-expect-error the shared fields cannot be a `Rec`
+    type Shared = Enum<"SharedRec", { A: { a: number }; B: { b: string } }, Rec<Inner>>;
+    expectTypeOf<DeclarableShared<Rec<Inner>>>().toEqualTypeOf<
+      Invalid<"the shared fields cannot be a `Rec`; write its fields">
+    >();
+    expectTypeOf<Shared>().not.toExtend<AnyEnum>();
+  });
+
+  test("the shared fields must be a record of fields", () => {
+    // @ts-expect-error the shared fields must be a record of fields
+    type Stringy = Enum<"Stringy", { A: { a: number }; B: { b: string } }, string>;
+    // @ts-expect-error the shared fields must be a record of fields
+    type Listy = Enum<"Listy", { A: { a: number }; B: { b: string } }, string[]>;
+    expectTypeOf<Stringy | Listy>().not.toExtend<AnyEnum>();
+    type Fault = Invalid<"the shared fields must be a record of fields">;
+    expectTypeOf<DeclarableShared<string>>().toEqualTypeOf<Fault>();
+    expectTypeOf<DeclarableShared<string[]>>().toEqualTypeOf<Fault>();
+  });
+
+  test("the shared fields cannot be a Val or an enum", () => {
+    type Money = Val<"SharedMoney", { cents: number }>;
+    // @ts-expect-error the shared fields cannot be a Val
+    type Priced = Enum<"Priced", { A: { a: number }; B: { b: string } }, Money>;
+    type Inner = Enum<"SharedInner", { C: { c: number }; D: { d: number } }>;
+    // @ts-expect-error nor an enum
+    type Nested = Enum<"Nested", { A: { a: number }; B: { b: string } }, Inner>;
+    expectTypeOf<Priced | Nested>().not.toExtend<AnyEnum>();
+    type Fault = Invalid<"the shared fields cannot be a Val or an enum; write its fields">;
+    expectTypeOf<DeclarableShared<Money>>().toEqualTypeOf<Fault>();
+    // An enum is a union of Vals, but gets this message without "the shared fields cannot be a union".
+    expectTypeOf<DeclarableShared<Inner>>().toEqualTypeOf<Fault>();
+
+    // The variants do not read the Val's fields as shared ones, so the error stays on the third argument.
+    type Overlapping = Enum<
+      "Overlapping",
+      { A: { cents: number }; B: { b: string } },
+      // @ts-expect-error the shared fields cannot be a Val
+      Money
+    >;
+    expectTypeOf<Overlapping>().not.toExtend<AnyEnum>();
+  });
+
+  test("the shared fields get one fault, not `never`", () => {
+    // The members of this union also break the payload rules, and two messages would intersect to `never`.
+    type Mixed = { id: string } | { id: () => void };
+    expectTypeOf<DeclarableShared<Mixed>>().toEqualTypeOf<
+      Invalid<"the shared fields cannot be a union">
+    >();
   });
 
   test("a variant's payload and the shared fields keyed by any string name `Val.Record`", () => {
