@@ -273,11 +273,9 @@ declare const interval: Interval;
 type Interval = Val<"Interval", { min: number; max: number }>;
 
 const Interval = Val.companion<Interval>()
-  .implSeal((interval, seal): Result<Interval> => {
-    if (!(interval.min <= interval.max)) return err("min must not exceed max");
-    // Round outward to whole numbers.
-    return ok(seal({ min: Math.floor(interval.min), max: Math.ceil(interval.max) }));
-  })
+  .implSeal((interval, seal): Result<Interval> =>
+    interval.min <= interval.max ? ok(seal(interval)) : err("min must not exceed max"),
+  )
   .implCreate((size: number) => ({ min: 0, max: size }))
   .implAssoc(({ seal }) => ({
     parse: (text: string): Result<Interval> => {
@@ -293,15 +291,14 @@ Interval.parse("1..10"); // Ok(…)
 Interval.parse("1-10"); // Err("expected min..max")
 Interval.parse("10..1"); // Err("min must not exceed max")
 Interval.create(5); // Ok(…)
-Interval.seal({ min: 0.5, max: 9.5 }); // Ok({ min: 0, max: 10 })
 Interval.patch(interval, (i) => {
   i.max = -1;
 }); // Err("min must not exceed max")
 ```
 
 Once a value has been successfully sealed as an `Interval`, its type guarantees that it is validated
-and normalized wherever it is passed, so downstream code does not need to repeat either step. The
-seals on this page put
+wherever it is passed, so downstream code does not need to check it again. The seals on this page
+put
 [**“parse, don't validate”**](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/)
 into practice. They return a validated, canonical Val instead of returning facts about the input.
 Parsing includes validation, but preserves its result in a more precise type. In Takuto Wada's
