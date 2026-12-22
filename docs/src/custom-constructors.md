@@ -79,11 +79,6 @@ const User = Val.companion<User>()
   .build();
 ```
 
-With byethrow, `Result.pipe(Result.parse(schema, input), Result.map(seal))` checks the input and
-seals the schema's output, for any schema that implements
-[Standard Schema](https://standardschema.dev), such as one from [Valibot](https://valibot.dev), Zod
-or ArkType.
-
 Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the seal
 checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor can it
 be `object`, because `Object.entries` and `Object.values` type each of its values as `any`.
