@@ -1094,11 +1094,12 @@ type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: (value: SeedOf<V>) =>
  * written to decode a JSON string breaks as soon as a value is derived from another.
  *
  * {@link SealImpl} fixes the lower bound at `SeedOf<V>`. This is the upper one: the parameter
- * must not accept a string. That rules out `unknown` and `{}`, leaving `object` and
- * `Record<string, unknown>` alone. The types cannot tell a payload with a string member from a
+ * must not accept a string. That rules out `unknown` and `{}`. {@link ReadsAny} rules out
+ * `object`, leaving `Record<string, unknown>`. The types cannot tell a payload with a string member from a
  * wire format, so its seal is exempt.
  *
- * `unknown` where the seal passes, since `implSeal` intersects this with the seal's own type.
+ * Resolves to `unknown` where the seal passes, because `implSeal` intersects this with the seal's
+ * own type.
  */
 type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
   ((...args: A) => R) extends SealImpl<V>
