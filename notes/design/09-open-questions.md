@@ -10,25 +10,10 @@
       `Val<"Mode", "on" | "off">`, `PayloadOf` of `Val.Record<"RB", Mode, number>` is `{}`, and `RB.seal({ x: "nope" })` passes.
       `PayloadOf` also keeps the brand on the key of a record keyed by `UserId`
 
-- [ ] **Trait shapes, left open on 2026-12-21 (§15.1).**
-  - **An array cannot be a trait's shape.** `Trait<"Tags", string[]>` is rejected with "no value fits" and a list of the
-    array's methods, while a primitive shape passes. `DeclarableShape` looks for `never` fields with `Unfit`, and
-    `Unfit<string[]>` returns the methods of an array. Either an array shape should pass, for a Val with an array payload,
-    or the message should say that a shape is a record or a primitive
-  - **A Val passes as a trait's shape.** `Trait<"S", Val<"P", { z: string }>>` is accepted, and so is a `Val` that declares it.
-    The companion then fails with "name the Val: \`Val.companion<V>()\`", which does not name the fault. `DeclarableShape` could reject it
-  - **The error for contradictory traits does not name the contradiction.** The shapes `{ t: "x" }` and `{ t: "y" }` intersect to `never`, as do `string`
-    and `number`. A Val that declares `string` and `number` shapes is rejected with "the payload does not hold what the trait requires", although no payload could. A Val that declares the two object shapes is rejected with "a payload cannot redeclare the trait's field `a`" for a field `a` it holds. An enum that declares both is rejected with "the shared fields cannot be keyed by any string". `Agrees` could test for
-    `never` first. In a trial, the test fixed the Val's message but not the enum's, and added about 1% to the
-    instantiations of the hunt's probe files
-  - **An enum compares its variants' fields with the members of a primitive shape.** With a trait whose shape is `string`, a variant with a field `length` is
-    rejected with "a variant cannot redeclare the shared field \`length\`", not with
-    "the payload does not hold what the trait requires"
+- [ ] **A `Dyn` as a trait's shape is rejected with a message about a field (2026-12-22, §15.1).** `Trait<"T", Dyn<G>>` is rejected
+      with "a field cannot hold an `Impl`", through the payload rules. `DeclarableShape` could test for a `Dyn` as it does for an `Impl`
 
 - [ ] **`Rec`, left open by the type hunt of 2026-12-21 (§3.7).**
-  - **A `Rec` passes as a trait's shape.** A Val that declares `Trait<"T", Rec<Money>>` resolves to `never`. The Val's
-    companion fails with "name the Val: \`Val.companion<V>()\`", which does not name the fault. In a trial, testing `IsRec` in
-    `DeclarableShape` rejected it at the declaration. The type cost was not measured. Since 2026-12-22, an enum rejects a `Rec` as its shared fields (§15.2)
   - **An enum cannot declare a trait whose member references the enum.** With `m: (self: Self) => X` in the trait that the
     enum `X` declares, `X` is TS2456. A Val that declares such a trait passes
   - **A payload that is an array, a tuple or an inline mapped type cannot hold its own `Rec`.** `Val<"C", Rec<C>[]>` is
