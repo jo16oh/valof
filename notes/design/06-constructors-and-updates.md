@@ -599,7 +599,8 @@ implSeal: <A extends readonly unknown[] = [value: SeedOf<V>, seal: (value: SeedO
 ) => CompanionBuilder<V, N, (...args: A) => R, …>;
 ```
 
-- `CheckedSeal` resolves to `unknown` for a valid seal, and otherwise to an `Invalid<…>` or `SealImpl<V>`. The text in each `Invalid<…>` is the same as before
+- `CheckedSeal` resolves to `unknown` for a valid seal, and otherwise to an `Invalid<…>`, or to a function returning one
+  where the signature does not fit `SealImpl<V>`. That function's `Invalid<…>` has a new text, "a seal is one function taking the payload, and the default seal alone after it". The other texts are the same as before
 - The default of `A` types the parameters of a seal written without annotations
 - A variant's `implSeal` and the enum's have the same shape
 - A call that writes the type argument, `implSeal<G>(…)`, no longer compiles. In this repository, only the tests wrote one
@@ -615,13 +616,32 @@ parameter, or whose `seal` parameter is optional, failed. `readonly unknown[]` a
 **Rejected: put the check in a rest parameter,** `(seal, ...fault: [Invalid<…>])`. The error reads "Expected 2 arguments", and the reason
 does not appear.
 
-**Rejected: intersect `SealImpl<V>` directly,** in place of the `SealImpl<V>` branch in `CheckedSeal`. It costs fewer instantiations (core
+**Rejected: return `SealImpl<V>` where the signature does not fit** (type-hunt). The first version did. Two kinds of seal do not
+extend `SealImpl<V>` in `CheckedSeal`, yet were assignable to the intersection with it. They were accepted, and no other check ran on them:
+
+- A second parameter whose keys are all optional, as in `async (u, options?: { strict?: boolean }) => …`
+- An overload whose last signature does not take the payload. The companion's `seal` had the type of that signature
+
+A function returning `Invalid<…>` rejects both, and the error for a parameter of the wrong type still points at that parameter.
+
+**Rejected: intersect `SealImpl<V>` directly,** in place of the branch in `CheckedSeal` for a signature that does not fit. It costs fewer instantiations (core
 13,422), but the parameter then has two call signatures. The helper's return is `unknown` again, and the wire format
 check misses `(x: unknown, seal) => …`.
 
 `NoInfer` is for the type cost. Without it, inference gives the same types, and enum grows to 72,720 instantiations.
 
-**Cost.** core 13,466 → 13,538, enum 59,623 → 60,598 instantiations, `index.d.ts` 126.71 → 127.32 kB. The core budget goes from
+**`Phantom` and `RecordOf` are exported from `valof/internal/val`** (type-hunt). For a helper generic in the Val on its outer call,
+`<V, O>() => (input: O, seal: (value: O) => V) => …`, TypeScript infers `V` without its alias. Before the export, a user's `.d.ts`
+wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`. The compat fixture `declarations.ts` has this helper for both.
+
+**What we lost** (type-hunt):
+
+- A union of two seals with unrelated returns, `implSeal(strict ? f : g)`, is rejected, because `R` is inferred from one of
+  them. `(u, seal) => (strict ? f : g)(u, seal)` passes
+- In such a union, where one seal's return is typed `object`, an async seal beside it is accepted
+- Where the seal is written as a type guard, the companion's `seal` returns `boolean`, not the type predicate
+
+**Cost.** core 13,466 → 13,537, enum 59,623 → 60,598 instantiations, `index.d.ts` 126.71 → 127.65 kB. The core budget goes from
 13,500 to 13,600. The production bundle does not change.
 
 ### Rejected: `create` on a sealer
