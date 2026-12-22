@@ -160,6 +160,10 @@ mutability. What was wanted was "a type-only unwrap that does not copy", and tha
 reached the generated client still as `Money`, and `const m: Money = res.total` on the receiving side compiled.
 Now nested Vals and `Rec` both open to their payloads.
 
+**A Val holding a primitive opens beside `null` too, 2026-12-22.** `PayloadOf<Val<"N", { id: UserId | null }>>` typed `id`
+as `UserId | null`, and `Val.unwrap` returned the same type. `UserId | null` extends `Primitive`, so `Opened` returned it
+unchanged. `Opened` now opens each Val in such a union. A union with no Val is returned as before, so core grows only from 13,294 to 13,305 instantiations (`index.d.ts` 123.09 → 123.20 kB). Opening every union of primitives grew it by 45. Passing `Val.unwrap(f)` back to `F.seal` is now rejected where `F` has a `UserId | null` field. It already was for a field typed `UserId` alone, because a seal takes a Val where the payload declares one.
+
 The remaining hole is that forgetting the annotation on the server leaks the brand. Still, the discipline shrinks from "every call site of every framework" to
 "one line per endpoint", and that line goes on the side where the seal is defined.
 

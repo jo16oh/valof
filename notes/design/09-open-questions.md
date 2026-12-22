@@ -6,11 +6,9 @@
 
 - [ ] **A `Rec` intersected with an object type drops the object part (2026-12-22, §3.7).** `Val<"H", { a: Rec<UserId> & { length: 5 } }>` passes, and `PayloadOf<H>` types `a` as `string`. `UserId & { length: 5 }` without the `Rec` is rejected. `Validate` could reject a `Rec` with keys beyond its own
 
-- [ ] **`PayloadOf` keeps the brand of a primitive Val that stands beside `null` in a field (2026-12-21).** `PayloadOf` of a
-      `Val<"N", { id: UserId | null }>`, with `UserId` a `Val<"UserId", string>`, types `id` as `UserId | null`, not
-      `string | null`. `Val.unwrap` returns the same type. `UserId | null` extends `Primitive`, so `Opened` returns it
-      unchanged. A field typed `UserId` alone loses the brand as it should, and so does `User | null`, where `User` has an
-      object payload
+- [ ] **A `Val.Record` keyed by a Val holding a literal union loses its keys (2026-12-22).** With `Mode` a
+      `Val<"Mode", "on" | "off">`, `PayloadOf` of `Val.Record<"RB", Mode, number>` is `{}`, and `RB.seal({ x: "nope" })` passes.
+      `PayloadOf` also keeps the brand on the key of a record keyed by `UserId`
 
 - [ ] **Enum declarations the type hunt of 2026-12-21 left open (§15.2).**
   - **A variant's payload can be a `Rec` alone.** `Enum<"V", { A: Rec<string>; B: { b: 1 } }>` passes, and so does its companion.
