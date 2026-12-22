@@ -1095,8 +1095,8 @@ type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: (value: SeedOf<V>) =>
  *
  * {@link SealImpl} fixes the lower bound at `SeedOf<V>`. This is the upper one: the parameter
  * must not accept a string. That rules out `unknown` and `{}`. {@link ReadsAny} rules out
- * `object`, leaving `Record<string, unknown>`. The types cannot tell a payload with a string member from a
- * wire format, so its seal is exempt.
+ * `object`, leaving `Record<string, unknown>`. The types cannot tell a payload with a string
+ * member from a wire format, so its seal is exempt.
  *
  * Resolves to `unknown` where the seal passes, because `implSeal` intersects this with the seal's
  * own type.
