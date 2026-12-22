@@ -191,7 +191,7 @@ type OptionalKeys<T> = {
  * type argument, and that is the resolution `Rec` exists to defer. A string or symbol index
  * signature matches every key of its kind, so both are excluded first.
  */
-type IsRec<T> =
+export type IsRec<T> =
   // `keyof` of `` `x${string}` & {} `` stays unresolved, so `IsRec` reads a primitive's object part alone.
   [T] extends [string | number | bigint | boolean]
     ? [T] extends [Plain<T> & (infer X)]

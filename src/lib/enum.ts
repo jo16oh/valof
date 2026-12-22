@@ -65,6 +65,7 @@ import {
   type PatchFn,
   type PrivateCreate,
   type PrivateSeal,
+  type IsRec,
   type Primitive,
   type Registered as Steps,
   type Synchronous,
@@ -186,7 +187,16 @@ type SharedFault<X, S, Tr extends AnyTrait, Tg extends string> =
     ? "the third type argument cannot be `any` or `never`; two `Tag`s intersect to `never`"
     : SharedFaults<X, S, Tr, Tg>;
 
-type SharedFaults<X, S, Tr extends AnyTrait, Tg extends string> =
+// Checked before `SharedRecordFaults`, which reads the shared fields as a record of fields. `[X] extends [AnyVal]` matches an enum too, since an enum is a union of Vals.
+type SharedFaults<X, S, Tr extends AnyTrait, Tg extends string> = [X] extends [AnyVal]
+  ? "the shared fields cannot be a Val or an enum; write its fields"
+  : [X] extends [Primitive | ReadonlyArray<unknown>]
+    ? "the shared fields must be a record of fields"
+    : IsRec<X> extends true
+      ? "the shared fields cannot be a `Rec`; write its fields"
+      : SharedRecordFaults<X, S, Tr, Tg>;
+
+type SharedRecordFaults<X, S, Tr extends AnyTrait, Tg extends string> =
   | (IsUnion<X> extends true ? "the shared fields cannot be a union" : never)
   | (IsOneLiteral<Tg> extends false ? "the tag's name must be one string literal" : never)
   | (string extends keyof S
@@ -217,20 +227,22 @@ type VariantsFault<D, Tr extends AnyTrait, Tg extends string, Held extends Prope
           ? "a variant's name must be a string"
           : [D[N]] extends [AnyVal]
             ? "a variant's payload cannot be a Val; write its fields"
-            : // `string & {}` extends `object`.
-              [D[N]] extends [Primitive]
-              ? "a variant's payload must be a record of fields"
-              : [D[N]] extends [object]
-                ? [D[N]] extends [ReadonlyArray<unknown>]
-                  ? "a variant's payload must be a record of fields"
-                  : string extends keyof D[N]
-                    ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
-                    : IsOneLiteral<Tg> extends true
-                      ? Tg extends keyof FieldsIn<D[N]>
-                        ? "the tag cannot take the name of a field the payload holds"
+            : IsRec<D[N]> extends true
+              ? "a variant's payload cannot be a `Rec`; write its fields"
+              : // `string & {}` extends `object`.
+                [D[N]] extends [Primitive]
+                ? "a variant's payload must be a record of fields"
+                : [D[N]] extends [object]
+                  ? [D[N]] extends [ReadonlyArray<unknown>]
+                    ? "a variant's payload must be a record of fields"
+                    : string extends keyof D[N]
+                      ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
+                      : IsOneLiteral<Tg> extends true
+                        ? Tg extends keyof FieldsIn<D[N]>
+                          ? "the tag cannot take the name of a field the payload holds"
+                          : SharedRedeclared<D[N], Tr, Held>
                         : SharedRedeclared<D[N], Tr, Held>
-                      : SharedRedeclared<D[N], Tr, Held>
-                : "a variant's payload must be a record of fields";
+                  : "a variant's payload must be a record of fields";
     }[VariantKeys<D>]
   // The companion reads a member first, so the type would show the library's and run the member.
   | ([MemberNames<Tr> & VariantKeys<D>] extends [never]
@@ -269,19 +281,27 @@ type VariantTraitFault<P, Tr extends AnyTrait> = [
 type DeclarableVariants<D, X> = [D] extends [infer V]
   ? [SharedArg<X>] extends [infer Y]
     ? Faulted<
-        VariantFault<V, TraitsIn<Y>, TagIn<Y>, SharedKeys<Y>> extends infer F
-          ? [F | SharedFault<Y, SharedIn<Y>, TraitsIn<Y>, TagIn<Y>>] extends [never]
-            ? Disagreeing<V, Y>
-            : F
-          : never
+        [SharedFault<Y, SharedIn<Y>, TraitsIn<Y>, TagIn<Y>>] extends [never]
+          ? VariantFault<V, TraitsIn<Y>, TagIn<Y>, SharedKeys<Y>> extends infer F
+            ? [F] extends [never]
+              ? Disagreeing<V, Y>
+              : F
+            : never
+          : // Read without the shared fields, whose fault the third type argument reports. TypeScript reports only the first argument that fails, and a Val's or a primitive's members would read as shared keys here.
+            VariantFault<V, never, TagIn<Record<never, never>>, never>
       > & {
         [N in VariantKeys<V>]: Checked<Written<V[N]>>;
       }
     : object
   : object;
 
-type DeclarableShared<X> = [X] extends [infer Y]
-  ? Faulted<SharedFault<Y, SharedIn<Y>, TraitsIn<Y>, TagIn<Y>>> & Checked<Written<Y>>
+// Returns one `Invalid`, because two `Invalid`s with different text intersect to `never`, and the error would show `never`, not the fault.
+export type DeclarableShared<X> = [X] extends [infer Y]
+  ? [SharedFault<Y, SharedIn<Y>, TraitsIn<Y>, TagIn<Y>>] extends [infer F]
+    ? [F] extends [never]
+      ? object & Checked<Written<Y>>
+      : Invalid<F & string>
+    : never
   : object;
 
 type Faulted<F> = [F] extends [never] ? object : Invalid<F & string>;
@@ -342,7 +362,8 @@ type Named<K extends string, D, X, S, Tr extends AnyTrait, Tg extends string> = 
 type Enum<
   K extends OneLiteral<K, "an enum's name must be one string literal">,
   D extends object & DeclarableVariants<D, X>,
-  X extends object & DeclarableShared<X> = Record<never, never>,
+  // No `object &` here, because a primitive intersected with `object` resolves to `never`, and the error would show `never`, not the fault.
+  X extends DeclarableShared<X> = Record<never, never>,
 > = {
   [N in VariantKeys<Built<D>>]: UncheckedVal<
     Literal<`${K}.${N}`>,
