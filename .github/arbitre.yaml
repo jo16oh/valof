@@ -1,0 +1,4 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/arbitre/main/schema/arbitre-config.json
+
+# Without it, a warning such as a version comment that does not match its commit passes CI.
+strict-exit: true

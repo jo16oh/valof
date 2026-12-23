@@ -15,6 +15,7 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +41,7 @@ jobs:
 
   workflows:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,11 +50,9 @@ jobs:
       # The versions pinned in mise.toml, so CI lints with the ones the hook runs.
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          install_args: actionlint shellcheck zizmor
+          install_args: arbitre shellcheck
 
-      - run: actionlint
-
-      # The token enables the audits that query GitHub, such as known-vulnerable actions.
-      - run: zizmor .github/workflows
+      # --online adds the checks that query GitHub, such as known-vulnerable actions.
+      - run: arbitre --online --format github
         env:
           GH_TOKEN: ${{ github.token }}

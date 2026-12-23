@@ -18,6 +18,7 @@ jobs:
   verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: read # the commit's PR is looked up below
@@ -99,6 +100,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.state.outputs.tag }}
           SHA: ${{ steps.state.outputs.sha }}
+        shell: bash # sets pipefail
         run: |
           pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" |
             jq -e --arg tag "$TAG" 'first(.[] | select(
@@ -115,6 +117,7 @@ jobs:
     needs: verify
     if: needs.verify.outputs.due == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: release # holds the deploy key that creates the tag
     permissions:
       contents: write # the release is created below
@@ -152,6 +155,7 @@ jobs:
       # never hits disk.
       - name: Create tag
         if: needs.verify.outputs.tag_exists == 'false'
+        shell: bash # sets pipefail
         run: |
           eval "$(ssh-agent -s)" > /dev/null
           trap 'ssh-agent -k > /dev/null' EXIT
@@ -183,6 +187,7 @@ jobs:
   docs:
     needs: [verify, release]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write # the site is pushed to gh-pages
     concurrency:
