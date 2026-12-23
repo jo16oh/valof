@@ -119,7 +119,9 @@ function bySchema<T>(schema: z.ZodType<T>) {
 > [!WARNING]
 > Use this helper only with a schema that rebuilds every object and array. `z.unknown()`, `z.any()`,
 > `z.custom()` and `z.looseObject()` can return the input's own objects, so changing the input later
-> would change the Val.
+> would change the Val. To accept any schema, inspect it once in `bySchema`. Where every part of
+> the schema is known to rebuild its value, brand the output as above. Otherwise, pass the output to
+> `_seal`, which copies it.
 
 With Zod or Valibot, `patch` also rebuilds the subtrees it did not touch, because the schema runs on
 the whole payload. A dependency array then detects a change in each of them.
