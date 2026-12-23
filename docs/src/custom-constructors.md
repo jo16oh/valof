@@ -40,13 +40,13 @@ type without inspecting it.
 A schema library can check a wider input before calling the default seal:
 
 ```ts
-import { type } from "arktype";
-import { Val } from "valof";
-
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 declare function ok<T>(value: T): Result<T>;
 declare function err(message: string): Result<never>;
 // ---cut---
+import { type } from "arktype";
+import { Val } from "valof";
+
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 
 type User = Val<"User", typeof UserSchema.infer>;
