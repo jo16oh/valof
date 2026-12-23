@@ -49,35 +49,41 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 
 ## Schema libraries
 
-**Use [ArkType](https://arktype.io) or [Typia](https://typia.io) to validate in a seal.** `patch`
-passes the whole payload to the seal, so the schema also runs on the subtrees the patch did not
-touch. ArkType and Typia check the input and return it as is, unless an ArkType schema transforms
-it, so those subtrees keep their identity. The other libraries below build a new object for each
-subtree, so a dependency array detects a change where nothing changed. The default seal then copies
-their output, which makes a second copy.
+**Seal the input itself, not a new object that a schema returns.** `patch` passes the whole payload
+to the seal, so the schema also runs on the subtrees the patch did not touch. If the schema rebuilds
+them and the seal keeps the rebuilt ones, a dependency array detects a change where nothing changed.
 
-| library              | `patch` keeps untouched subtrees | copies per seal | bundle   | validation | build step                                       |
-| -------------------- | -------------------------------- | --------------- | -------- | ---------- | ------------------------------------------------ |
-| ArkType              | yes                              | 1               | 129.5 kB | 0.05 µs    | none                                             |
-| ArkType, precompiled | yes                              | 1               | 2.0 kB   | 0.05 µs    | [`@ark/aot`](https://arktype.io/docs/precompile) |
-| Typia                | yes                              | 1               | 1.8 kB   | 0.10 µs    | [`ttsc`](https://typia.io/docs/setup/)           |
-| Valibot              | no                               | 2               | 1.9 kB   | 1.0 µs     | none                                             |
-| Zod                  | no                               | 2               | 26.4 kB  | 0.5 µs     | none                                             |
-| Zod Mini             | no                               | 2               | 6.8 kB   | 1.9 µs     | none                                             |
-| Effect Schema        | no                               | 2               | 29.6 kB  | 1.9 µs     | none                                             |
+**We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io).** One call returns either
+the input as is or the errors. With their build steps, their bundles are among the smallest here,
+and no other library validates faster:
+
+| library              | call that keeps the input   | bundle   | validation | build step                                       |
+| -------------------- | --------------------------- | -------- | ---------- | ------------------------------------------------ |
+| ArkType              | `schema(input)`             | 129.5 kB | 0.05 µs    | none                                             |
+| ArkType, precompiled | `schema(input)`             | 2.0 kB   | 0.05 µs    | [`@ark/aot`](https://arktype.io/docs/precompile) |
+| Typia                | `validate(input)`           | 1.8 kB   | 0.1 µs     | [`ttsc`](https://typia.io/docs/setup/)           |
+| TypeBox, `Compile`   | `schema.Check(input)`       | 42.2 kB  | 0.1 µs     | none                                             |
+| Valibot              | `v.is(schema, input)`       | 2.0 kB   | 1.0 µs     | none                                             |
+| Zod                  | `schema.validate(input)`    | 26.4 kB  | 0.5 µs     | none                                             |
+| Zod, `z.compile`     | `schema.validate(input)`    | 33.9 kB  | 0.1 µs     | none                                             |
+| Zod Mini             | `z.validate(schema, input)` | 7.0 kB   | 1.9 µs     | none                                             |
+| Effect Schema        | `Schema.is(schema)(input)`  | 27.9 kB  | 1.2 µs     | none                                             |
 
 The bundle holds the library and one schema, minified and gzipped. The validation time is for the
 same schema, which has eight fields, with a nested object and an array of ten objects, on
-Node.js 26. The versions measured are ArkType 3.0.11, Typia 15.7.0, Valibot 1.6.0, Zod 4.6.7 and
-Effect 4.2.1.
+Node.js 26. The versions measured are ArkType 3.0.11, Typia 15.7.0, TypeBox 1.4.12, Valibot 1.6.0,
+Zod 4.6.7 and Effect 4.2.1.
 
 - **ArkType** works without a build step. Its definitions read like TypeScript types. Add the
   precompiler where the bundle size matters.
 - **Typia** generates the validator from a TypeScript type, so there is no schema to write. Code
   that uses it compiles only with `ttsc`, not `tsc`, and needs TypeScript 7.1 or later.
+- With **TypeBox, Valibot, Zod and Effect Schema**, the call in the table returns only a boolean and
+  does not apply the schema's transforms. When it returns `false`, get the errors from a second
+  call, such as Zod's `safeParse`.
 
 With ArkType, derive the payload type from a schema, and build the seal from the same schema with a
-helper:
+helper. ArkType returns the input itself, so `output` below is the input:
 
 ```ts
 import { type } from "arktype";
