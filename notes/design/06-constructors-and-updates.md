@@ -687,11 +687,15 @@ any payload. `CheckedCreate` checks the function again with its own parameters, 
 its constraint, `object`:
 
 ```ts
-type CheckedCreate<S, G extends AnyFn> = G extends unknown ? G & ((...args: Parameters<G>) => S) : never;
+type CheckedCreate<S, G extends AnyFn> = G extends unknown
+  ? G & ((...args: Parameters<G>) => S) & CheckedOverload<S, G>
+  : never;
 
 implCreate: {
   <G extends (...args: never[]) => SourceOf<V>>(create: CheckedCreate<SourceOf<V>, G>): CompanionBuilder<V, G, …>;
-  <A extends readonly unknown[]>(create: (...args: A) => SourceOf<V>): CompanionBuilder<V, (...args: A) => unknown, …>;
+  <A extends readonly unknown[], R>(
+    create: ((...args: A) => R) & ((...args: A) => SourceOf<V>) & CheckedReturn<SourceOf<V>, R>,
+  ): CompanionBuilder<V, (...args: A) => unknown, …>;
 };
 ```
 
@@ -701,6 +705,20 @@ implCreate: {
 - The second signature accepts a function whose type is a type parameter, as in `<F extends (id: string) => SeedOf<User>>(f: F) => ….implCreate(f)`.
   `CheckedCreate` stays deferred there, and nothing is assignable to it
 - With two signatures, the error starts with "No overload matches this call". The missing field is named below it
+
+`CheckedOverload` and `CheckedReturn` check the last overload, which gives `create` its parameters. TypeScript replaces type parameters
+with `any` when it compares an overloaded function, so the function below was accepted, and its `create` took any value:
+
+```ts
+declare function make(id: string): SeedOf<User>;
+declare function make<T>(value: T): T;
+Val.companion<User>().implCreate(make); // Before, accepted. Now a type error
+```
+
+The check runs only where the last two signatures differ, with each type parameter read as its constraint. If it ran on every function,
+it would reject `(id: string) => ({ id, name })` inside a function generic in the type of `name`, because the conditional type stays
+deferred there. The parameters and the returns are each compared both ways. Comparing the two functions one way skipped the check on
+`<T>(x: T, y?: 1): T` followed by `<T>(x: T): T`.
 
 **Rejected: the second signature alone.** The first version of this change used it. An unannotated parameter was then typed `unknown`, and
 `(id = "1") => ({ id, name: "x" })` was a type error. TypeScript gives such a parameter the type of its default only where the
@@ -719,12 +737,20 @@ that takes `never`.
 - `ReturnType` gives `any` for some generic functions that return a mapped type, such as one over `F & { id: string }`, so the hole
   stayed open there
 
-**Not checked: a type parameter that appears only in the return,** as in `<T>() => ({}) as T`. TypeScript infers `T` from the payload, so
-`implCreate` and `.noseal` both accept it. The function needs a cast, which is outside what Valof guarantees. The forms tried that
-reject it also reject `() => r`, where `r` has the type `R extends SeedOf<User>` of an enclosing function.
+**Accepted holes:**
 
-**Cost.** core 13,537 → 13,651, trait 28,056 → 28,163 instantiations. enum does not change. `index.d.ts` 127.65 → 128.20 kB. The core
-budget goes from 13,600 to 13,700, and the declaration budget from 128 to 132 kB. The production bundle does not change.
+- A type parameter that appears only in the return, as in `<T>() => ({}) as T`. TypeScript infers `T` from the payload, and `.noseal` accepts it
+  too. The function needs a cast, which is outside what Valof guarantees
+- A constraint where a payload field has the type of the type parameter itself, as in `<T extends { name: T }>(x: T) => ({ ...x, id: "1" })`.
+  TypeScript reads the inner `T` as `any`, so `create` takes `{ name: any }`
+- An overloaded function whose last two signatures are the same with each type parameter read as its constraint, as in `<T>(x: T): unknown`
+  followed by `<T>(x: T): T`. The check does not run there
+
+**What we lost:** an overloaded function declared inside a generic function, where the return of the last overload mentions a type parameter of
+the enclosing function. The check of the last overload stays deferred. An arrow function that calls it passes.
+
+**Cost.** core 13,537 → 13,848, trait 28,056 → 28,389 instantiations. enum does not change. `index.d.ts` 127.65 → 128.80 kB. The core
+budget goes from 13,600 to 14,000, and the declaration budget from 128 to 132 kB. The production bundle does not change.
 
 ### Rejected: `create` on a sealer
 
