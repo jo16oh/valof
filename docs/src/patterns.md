@@ -49,7 +49,35 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 
 ## Schema libraries
 
-Derive the payload type from a schema, and build the seal from the same schema with a helper:
+**Use [ArkType](https://arktype.io) or [Typia](https://typia.io) to validate in a seal.** `patch`
+passes the whole payload to the seal, so the schema also runs on the subtrees the patch did not
+touch. ArkType and Typia check the input and return it as is, unless an ArkType schema transforms
+it, so those subtrees keep their identity. The other libraries below build a new object for each
+subtree, so a dependency array detects a change where nothing changed. The default seal then copies
+their output, which makes a second copy.
+
+| library              | `patch` keeps untouched subtrees | copies per seal | bundle   | validation | build step                                       |
+| -------------------- | -------------------------------- | --------------- | -------- | ---------- | ------------------------------------------------ |
+| ArkType              | yes                              | 1               | 129.5 kB | 0.05 µs    | none                                             |
+| ArkType, precompiled | yes                              | 1               | 2.0 kB   | 0.05 µs    | [`@ark/aot`](https://arktype.io/docs/precompile) |
+| Typia                | yes                              | 1               | 1.8 kB   | 0.10 µs    | [`ttsc`](https://typia.io/docs/setup/)           |
+| Valibot              | no                               | 2               | 1.9 kB   | 1.0 µs     | none                                             |
+| Zod                  | no                               | 2               | 26.4 kB  | 0.5 µs     | none                                             |
+| Zod Mini             | no                               | 2               | 6.8 kB   | 1.9 µs     | none                                             |
+| Effect Schema        | no                               | 2               | 29.6 kB  | 1.9 µs     | none                                             |
+
+The bundle holds the library and one schema, minified and gzipped. The validation time is for the
+same schema, which has eight fields, with a nested object and an array of ten objects, on
+Node.js 26. The versions measured are ArkType 3.0.11, Typia 15.7.0, Valibot 1.6.0, Zod 4.6.7 and
+Effect 4.2.1.
+
+- **ArkType** works without a build step. Its definitions read like TypeScript types. Add the
+  precompiler where the bundle size matters.
+- **Typia** generates the validator from a TypeScript type, so there is no schema to write. Code
+  that uses it compiles only with `ttsc`, not `tsc`, and needs TypeScript 7.1 or later.
+
+With ArkType, derive the payload type from a schema, and build the seal from the same schema with a
+helper:
 
 ```ts
 import { type } from "arktype";
@@ -75,56 +103,11 @@ User.seal({ name: "alice", age: 20 }); // Ok(…)
 User.seal({ name: "alice", age: -1 }); // Err("age must be non-negative")
 ```
 
-[ArkType](https://arktype.io) suits a seal because it returns the input itself unless the schema
-transforms it. The default seal then makes the only copy, and `patch` keeps the untouched subtrees
-by reference. Its [precompiler](https://arktype.io/docs/precompile) keeps the schema parser out of
-the bundle.
-
 - A payload cannot have an optional key. Write `age: "number | undefined"`, not `"age?": "number"`.
 - ArkType keeps an undeclared key, as the default seal does. Add `"+": "reject"` to each object in
   the schema to reject it.
-
-### Avoid a second copy of Zod or Valibot output
-
-Zod and Valibot build a new object for their output, so the default seal copies the payload a second
-time. Brand the output with [`Val.of.nocopy`](immutability.md#avoid-a-copy-with-nocopy) instead, as
-in this helper for Zod:
-
-```ts
-import { Val } from "valof";
-
-type Result<T> = { ok: true; value: T } | { ok: false; error: string };
-declare function ok<T>(value: T): Result<T>;
-declare function err(message: string): Result<never>;
-declare namespace z {
-  type ZodError = { issues: unknown[] };
-  type ZodType<T> = {
-    safeParse(input: unknown): { success: true; data: T } | { success: false; error: ZodError };
-  };
-  function prettifyError(error: ZodError): string;
-}
-// ---cut---
-// `Val.of` takes one concrete Val, so a generic helper has to assert the type of `Val.of.nocopy`.
-const brand = Val.of.nocopy as <V>(payload: unknown) => V;
-
-function bySchema<T>(schema: z.ZodType<T>) {
-  return <V>(input: Record<string, unknown>, _seal: (payload: T) => V): Result<V> => {
-    const parsed = schema.safeParse(input);
-    return parsed.success ? ok(brand<V>(parsed.data)) : err(z.prettifyError(parsed.error));
-  };
-}
-```
-
-<!-- prettier-ignore -->
-> [!WARNING]
-> Use this helper only with a schema that rebuilds every object and array. `z.unknown()`, `z.any()`,
-> `z.custom()` and `z.looseObject()` can return the input's own objects, so changing the input later
-> would change the Val. To accept any schema, inspect it once in `bySchema`. Where every part of
-> the schema is known to rebuild its value, brand the output as above. Otherwise, pass the output to
-> `_seal`, which copies it.
-
-With Zod or Valibot, `patch` also rebuilds the subtrees it did not touch, because the schema runs on
-the whole payload. A dependency array then detects a change in each of them.
+- A transform such as `string.trim`, or `"+": "delete"`, makes ArkType rebuild the object that holds
+  it and that object's parents. `patch` then does not keep them by reference.
 
 ## Return payloads across serialization boundaries
 
