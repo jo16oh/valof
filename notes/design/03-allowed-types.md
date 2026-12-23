@@ -240,7 +240,7 @@ Types prevent most of it, and equals defuses the rest. This balances adoption co
 
 `undefined` comes from many places in TS (`Array.prototype.find`, `Map.get`, index access with `noUncheckedIndexedAccess` on, OpenAPI/GraphQL codegen, form libraries, destructuring defaults). More places need a `?? null` before passing to seal.
 
-That is **exactly where a smart constructor should normalize**, consistent with §5's principle of "construct in canonical form". The README states it as the message "normalize at the boundary".
+That is **exactly where a smart constructor should normalize** (in a `from*` member since 2026-12-23, §6.7), consistent with §5's principle of "construct in canonical form". The README states it as the message "normalize at the boundary".
 
 ### A side benefit
 

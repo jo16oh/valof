@@ -70,9 +70,10 @@ input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patter
 The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The helper's parameter type, `StandardSchemaV1<T, T>`, rejects a schema whose transform changes a type. An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
 Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
 
-**A seal does not rebuild what it does not change, 2026-12-23** (user). A seal may normalize (§5). One that replaces only the fields it normalizes, as in
-`seal({ ...input, name: input.name.trim() })`, keeps the identity of the other subtrees on `patch`. A schema that drops undeclared keys rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns its output changes the identity of the subtrees a patch did not touch.
-The helper in `patterns.md` therefore only checks, and the schema's definition decides whether an undeclared key is an error. An `.implAssoc` member drops undeclared keys, by running a `"delete"` schema before `seal`. The helper ignores the schema's output, so under ArkType's `"+": "delete"` the seal keeps undeclared keys.
+**The helper only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it goes in a `from*` member (§6.7), which runs a schema with
+ArkType's `"+": "delete"` before `seal`. Such a schema rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns
+its output changes the identity of the subtrees a patch did not touch. The helper ignores the schema's output, so under `"+": "delete"` the seal keeps
+undeclared keys. The schema's definition decides whether an undeclared key is an error.
 
 **Rejected: brand the output of Zod or Valibot with `Val.of.nocopy` in the seal, 2026-12-23** (user). It removes the copy that the default seal
 makes of the schema's output, but the subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects,
@@ -104,7 +105,7 @@ An ID generated in the constructor, `createdAt`, a version number. `create` gene
 type Fields = Omit<SeedOf<User>, "id">;
 
 export const User = Val.companion<User, [Unpatchable<"id">]>()
-  .implSeal((u, seal) => seal(normalize(u)))
+  .implSeal((u, seal): User | undefined => (isValid(u) ? seal(u) : undefined))
   .implCreate((f: Fields): SeedOf<User> => ({ id: crypto.randomUUID(), ...f }));
 
 User.patch(user, { name: "sue" }); // OK
@@ -156,14 +157,13 @@ Since 2026-11-18, a payload may hold a `bigint` (§7.8), and a JSON route conver
 export type BigInteger = Val<"BigInteger", string>;
 
 export const BigInteger = Val.companion<BigInteger>()
-  .implSeal((n: string | bigint, seal) => {
-    const s = String(n);
+  .implSeal((s, seal) => {
     if (!/^(0|-?[1-9]\d*)$/.test(s)) throw new RangeError(`not an integer: ${s}`);
     return seal(s);
   })
   .impl(() => ({
     add(a, b: BigInteger): BigInteger {
-      return BigInteger.seal(BigInt(a) + BigInt(b));
+      return BigInteger.seal(String(BigInt(a) + BigInt(b)));
     },
     compare(a, b: BigInteger): -1 | 0 | 1 {
       const x = BigInt(a);
