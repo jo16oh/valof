@@ -249,8 +249,8 @@ Prices.fromEntries([["apple", 120]]); // { value: Prices }
 ```
 
 `From` takes a record type with an index signature, such as `Record<string, number>`. A type with
-listed keys, such as `{ apple: number }`, is a type error: an object schema does not check the
-entries under keys it does not list. For a record with listed keys, write `Val.Record`.
+listed keys alone, such as `{ apple: number }`, is a type error, because an object schema does not
+check the entries under keys it does not list. For a record with listed keys, write `Val.Record`.
 
 An ArkType schema that constrains the keys checks only the keys that match. To reject the others,
 add `"+": "reject"`:

@@ -95,14 +95,14 @@ schema. It takes the type, not the schema, so it works with any library and a ha
 
 `R` is a record type with an index signature, and not a union (user). Taking the keys and values out of any other type loses
 information: a union keeps only the keys every member has, a numeric key is dropped, listed keys of different types merge
-into one value type, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already lost the literals. It also rejects
-an object schema passed as a record, which would leave other keys unchecked. The keys go through `RecordKey`, and the values
+into one value type, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already lost the literals. The restriction also rejects the type of an object schema, which would leave other keys unchecked. Keys listed beside a `string`
+index signature pass, because `keyof` does not show them. The keys go through `RecordKey`, and the values
 through `RecordValue`, which rejects `undefined`. `From` cannot go through `ValRecord`, because TypeScript cannot check
 `keyof R` against its key constraint. `R`'s constraint makes the checks instead.
 
 valof-lint reads `From` as a Val's declaration. Its `R` is not a payload literal, and a `readonly` in it is reported.
 
-- **Rejected: take any record type.** See above
+- **Rejected: take any record type.** Taking the keys and values out of it can lose information, as above
 - **Rejected: one type argument on `Val.Record` itself.** A key Val holding literals could not be written
 - **Rejected: a function that takes a key schema and a value schema** and checks each entry. It would declare the record a
   second time, and the record schema already checks each entry
