@@ -107,14 +107,18 @@ valof-lint reads `From` as a Val's declaration. Its `R` is not a payload literal
   second time, and the record schema already checks each entry
 - **Rejected: the name `WithSchema`.** The argument is a type, not a schema
 
-**The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
+**The book recommends ArkType, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
 Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, so a dependency array detects a change where nothing changed
 (§8.5). Their check-only calls, such as `v.is` and Zod's `validate`, avoid that, because the seal then keeps the
 input itself. But they return no errors, and the calls of Valibot and Zod take as long as a parse, unless the Zod schema goes through `z.compile`.
-ArkType and Typia validate the input without copying it, unless an ArkType schema transforms it. TypeBox's `Check` keeps the
+ArkType validates the input without copying it, unless the schema transforms it. TypeBox's `Check` keeps the
 input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patterns.md` no longer has a table of each library's validation call, because the point is to pass the input itself to the seal (user).
-The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The parameter type of `withSchema`, whose input and output are one `T`, rejects a schema whose transform changes a type to an unrelated one (§9). An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
-Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
+The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The parameter type of `withSchema`, whose input and output are one `T`, rejects a schema whose transform changes a type to an unrelated one (§9). An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
+
+**Rejected: recommend Typia too, 2026-12-23** (user). Typia generates the check from a type, so the output type of a Typia schema carries the
+brand of a child Val, and `withSchema` accepts the schema. The check never runs the child's seal. With Typia 15.7.0, a `User` holding a `Money`
+with a negative amount was sealed, although `Money.seal` rejects that amount. A schema that infers its type from its definition, such as
+ArkType's, has an unbranded output type for that child, so `.implSeal(withSchema(…))` with it is a type error.
 
 **The seal only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it happens before the seal (§6.7), as in an `.implAssoc` member that runs a schema with
 ArkType's `"+": "delete"`. Such a schema rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns

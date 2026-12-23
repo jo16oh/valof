@@ -96,8 +96,7 @@ The schema must be synchronous. Its output is ignored, so a transform such as `s
 change the value. A transform that changes the type, such as `string.numeric.parse`, is a type
 error.
 
-We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io), because both validate the
-input without copying it.
+We recommend [ArkType](https://arktype.io), because it validates the input without copying it.
 
 `"+": "reject"` makes undeclared keys an error. To drop them, normalize the input
 [before sealing](custom-constructors.md#normalize-before-sealing).
