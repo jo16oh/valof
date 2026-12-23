@@ -61,17 +61,14 @@ export const User = Val.companion<User>()
 A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. §6.7 has the helper and the types that let
 its seal return the Val (2026-12-23).
 
-**The book's examples use ArkType, 2026-12-23** (user). Its definitions read like the payload type. It returns the input itself unless
-the schema transforms it, so the default seal makes the only copy, and `patch` keeps the untouched subtrees by reference. Zod and
-Valibot rebuild the output. The book's helper for Zod brands the output with `Val.of.nocopy`, but `patch` still rebuilds every subtree. A two-field
-schema with its helper is 1.6 kB gzip precompiled with `@ark/aot`, and 130 kB not precompiled. With Valibot it is 1.5 kB. The examples leave undeclared
-keys in, as the default seal does. `custom-constructors.md` has one short example, and `patterns.md` has the helpers.
+**The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. ArkType and Typia return the input itself, unless an ArkType schema transforms it, so the subtrees a patch did not touch keep their identity. Valibot, Zod and Effect build a new object for each one, so a dependency array detects a change where nothing changed (§8.5). The default seal also copies their output a second
+time. `patterns.md` has the comparison, measured with `~standard.validate` on one schema. The examples use ArkType, because Typia compiles only
+with `ttsc`. They leave undeclared keys in, as the default seal does.
 
-**Rejected: show the schema inspection in the book, 2026-12-23** (user). The helper for Zod is unsafe with a schema that returns the
-input's own objects, such as `z.unknown()`. The helper can walk `_zod.def` once per schema, and copy the output unless every part rebuilds its value. That takes
-about 30 lines, so the book states only the danger and the workaround. The walk has to list the safe types and the safe checks, not
-the unsafe ones, because a walk that reads only the types accepts `.check((ctx) => { ctx.value = shared; })`, where `shared` is an object
-declared outside the schema. Tested on 20 schemas with zod 4.6.7.
+**Rejected: a helper for Zod or Valibot that brands the output with `Val.of.nocopy`, 2026-12-23** (user). It removes the second copy, but the
+subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects, such as `z.unknown()`. A walk over
+`_zod.def` can detect such a schema, if it lists the safe types and the safe checks, because a walk that reads only the types accepts a `.check()` that assigns
+`ctx.value`.
 
 **Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. It would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
 
