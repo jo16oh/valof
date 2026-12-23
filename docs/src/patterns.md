@@ -50,24 +50,12 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 ## Schema libraries
 
 **Seal the input itself, not a new object that a schema returns.** `patch` passes the whole payload
-to the seal, so the schema also runs on the subtrees the patch did not touch. If the schema rebuilds
-them and the seal keeps the rebuilt ones, a dependency array detects a change where nothing changed.
+to the seal, so the schema also runs on the subtrees the patch did not touch. If the seal keeps
+subtrees that the schema rebuilt, a dependency array detects a change where nothing changed.
 
-**We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io).** One call returns either
-the input as is or the errors:
-
-| library            | version | call that keeps the input   | build step                                                              |
-| ------------------ | ------- | --------------------------- | ----------------------------------------------------------------------- |
-| ArkType            | 3.0.11  | `schema(input)`             | none, or [`@ark/aot`](https://arktype.io/docs/precompile) to precompile |
-| Typia              | 15.7.0  | `validate(input)`           | [`ttsc`](https://typia.io/docs/setup/)                                  |
-| TypeBox, `Compile` | 1.4.12  | `schema.Check(input)`       | none                                                                    |
-| Valibot            | 1.6.0   | `v.is(schema, input)`       | none                                                                    |
-| Zod                | 4.6.7   | `schema.validate(input)`    | none                                                                    |
-| Zod Mini           | 4.6.7   | `z.validate(schema, input)` | none                                                                    |
-| Effect Schema      | 4.2.1   | `Schema.is(schema)(input)`  | none                                                                    |
-
-With ArkType, derive the payload type from a schema, and build the seal from the same schema with a
-helper. ArkType returns the input itself, so `output` below is the input:
+**We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io).** In each, one call
+returns either the input as is or the errors. With ArkType, derive the payload type from a schema,
+and build the seal from the same schema with a helper:
 
 ```ts
 import { type } from "arktype";
@@ -93,11 +81,17 @@ User.seal({ name: "alice", age: 20 }); // Ok(…)
 User.seal({ name: "alice", age: -1 }); // Err("age must be non-negative")
 ```
 
-- A payload cannot have an optional key. Write `age: "number | undefined"`, not `"age?": "number"`.
-- ArkType keeps an undeclared key, as the default seal does. Add `"+": "reject"` to each object in
-  the schema to reject it.
-- A transform such as `string.trim`, or `"+": "delete"`, makes ArkType rebuild the object that holds
-  it and that object's parents. `patch` then does not keep them by reference.
+These schema libraries each have a call that keeps the input:
+
+| library            | version | call that keeps the input   | build step                                                              |
+| ------------------ | ------- | --------------------------- | ----------------------------------------------------------------------- |
+| ArkType            | 3.0.11  | `schema(input)`             | none, or [`@ark/aot`](https://arktype.io/docs/precompile) to precompile |
+| Typia              | 15.7.0  | `validate(input)`           | [`ttsc`](https://typia.io/docs/setup/)                                  |
+| TypeBox, `Compile` | 1.4.12  | `schema.Check(input)`       | none                                                                    |
+| Valibot            | 1.6.0   | `v.is(schema, input)`       | none                                                                    |
+| Zod                | 4.6.7   | `schema.validate(input)`    | none                                                                    |
+| Zod Mini           | 4.6.7   | `z.validate(schema, input)` | none                                                                    |
+| Effect Schema      | 4.2.1   | `Schema.is(schema)(input)`  | none                                                                    |
 
 ## Return payloads across serialization boundaries
 
