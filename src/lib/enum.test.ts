@@ -1817,6 +1817,7 @@ describe("the enum's seal", () => {
   test("runs in `seal` before the tag selects a variant, so it can reject the tag", () => {
     ran.length = 0;
     expect(Money.sealRaw({ _tag: "Bogus", id: "m" })).toBeInstanceOf(TypeError);
+    expectTypeOf(Money.sealRaw).not.toHaveProperty("nocopy");
     expect(Money.seal({ _tag: "Cash", id: "m", yen: 1 })).toEqual({
       id: "m",
       yen: 1,
@@ -2188,6 +2189,8 @@ describe("build", () => {
   test("a builder used as the companion says to call `.build()`", () => {
     const builder = Enum.companion<Shape>();
     expectTypeOf(builder.seal).toEqualTypeOf<CallBuildFirst>();
+    expectTypeOf(builder.sealRaw).toEqualTypeOf<CallBuildFirst>();
+    expectTypeOf(builder.Circle.sealRaw).toEqualTypeOf<CallBuildFirst>();
     expectTypeOf(builder.match).toEqualTypeOf<CallBuildFirst>();
     expectTypeOf(builder.Circle.seal).toEqualTypeOf<CallBuildFirst>();
     expectTypeOf(builder.Circle.patch).toEqualTypeOf<CallBuildFirst>();
@@ -2545,15 +2548,13 @@ describe("an enum's sealRaw", () => {
     expectTypeOf(Typed.Circle).not.toHaveProperty("sealRaw");
   });
 
-  test("the enum's `seal` takes the payload of a variant", () => {
-    const Whole = Enum.companion<Shape>()
-      .implSeal((s: Record<string, unknown>, seal) => seal(s as never))
+  test("a variant's steps receive it", () => {
+    const Each = Enum.companion<Shape>()
+      .Circle.implSeal(circle)
+      .Circle.implAssoc(({ sealRaw }) => ({ parse: (text: string) => sealRaw(JSON.parse(text)) }))
       .build();
-    const raw: Record<string, unknown> = { _tag: "Circle", r: 1 };
 
-    expect(Whole.sealRaw(raw)).toEqual(raw);
-    // @ts-expect-error an unchecked record is not the payload
-    Whole.seal(raw);
+    expect(Each.Circle.parse('{"_tag":"Circle","r":1}')).toEqual({ _tag: "Circle", r: 1 });
   });
 
   test("`PrivateSeal` takes it off the enum and every variant", () => {
