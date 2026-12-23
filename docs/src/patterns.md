@@ -66,14 +66,6 @@ the input as is or the errors:
 | Zod Mini           | 4.6.7   | `z.validate(schema, input)` | none                                                                    |
 | Effect Schema      | 4.2.1   | `Schema.is(schema)(input)`  | none                                                                    |
 
-- **ArkType** works without a build step. Its definitions read like TypeScript types. Add the
-  precompiler where the bundle size matters.
-- **Typia** generates the validator from a TypeScript type, so there is no schema to write. Code
-  that uses it compiles only with `ttsc`, not `tsc`, and needs TypeScript 7.1 or later.
-- With **TypeBox, Valibot, Zod and Effect Schema**, the call in the table returns only a boolean and
-  does not apply the schema's transforms. When it returns `false`, get the errors from a second
-  call, such as Zod's `safeParse`.
-
 With ArkType, derive the payload type from a schema, and build the seal from the same schema with a
 helper. ArkType returns the input itself, so `output` below is the input:
 
