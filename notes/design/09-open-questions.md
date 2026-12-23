@@ -1,5 +1,11 @@
 # 9. Open questions / to confirm
 
+- [ ] **Seals that `implSeal` accepts, found by the type hunt of 2026-12-23 (§6.7).**
+  - **An optional `seal` parameter stays on the public `seal`.** With `(u, seal?) => …`, `User.seal(raw, other)` passes, and
+    `other` is ignored at run time. `WithoutDefaultSeal` removes the parameter only where the seal
+    takes exactly two, both required. With an optional third parameter, as in `(u, seal, x?) => …`, `User.seal(raw)` is a type error
+  - **A seal that declares `this` is accepted.** `this` is `undefined` at run time. `this: void` in `SealImpl` might reject it
+
 - [ ] **Tagged primitives that the check of 2026-12-22 misjudges (§3 "A primitive cannot be intersected with an object type").**
   - **A literal's numeric key is not checked.** `"a" & { 0: "b" }` passes, as `"a" & { 0: "a" }` does. `keyof` folds `0`
     into the `number` index of `string`, and neither `infer X` nor a template literal pattern separates the object part. `infer X` returns the whole type, and the pattern does not match. No other way to read the key was found (2026-12-22)

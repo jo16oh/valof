@@ -47,18 +47,23 @@ This demonstrates the core feature, a brand plus a smart constructor. The README
 
 ## 8.3 Using a schema library alongside
 
-With validation in the seal, both the update path (`patch`) and the creation path (`create`) go through it (§6.2 / §6.8). The seal may take anything up to `object`. `SealImpl<V>` only requires that the seal **can accept** the payload. `unknown` fails, because it also accepts `string` (§6.7).
+With validation in the seal, both the update path (`patch`) and the creation path (`create`) go through it (§6.2 / §6.8). The seal may take anything up to `Record<string, unknown>`. `SealImpl<V>` only requires that the seal **can accept** the payload. `unknown` fails, because it also accepts `string` (§6.7).
 
 ```ts
 export const User = Val.companion<User>()
-  .implSeal((input: object, seal): Result<User> => {
+  .implSeal((input: Record<string, unknown>, seal): Result<User> => {
     const r = schema.safeParse(input);
     return r.success ? ok(seal(r.data)) : err(r.error.message);
   })
   .impl({ greet(u) { … } });
 ```
 
-This is where valof differs from zod's `.brand()`. zod checks once, at parse time, and a value derived from the result, such as `{ ...user, name: "" }`, keeps the branded type without being checked again. valof's `patch` goes through the seal again. **The README does not spell out this comparison.** It goes too far into detail, so the README gets one line ("the schema runs on every derived value"), and the comparison goes to a promotional article.
+A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. §6.7 has the helper and the types that let
+its seal return the Val (2026-12-23).
+
+**Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. It would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
+
+Validation in the seal is where valof differs from zod's `.brand()`. zod checks once, at parse time, and a value derived from the result, such as `{ ...user, name: "" }`, keeps the branded type without being checked again. valof's `patch` goes through the seal again. **The README does not spell out this comparison.** It goes too far into detail, so the README gets one line ("the schema runs on every derived value"), and the comparison goes to a promotional article.
 
 **Decoding the wire format does not go in the seal.** `CheckedSeal` rejects `seal(json: string)` (§6.7). Parse the format in a separate function before the seal.
 
