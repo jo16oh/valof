@@ -37,7 +37,7 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library can check a wider input before calling the default seal:
+A schema library can check a wider input before calling the default seal:[^input]
 
 ```ts
 import { type } from "arktype";
@@ -55,10 +55,6 @@ const User = Val.companion<User>()
 
 User.seal({ name: "alice", age: 20 }); // User | type.errors
 ```
-
-Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the seal
-checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor can it
-be `object`, because `Object.entries` and `Object.values` type each of its values as `any`.
 
 The schema runs on every `patch`, not just the first `seal`, so its transforms must be idempotent.
 To build the seal from any schema, write a helper like the one in
@@ -282,3 +278,9 @@ Parsing includes validation, but preserves its result in a more precise type. In
 words,
 [parse, don't **(just)** validate](https://speakerdeck.com/twada/growing-reliable-code-php-conference-fukuoka-2025?slide=101).
 The `Interval` type can now represent only valid intervals.
+
+[^input]:
+    Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the
+    seal checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor
+    can it be `object`, because `Object.entries` and `Object.values` type each of its values as
+    `any`.
