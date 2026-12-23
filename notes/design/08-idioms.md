@@ -66,8 +66,8 @@ Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, 
 (§8.5). Their check-only calls, such as `v.is` and Zod's `validate`, avoid that, because the seal then keeps the
 input itself. But they return no errors, and the calls of Valibot and Zod take as long as a parse, unless the Zod schema goes through `z.compile`.
 ArkType and Typia return the input or the errors from one call, unless an ArkType schema transforms the input. TypeBox's `Check` keeps the
-input too, but it returns only a boolean, and the bundle is 42 kB. `patterns.md` lists the call that keeps the input for each library. It has no bundle sizes or timings, because the book should not have to answer for benchmark results (user). The examples use ArkType, because
-Typia compiles only with `ttsc`. They leave undeclared keys in, as the default seal does.
+input too, but it returns only a boolean, and the bundle is 42 kB. `patterns.md` lists the call that keeps the input for each library. The table has no bundle sizes or timings, because the book does not take responsibility for benchmark results (user). The examples use ArkType, because
+Typia compiles only with `ttsc`. The examples keep undeclared keys, as the default seal does.
 
 **Rejected: a helper for Zod or Valibot that brands the output with `Val.of.nocopy`, 2026-12-23** (user). It removes the copy that the default seal makes of the schema's output, but the
 subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects, such as `z.unknown()`.
