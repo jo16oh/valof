@@ -6,7 +6,10 @@ export interface SchemaIssue {
   readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined;
 }
 
-/** What a seal from {@link withSchema} returns: the Val, or what the schema reports. */
+/**
+ * What a seal from {@link withSchema} returns without a second argument: the Val as `value`, or what
+ * the schema reports as `issues`.
+ */
 export type SchemaResult<T> =
   | { readonly value: T; readonly issues?: undefined }
   | { readonly issues: readonly SchemaIssue[] };
@@ -23,20 +26,23 @@ export interface Schema<T> {
 }
 
 // The seal's parameter: as wide as `implSeal` allows, so a caller can pass a value from outside.
-// `0 extends 1 & T` reads `any`.
+// `0 extends 1 & T` detects `any`.
 export type SchemaInput<T> = 0 extends 1 & T
   ? Record<string, unknown>
   : [T] extends [readonly unknown[]]
     ? readonly unknown[]
-    : [T] extends [string]
-      ? string
-      : [T] extends [number]
-        ? number
-        : [T] extends [bigint]
-          ? bigint
-          : [T] extends [boolean]
-            ? boolean
-            : Record<string, unknown>;
+    : [T] extends [string | number | bigint | boolean]
+      ? Widened<T>
+      : Record<string, unknown>;
+
+// A literal widens to its primitive. It distributes, so `string | number` stays both.
+type Widened<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends bigint
+      ? bigint
+      : boolean;
 
 /**
  * Builds a seal for `.implSeal` that checks the input with a Standard Schema and seals the input,
@@ -47,19 +53,19 @@ export type SchemaInput<T> = 0 extends 1 & T
  * User.seal(input); // { value: User } | { issues: readonly SchemaIssue[] }
  * ```
  *
- * The second argument converts that result into your own, which `seal` and `patch` then return.
+ * The second argument converts that result into your own type, which `seal` and `patch` then return.
  *
  * The output is ignored, so a transform does not change the value. Normalize before sealing. A
- * schema that changes a type is a type error. The schema must be synchronous: the seal throws a
- * `TypeError` where it returns a promise.
+ * schema that changes a type is a type error. The schema must be synchronous. The seal throws a
+ * `TypeError` where the schema returns a promise.
  */
 export function withSchema<T>(
   schema: Schema<T>,
-): <V>(input: SchemaInput<T>, seal: (payload: T) => V) => SchemaResult<V>;
+): <V>(input: SchemaInput<NoInfer<T>>, seal: (payload: NoInfer<T>) => V) => SchemaResult<V>;
 export function withSchema<T, V, R>(
   schema: Schema<T>,
   to: (result: SchemaResult<V>) => R,
-): (input: SchemaInput<T>, seal: (payload: T) => V) => R;
+): (input: SchemaInput<NoInfer<T>>, seal: (payload: NoInfer<T>) => V) => R;
 export function withSchema(
   schema: Schema<unknown>,
   to?: (result: SchemaResult<unknown>) => unknown,
