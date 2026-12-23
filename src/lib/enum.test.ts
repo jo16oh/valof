@@ -1981,6 +1981,19 @@ describe("the enum's seal", () => {
       .build();
   });
 
+  test("a generic `create` returns a tagged payload for its constraint", () => {
+    const builder = Enum.companion<Money>();
+    // @ts-expect-error `object` has no `yen`
+    builder.implCreate(<F extends object>(f: F) => ({ ...f, _tag: "Cash" as const, id: "m" }));
+    const Money = builder
+      .implCreate(<N extends number>(yen: N) => ({ _tag: "Cash" as const, id: "m", yen }))
+      .build();
+    expectTypeOf(Money.create).parameters.toEqualTypeOf<[yen: number]>();
+    const withYen = <N extends number>(yen: N) =>
+      builder.implCreate(() => ({ _tag: "Cash" as const, id: "m", yen }));
+    expectTypeOf(withYen).toBeFunction();
+  });
+
   test("`implSeal` comes before `implCreate`, each once", () => {
     Enum.companion<Money>()
       .implCreate((yen: number) => ({ _tag: "Cash" as const, id: "m", yen }))
@@ -2031,6 +2044,25 @@ describe("a variant's create", () => {
       // @ts-expect-error `.implCreate.noseal` takes a function with no arguments
       .Done.implCreate.noseal((at: number) => ({ id: "d", at }))
       .build();
+  });
+
+  test("a literal in the variant's payload keeps its type", () => {
+    type Door = Enum<"Door", { Open: { width: number }; Shut: { lock: "bolt" | "chain" } }>;
+    Enum.companion<Door>().Shut.implCreate(() => ({ lock: "bolt" }));
+  });
+
+  test("a generic function returns the variant's payload for its constraint", () => {
+    const builder = Enum.companion<Task>();
+    // @ts-expect-error `object` has no `text`
+    builder.Todo.implCreate(<F extends object>(f: F) => ({ ...f, id: "t" }));
+    const Task = builder.Todo.implCreate(<F extends { text: string }>(f: F) => ({
+      ...f,
+      id: "t",
+    })).build();
+    expectTypeOf(Task.Todo.create).parameters.toEqualTypeOf<[f: { text: string }]>();
+    const withText = <T extends string>(text: T) =>
+      builder.Todo.implCreate(() => ({ id: "t", text }));
+    expectTypeOf(withText).toBeFunction();
   });
 
   test("without `implCreate`, writes the tag and passes the payload to the seal", () => {

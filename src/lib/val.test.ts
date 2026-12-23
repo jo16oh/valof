@@ -3880,6 +3880,33 @@ describe("building", () => {
       expectTypeOf(renamed).toEqualTypeOf<Member>();
     });
 
+    test("a generic function returns the payload for its constraint, not only for `never`", () => {
+      type Member = Val<"GenericMember", { id: string; role: "admin" | "guest" }>;
+      const builder = Val.companion<Member>();
+      // @ts-expect-error `object` has no `role`
+      builder.implCreate(<F extends object>(f: F) => ({ ...f, id: "1" }));
+      const copy = <T>(value: T): { [K in keyof T]: T[K] } => value;
+      // @ts-expect-error nor has a mapped type over it
+      builder.implCreate(<F extends object>(f: F) => copy({ ...f, id: "1" }));
+
+      const Member = builder
+        .implCreate(<F extends { role: "admin" | "guest" }>(f: F) => ({ ...f, id: "1" }))
+        .build();
+      expectTypeOf(Member.create).parameters.toEqualTypeOf<[f: { role: "admin" | "guest" }]>();
+    });
+
+    test("the payload may hold a type parameter of the function around the chain", () => {
+      type Member = Val<"OuterMember", { id: string; role: "admin" | "guest" }>;
+      const withRole = <R extends "admin" | "guest">(role: R) =>
+        Val.companion<Member>().implCreate((id: string) => ({ id, role }));
+      expectTypeOf(withRole).toBeFunction();
+    });
+
+    test("a literal in the returned payload keeps its type", () => {
+      type Member = Val<"LiteralMember", { id: string; role: "admin" | "guest" }>;
+      Val.companion<Member>().implCreate((id: string) => ({ id, role: "guest" }));
+    });
+
     describe("noseal", () => {
       type SectionId = Val<"SectionId", string>;
       const hex = (text: string, seal: (text: string) => SectionId): SectionId | undefined =>
