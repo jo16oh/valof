@@ -52,21 +52,20 @@ With validation in the seal, both the update path (`patch`) and the creation pat
 ```ts
 export const User = Val.companion<User>()
   .implSeal((input: Record<string, unknown>, seal): Result<User> => {
-    const user = UserSchema(input); // ArkType
-    return user instanceof type.errors ? err(user.summary) : ok(seal(user));
+    return UserSchema.allows(input) ? ok(seal(input)) : err(String(UserSchema(input))); // ArkType
   })
   .impl({ greet(u) { … } });
 ```
 
-A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. §6.7 has the helper and the types that let
-its seal return the Val (2026-12-23).
+A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. `patterns.md` has the helper, and §6.7 has the types that let its seal return the Val (2026-12-23).
 
 **The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that keeps the output of
 Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, so a dependency array detects a change where nothing changed
 (§8.5). Their check-only calls, such as `v.is` and Zod's `validate`, avoid that, because the seal then keeps the
 input itself. But they return no errors, and the calls of Valibot and Zod take as long as a parse, unless the Zod schema goes through `z.compile`.
-ArkType and Typia return the input or the errors from one call, unless an ArkType schema transforms the input. TypeBox's `Check` keeps the
-input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patterns.md` lists, for each library, the validation call to use before sealing the input. The table has no bundle sizes or timings, because the book does not take responsibility for benchmark results (user). The examples use ArkType, because
+ArkType and Typia validate the input without copying it, unless an ArkType schema transforms it. TypeBox's `Check` keeps the
+input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patterns.md` no longer has a table of each library's validation call, because the point is to pass the input itself to the seal (user).
+The helper in `patterns.md` calls the schema's type guard, so `seal(input)` needs no cast, and a schema whose transform changes a type is rejected. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
 Typia compiles only with `ttsc`. The examples keep undeclared keys, as the default seal does.
 
 **Rejected: brand the output of Zod or Valibot with `Val.of.nocopy` in the seal, 2026-12-23** (user). It removes the copy that the default seal
