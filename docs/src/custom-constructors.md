@@ -40,10 +40,6 @@ type without inspecting it.
 A schema library can check a wider input before calling the default seal:
 
 ```ts
-type Result<T> = { ok: true; value: T } | { ok: false; error: string };
-declare function ok<T>(value: T): Result<T>;
-declare function err(message: string): Result<never>;
-// ---cut---
 import { type } from "arktype";
 import { Val } from "valof";
 
@@ -51,11 +47,13 @@ const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal): Result<User> => {
+  .implSeal((input: Record<string, unknown>, seal) => {
     const user = UserSchema(input);
-    return user instanceof type.errors ? err(user.summary) : ok(seal(user));
+    return user instanceof type.errors ? user : seal(user);
   })
   .build();
+
+User.seal({ name: "alice", age: 20 }); // User | type.errors
 ```
 
 Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the seal
