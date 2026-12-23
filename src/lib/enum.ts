@@ -45,6 +45,7 @@ import {
   type AnyVal,
   type Argumentless,
   type CheckedCreate,
+  type CheckedReturn,
   type AssocMembers,
   type CallBuildFirst,
   type CompanionMembers,
@@ -1006,8 +1007,10 @@ export type VariantSteps<
               <G extends (...args: never[]) => SeedFor<E, N>>(
                 create: CheckedCreate<SeedFor<E, N>, G>,
               ): EnumBuilder<E, O, VM & { [K in `${N}:create`]: G }, M, N>;
-              <A extends readonly unknown[]>(
-                create: (...args: A) => SeedFor<E, N>,
+              <A extends readonly unknown[], R>(
+                create: ((...args: A) => R) &
+                  ((...args: A) => SeedFor<E, N>) &
+                  CheckedReturn<SeedFor<E, N>, R>,
               ): EnumBuilder<E, O, VM & { [K in `${N}:create`]: (...args: A) => unknown }, M, N>;
             } & {
               /**
@@ -1136,8 +1139,10 @@ export type EnumBuilder<
                 <G extends (...args: never[]) => Exclusive<E>>(
                   create: CheckedCreate<Exclusive<E>, G>,
                 ): EnumBuilder<E, O, VM, M, L, F, G, D | "implCreate">;
-                <A extends readonly unknown[]>(
-                  create: (...args: A) => Exclusive<E>,
+                <A extends readonly unknown[], R>(
+                  create: ((...args: A) => R) &
+                    ((...args: A) => Exclusive<E>) &
+                    CheckedReturn<Exclusive<E>, R>,
                 ): EnumBuilder<E, O, VM, M, L, F, (...args: A) => unknown, D | "implCreate">;
               } & {
                 /**
