@@ -6,7 +6,7 @@ import lint from "./oxlint.config.ts";
 export default defineConfig({
   staged: {
     "*": "vp check --fix",
-    ".github/workflows/*.yml": ["actionlint", "zizmor --offline"],
+    ".github/workflows/*.yml": "arbitre",
   },
   pack: {
     // Named, so the import path is the name a user writes rather than where the file sits.

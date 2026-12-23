@@ -5,10 +5,9 @@ mdbook = "0.5.4"
 "github:marxin/mdbook-linkcheck2" = { version = "0.13.0", os = ["linux/x64"] }
 "cargo:mdbook-linkcheck2" = { version = "0.13.0", os = ["macos", "linux/arm64"] }
 pinact = "5.0.2"
-actionlint = "1.7.12"
-# actionlint runs it over each `run:` script.
+arbitre = "3.1.0"
+# arbitre runs it over each `run:` script.
 shellcheck = "0.12.0"
-zizmor = "1.33.1"
 
 [settings]
 lockfile = true
