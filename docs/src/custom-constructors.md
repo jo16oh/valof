@@ -162,7 +162,7 @@ when another path builds the value, such as `patch` on an object payload.
 
 A seal checks and brands a payload, and does not change it. Normalizing builds a different payload,
 so normalize before you call the seal. We recommend an `.implAssoc` member for this, with a name
-such as `fromText`. Let the seal reject a payload that is not normalized:
+such as `fromText`. Let the seal reject a payload that is not normalized:[^revalidate]
 
 ```ts
 import { Val } from "valof";
@@ -301,3 +301,12 @@ The `Interval` type can now represent only valid intervals.
     seal checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor
     can it be `object`, because `Object.entries` and `Object.values` type each of its values as
     `any`.
+
+[^revalidate]:
+    When the member also validates the payload, as with a schema that normalizes, the seal validates
+    it a second time. To validate it once, the member can brand it with
+    [`Val.of.nocopy`](utilities.md#valof), which skips the seal's checks and the copy. You must
+    ensure that the payload passes every check in the seal, and that
+    [nothing else mutates it or anything inside it](immutability.md#avoid-a-copy-with-nocopy). The
+    [`no-bypassed-companion`](linting.md#rules) lint rule reports the call, so the call needs a
+    [disable comment](linting.md#disable-comments).
