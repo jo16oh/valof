@@ -13,6 +13,7 @@ import type {
   PhantomTypes,
   PrivateCreateKey,
   PrivateSealKey,
+  SealedKeysKey,
   RecKey,
   RecordKey,
   RefusedKey,
@@ -104,6 +105,19 @@ export interface RecordOf<K extends string, V> {
 }
 
 type Collection = RecordOf<string, unknown>;
+
+/**
+ * Marks the payload of a record keyed by a Val. TypeScript assigns a `Record<string, V>` to a record
+ * keyed by a branded string, so without the mark a key could skip the Val's seal. A spread drops
+ * a protected field, so an object built with one has no mark.
+ */
+// Exported, as `Nocopy` is, for a user's `.d.ts`.
+export declare class SealedKeys<K, X> {
+  // Protected, because declaration emit erases the type of a private field.
+  protected readonly [SealedKeysKey]: K;
+  /** Without it, `Object.entries` reads each value as `any`, as it does from any class instance. */
+  readonly [key: string]: X;
+}
 
 /**
  * A Val holding a value `V` under each key `K`, as a plain object:
@@ -626,8 +640,24 @@ type Collected<T, Inner extends Position> =
   T extends RecordOf<infer K, infer V>
     ? Inner extends false
       ? { readonly [P in LiteralKeys<K>]?: DeepReadonly<V, Inner> }
-      : Keyed<LiteralKeys<K>, DeepReadonly<V, Inner>>
+      : [Extract<K, AnyVal>] extends [never]
+        ? Keyed<K, DeepReadonly<V, Inner>>
+        : Marked<K, V>
     : never;
+
+// An empty object type beside the mark would compare different from its own declaration.
+type Marked<K extends string, V> = [LiteralsOf<LiteralKeys<K>>] extends [never]
+  ? SealedKeys<K, DeepReadonly<V, "field">>
+  : { readonly [P in LiteralsOf<LiteralKeys<K>>]?: DeepReadonly<V, "field"> } & SealedKeys<
+      K,
+      DeepReadonly<V, "field">
+    >;
+
+type LiteralsOf<K extends string> = K extends unknown
+  ? Pattern<K> extends true
+    ? never
+    : K
+  : never;
 
 /** A key Val as the string it holds. */
 type OpenedKey<K> = K extends AnyVal ? Declared<K> & string : K;
@@ -725,7 +755,7 @@ type MixedSplit<T, Arg extends Position> =
  * index signature. At the root an existing value is a class instance too, so the root also takes
  * any Val.
  */
-type EmptyField = { readonly [key: string]: never };
+export type EmptyField = { readonly [key: string]: never };
 
 /**
  * Rejects a Val where a payload declares a plain object below the root. A Val declares the brand
@@ -1141,7 +1171,15 @@ export type RecordMembers<V> = Partial<Record<RecordNames<V>, never>>;
  */
 type Constructed<V extends AnyVal, F> = F extends (...args: never[]) => infer R ? R : V;
 
-type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown;
+type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: DefaultSeal<V>) => unknown;
+
+/**
+ * The default seal, as a custom seal receives it. For a {@link ValRecord} it takes entries too, so
+ * that a custom seal can pass keys it sealed.
+ */
+type DefaultSeal<V extends AnyVal> = (value: SeedOf<V> | Refolded<Declared<V>, V>) => V;
+
+type Refolded<T, V> = T extends Collection ? V | Gathered<T> | EmptyField : never;
 
 /**
  * The seal's parameter may be wider than the payload, so a schema library can validate it,
@@ -1177,7 +1215,7 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
       // a seal whose second parameter has only optional keys.
       (
         value: SeedOf<V>,
-        seal: (value: SeedOf<V>) => V,
+        seal: DefaultSeal<V>,
       ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
 
 /**
@@ -1186,7 +1224,7 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
  * object accepts every `object` too, but reads each value as the record's value type.
  */
 export type ReadsAny<P> = [object] extends [P]
-  ? // `undefined` beside an object type fits no index signature.
+  ? // `null` or `undefined` beside an object type fits no index signature.
     [Exclude<P, null | undefined>] extends [{ readonly [key: string]: infer T }]
     ? 0 extends 1 & T
       ? true
@@ -1763,10 +1801,7 @@ type FirstHalf<
         ? (
             seal: "write `implSeal` before `implCreate`",
           ) => CompanionBuilder<V, N, F, O, Record<never, never>, D>
-        : <
-            A extends readonly unknown[] = [value: SeedOf<V>, seal: (value: SeedOf<V>) => V],
-            R = unknown,
-          >(
+        : <A extends readonly unknown[] = [value: SeedOf<V>, seal: DefaultSeal<V>], R = unknown>(
             seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
           ) => CompanionBuilder<V, N, (...args: A) => R, O, Record<never, never>, D | "implSeal">;
     }) &
@@ -2426,19 +2461,25 @@ type NotCollection<V> = [Declared<V>] extends [never]
 const recordBuilder = (registered: Registered): object => ({
   ...steps(registered, (change) => recordBuilder({ ...registered, ...change })),
   build: () => {
-    const { create } = registered;
+    const { create, seal: custom } = registered;
+    const fold = (entries: unknown): unknown =>
+      Object.fromEntries(entries as Iterable<readonly [string, unknown]>);
     const has = (from: object, key: string): boolean => Object.hasOwn(from, key);
     return attach(
       {
         ...registered,
         ...(create && {
-          create: (...args: never[]) =>
-            Object.fromEntries(create(...args) as Iterable<readonly [string, unknown]>),
+          create: (...args: never[]) => fold(create(...args)),
+        }),
+        ...(custom && {
+          seal: (value: unknown, seal: (value: unknown) => unknown) =>
+            custom(value, (payload) =>
+              seal(Symbol.iterator in (payload as object) ? fold(payload) : payload),
+            ),
         }),
       },
       (seal) => ({
-        fromEntries: (entries: Iterable<readonly [string, unknown]>) =>
-          seal(Object.fromEntries(entries)),
+        fromEntries: (entries: unknown) => seal(fold(entries)),
         has: dual(has),
         delete: dual((from: Record<string, unknown>, key: string) =>
           seal(

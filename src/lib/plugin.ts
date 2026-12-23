@@ -8,6 +8,7 @@ import type {
   CheckedReturn,
   Complete,
   Drafts,
+  EmptyField,
   Grown,
   Invalid,
   NonFn,
@@ -189,6 +190,13 @@ export type OwnDraft<F, D> = F extends (draft: infer P) => unknown
     : Drafts<F, D>
   : unknown;
 
+// What the default seal takes beside the payload, by `BuilderState.kind`.
+export interface Folded<S extends BuilderState> {
+  val: never;
+  enum: never;
+  record: S["val"] | S["source"] | EmptyField;
+}
+
 export type NoArguments<X extends readonly unknown[]> = [X] extends [readonly []]
   ? unknown
   : Invalid<"`.implCreate.noseal` takes a function with no arguments">;
@@ -232,7 +240,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
     ? <
         P extends readonly unknown[] = [
           value: S["payload"],
-          seal: (value: S["payload"]) => S["sealed"],
+          seal: (value: S["payload"] | Folded<S>[S["kind"]]) => S["sealed"],
         ],
         R = unknown,
       >(

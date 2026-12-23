@@ -50,14 +50,26 @@ export type Thawed<T> = T extends Primitive | undefined
       : { -readonly [K in keyof T]: Thawed<T[K]> };
 
 // Checks that the schema's input accepts the payload, and that its output fits the payload.
-export type Fitting<P, I, O> = [Thawed<P>] extends [I]
+// The payload of a record keyed by a Val carries a mark that no output carries, so the output's keys
+// and values are compared instead.
+export type Fitting<P, I, O, K = never, V = never> = [Thawed<P>] extends [I]
   ? [O] extends [P]
     ? unknown
-    : Invalid<"the schema's output does not fit the payload">
+    : [K] extends [never]
+      ? Invalid<"the schema's output does not fit the payload">
+      : [O] extends [{ readonly [key: string]: V }]
+        ? [KeysOf<O>] extends [K]
+          ? unknown
+          : Invalid<"the schema's output has keys the key Val did not seal">
+        : Invalid<"the schema's output does not fit the payload">
   : Invalid<"the schema's input does not take the payload">;
 
+// The keys of each member of a union, which `keyof` reduces to the common ones. An output with no
+// key gives `0`, because it may hold any.
+export type KeysOf<O> = O extends unknown ? ([keyof O] extends [never] ? 0 : keyof O) : never;
+
 export type SchemaPlugin<S extends BuilderState, I, O, R> = (
-  steps: Steps<S> & Fitting<S["payload"], I, O>,
+  steps: Steps<S> & Fitting<S["payload"] | S["val"], I, O, S["key"], S["value"]>,
 ) => Plugged<
   Put<
     Nothing<S>,
