@@ -49,13 +49,12 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 
 ## Schema libraries
 
-**Seal the input itself, not a new object that a schema returns.** `patch` passes the whole payload
-to the seal, so the schema also runs on the subtrees the patch did not touch. If the seal keeps
-subtrees that the schema rebuilt, a dependency array detects a change where nothing changed.
+**Pass the input itself to the default seal, not a new object that a schema returns.** `patch`
+passes the whole payload to your seal, so the schema also runs on the subtrees the patch did not
+touch. If your seal keeps subtrees that the schema rebuilt, a dependency array detects a change
+where nothing changed.
 
-**We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io).** In each, one call
-returns either the input as is or the errors. With ArkType, derive the payload type from a schema,
-and build the seal from the same schema with a helper:
+Check the input with the schema's type guard, such as `allows` in [ArkType](https://arktype.io):
 
 ```ts
 import { type } from "arktype";
@@ -65,11 +64,11 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 declare function ok<T>(value: T): Result<T>;
 declare function err(message: string): Result<never>;
 // ---cut---
-function bySchema<T>(schema: (input: unknown) => T | type.errors) {
-  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V> => {
-    const output = schema(input);
-    return output instanceof type.errors ? err(output.summary) : ok(seal(output));
-  };
+type Schema<T> = { allows(input: unknown): input is T; (input: unknown): unknown };
+
+function bySchema<T>(schema: Schema<T>) {
+  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V> =>
+    schema.allows(input) ? ok(seal(input)) : err(String(schema(input)));
 }
 
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
@@ -80,17 +79,8 @@ User.seal({ name: "alice", age: 20 }); // Ok(…)
 User.seal({ name: "alice", age: -1 }); // Err("age must be non-negative")
 ```
 
-Validate with the call in this table, then seal `input`:
-
-| library            | version | validation call             |
-| ------------------ | ------- | --------------------------- |
-| ArkType            | 3.0.11  | `schema(input)`             |
-| Typia              | 15.7.0  | `validate(input)`           |
-| TypeBox, `Compile` | 1.4.12  | `schema.Check(input)`       |
-| Valibot            | 1.6.0   | `v.is(schema, input)`       |
-| Zod                | 4.6.7   | `schema.validate(input)`    |
-| Zod Mini           | 4.6.7   | `z.validate(schema, input)` |
-| Effect Schema      | 4.2.1   | `Schema.is(schema)(input)`  |
+In Valibot the type guard is `v.is`, and in Zod it is `schema.validate`. We recommend ArkType or
+[Typia](https://typia.io), because both validate the input without copying it.
 
 ## Return payloads across serialization boundaries
 
