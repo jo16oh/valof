@@ -69,9 +69,10 @@ ArkType and Typia return the input or the errors from one call, unless an ArkTyp
 input too, but it returns only a boolean, and the bundle is 42 kB. `patterns.md` lists, for each library, the call that keeps the input and whether its parse returns the input or a copy. The table has no bundle sizes or timings, because the book does not take responsibility for benchmark results (user). The examples use ArkType, because
 Typia compiles only with `ttsc`. The examples keep undeclared keys, as the default seal does.
 
-**Rejected: a helper for Zod or Valibot that brands the output with `Val.of.nocopy`, 2026-12-23** (user). It removes the copy that the default seal makes of the schema's output, but the
-subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects, such as `z.unknown()`. A callout in
-`patterns.md` describes the pattern and both limits.
+**Rejected: brand the output of Zod or Valibot with `Val.of.nocopy` in the seal, 2026-12-23** (user). It removes the copy that the default seal
+makes of the schema's output, but the subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects,
+such as `z.unknown()`, and `no-bypassed-companion` reports it. The use is too narrow for the book. A user of either library calls `v.is` or
+`schema.validate`, and accepts the cost of the copy that the check makes.
 
 **Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. It would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
 
