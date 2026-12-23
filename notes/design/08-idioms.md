@@ -161,9 +161,10 @@ export const BigInteger = Val.companion<BigInteger>()
     if (!/^(0|-?[1-9]\d*)$/.test(s)) throw new RangeError(`not an integer: ${s}`);
     return seal(s);
   })
+  .implAssoc(({ seal }) => ({ fromBigint: (n: bigint): BigInteger => seal(String(n)) }))
   .impl(() => ({
     add(a, b: BigInteger): BigInteger {
-      return BigInteger.seal(String(BigInt(a) + BigInt(b)));
+      return BigInteger.fromBigint(BigInt(a) + BigInt(b));
     },
     compare(a, b: BigInteger): -1 | 0 | 1 {
       const x = BigInt(a);
@@ -173,9 +174,9 @@ export const BigInteger = Val.companion<BigInteger>()
   }))
   .build();
 
-BigInteger.add(BigInteger.seal(1n), BigInteger.seal("9007199254740993"));
+BigInteger.add(BigInteger.fromBigint(1n), BigInteger.seal("9007199254740993"));
 ```
 
 - A regular expression checks the canonical form. `BigInt("010")` returns 10, so passing the string to `BigInt()` cannot reject `"010"`
 - Compare with `compare`. The string `<` makes `"10" < "9"` true
-- Widening the seal's argument to `string | bigint` lets a member pass the result of an operation straight to the seal. The payload is `string`, so the upper limit in §6.7 does not apply
+- `fromBigint` converts the result of an operation. The seal does not, because it must not change the payload (§6.7)
