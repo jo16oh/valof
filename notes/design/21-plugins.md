@@ -60,6 +60,14 @@ A variant's step returns the enum's builder, so a plugin given the variant's bui
 - A `draft` constraint wider than the Val's draft. A plugin constrained to `{ draft: { n: number } }` applies to a Val whose `n` is an `Age`, and can write an unsealed number. `use` receives the plugin's result, not its constraint. The JSDoc of `BuilderState` says to write the exact type
 - An interface that extends `BuilderState` replaces a key's `never` write type with its own. The JSDoc says to intersect instead
 
+## What valof-lint does not read
+
+valof-lint reads a chain as syntax, and does not read what a plugin's steps register. No finding is wrong because of it. The effects:
+
+- `no-unused-member`, `no-hidden-shared-state-in-impl` and `no-hidden-optional` do not cover a member a plugin adds
+- For a Val whose seal a plugin registers, `no-bypassed-companion` says that `User.seal` is "the constructor for it", not that it "checks the payload"
+- For a declared trait a plugin implements, `no-unused-member` counts a read for the trait's default (§15.1)
+
 ## Cost
 
 - `index.d.ts`: +15 kB, so its budget went from 132 to 144 kB. The comments on the types a user never writes are `//`, which the declaration drops

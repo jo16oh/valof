@@ -16,7 +16,6 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-duplicate-brand`             | a brand string claimed by more than one top-level alias                                                                                          | error   |
 | `no-brand-mismatch`              | a brand whose last segment is not the name of the type it brands                                                                                 | error   |
 | `no-unnecessary-alias`           | a type alias that is a second name for a Val, a Trait or an Enum                                                                                 | error   |
-| `no-unimplemented-trait`         | a Trait a Val, an Enum or a variant declares that its companion does not implement                                                               | error   |
 | `no-companion-mismatch`          | a companion, or a variant, bound to a name other than its own                                                                                    | error   |
 | `no-split-companion`             | a companion for a type that another file declares                                                                                                | error   |
 | `no-bypassed-companion`          | a `Val.of` for a type whose companion is declared                                                                                                | error   |
@@ -34,7 +33,7 @@ pnpm add -D oxc-parser   # valof does not install it for you
 - **Warning**: the code around the finding still works.
 - **Error**: a Val is broken—two types the checker stops distinguishing, a name that has to agree
   with another and does not, a `Val.of` that skips the seal a companion declares, or a member that
-  the types promise but that runs differently or is missing.
+  runs differently from what its type promises.
 
 Two rules error for reasons of their own:
 
