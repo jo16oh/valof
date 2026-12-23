@@ -558,7 +558,7 @@ type VariantSealImpl<E extends AnyEnum, N extends keyof VariantsOf<E>> = (
 ) => unknown;
 
 /**
- * The seal's parameter may be wider than the payload, so a schema library can parse into it, but
+ * The seal's parameter may be wider than the payload, so a schema library can validate it, but
  * not so wide that it accepts a wire format. `S` is the seal the step expects. See `Val`'s
  * `implSeal`.
  */
