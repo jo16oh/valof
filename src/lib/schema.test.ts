@@ -30,7 +30,7 @@ describe("withSchema", () => {
   });
 
   test("returns the schema's issues without sealing", () => {
-    const sealed = User.seal({ ...INPUT, name: 1 });
+    const sealed = User.sealRaw({ ...INPUT, name: 1 });
 
     expect(sealed.issues?.map((issue) => issue.path)).toEqual([["name"]]);
     expect(sealed).not.toHaveProperty("value");
@@ -61,7 +61,7 @@ describe("withSchema", () => {
     const sealed = Converted.seal(INPUT);
 
     expect(sealed).toEqual({ ok: true, value: INPUT });
-    expect(Converted.seal({ ...INPUT, name: 1 })).toMatchObject({ ok: false });
+    expect(Converted.sealRaw({ ...INPUT, name: 1 })).toMatchObject({ ok: false });
     expectTypeOf(sealed).toEqualTypeOf<Outcome<User>>();
   });
 
@@ -92,8 +92,9 @@ describe("withSchema", () => {
     type Color = Val<"Color", typeof Hues.infer>;
     const Color = Val.companion<Color>().implSeal(withSchema(Hues)).build();
 
-    expect(Color.seal("green").issues).toHaveLength(1);
-    expectTypeOf(Color.seal).parameter(0).toEqualTypeOf<string>();
+    expect(Color.sealRaw("green").issues).toHaveLength(1);
+    expectTypeOf(Color.sealRaw).parameter(0).toEqualTypeOf<string>();
+    expectTypeOf(Color.seal).parameter(0).toEqualTypeOf<"red" | "blue">();
   });
 
   test("seals an array payload", () => {
@@ -102,7 +103,7 @@ describe("withSchema", () => {
     const Tags = Val.companion<Tags>().implSeal(withSchema(Names)).build();
 
     expect(Tags.seal(["a"])).toEqual({ value: ["a"] });
-    expect(Tags.seal([1]).issues).toHaveLength(1);
+    expect(Tags.sealRaw([1]).issues).toHaveLength(1);
   });
 
   test("seals an enum and a variant of it", () => {
@@ -150,7 +151,7 @@ describe("withSchema", () => {
 
   test("leaves a rejected input untouched", () => {
     const input = { ...structuredClone(INPUT), name: 1 };
-    User.seal.nocopy(input);
+    User.sealRaw.nocopy(input);
     expect(Object.isFrozen(input)).toBe(false);
   });
 

@@ -1816,7 +1816,7 @@ describe("the enum's seal", () => {
 
   test("runs in `seal` before the tag selects a variant, so it can reject the tag", () => {
     ran.length = 0;
-    expect(Money.seal({ _tag: "Bogus", id: "m" })).toBeInstanceOf(TypeError);
+    expect(Money.sealRaw({ _tag: "Bogus", id: "m" })).toBeInstanceOf(TypeError);
     expect(Money.seal({ _tag: "Cash", id: "m", yen: 1 })).toEqual({
       id: "m",
       yen: 1,
@@ -1841,8 +1841,13 @@ describe("the enum's seal", () => {
       .build();
   });
 
-  test("takes what its parameter takes, and returns what it returns", () => {
-    expectTypeOf(Money.seal).parameters.toEqualTypeOf<[input: Record<string, unknown>]>();
+  test("`seal` takes a payload, `sealRaw` what the parameter takes, and both return its return", () => {
+    const Plain = Enum.companion<Money>().build();
+    expectTypeOf(Money.seal).parameters.toEqualTypeOf<Parameters<typeof Plain.seal>>();
+    expectTypeOf(Money.sealRaw).parameters.toEqualTypeOf<[input: Record<string, unknown>]>();
+    expectTypeOf(Money.sealRaw).returns.toEqualTypeOf<
+      typeof Money.seal extends (...args: never[]) => infer R ? R : never
+    >();
     expectTypeOf(Money.seal).returns.toEqualTypeOf<
       VariantOf<Money, "Cash"> | VariantOf<Money, "Card"> | RangeError | TypeError
     >();
@@ -2498,5 +2503,64 @@ describe("the builder and the companion are proxies", () => {
     const read = proxy as unknown as Record<PropertyKey, unknown>;
     expect(read[Symbol.iterator]).toBeUndefined();
     expect(await Promise.resolve(proxy)).toBe(proxy);
+  });
+});
+
+describe("an enum's sealRaw", () => {
+  type Shape = Enum<"RawShape", { Circle: { r: number }; Square: { side: number } }>;
+  const circle = (input: Record<string, unknown>, seal: (value: never) => unknown) =>
+    typeof input["r"] === "number" ? seal(input as never) : new TypeError("not a Circle");
+
+  test("a variant's takes its seal's parameter, and its `seal` takes the payload", () => {
+    const Each = Enum.companion<Shape>()
+      .Circle.implSeal((c: Record<string, unknown>, seal) =>
+        typeof c["r"] === "number" ? seal(c as never) : new TypeError("not a Circle"),
+      )
+      .build();
+    const raw: Record<string, unknown> = { _tag: "Circle", r: 1 };
+
+    expectTypeOf(Each.Circle.sealRaw).parameters.toEqualTypeOf<[c: Record<string, unknown>]>();
+    expectTypeOf(Each.Circle.sealRaw.nocopy).toEqualTypeOf<typeof Each.Circle.sealRaw>();
+    expectTypeOf(Each.Circle.sealRaw).returns.toEqualTypeOf<
+      VariantOf<Shape, "Circle"> | TypeError
+    >();
+    expect(Each.Circle.sealRaw(raw)).toEqual(raw);
+    expect(Each.Circle.sealRaw.nocopy(raw)).toBe(raw);
+    // @ts-expect-error an unchecked record is not the payload
+    Each.Circle.seal(raw);
+    // A variant's seal gives the enum none.
+    expectTypeOf(Each).not.toHaveProperty("sealRaw");
+    expectTypeOf(Each.Square).not.toHaveProperty("sealRaw");
+  });
+
+  test("is absent where no seal takes any object", () => {
+    const Typed = Enum.companion<Shape>()
+      .Circle.implSeal((c, seal) => seal(c))
+      .implSeal((s, seal) => seal(s))
+      .build();
+
+    expectTypeOf(Typed).not.toHaveProperty("sealRaw");
+    expectTypeOf(Typed.Circle).not.toHaveProperty("sealRaw");
+  });
+
+  test("the enum's `seal` takes the payload of a variant", () => {
+    const Whole = Enum.companion<Shape>()
+      .implSeal((s: Record<string, unknown>, seal) => seal(s as never))
+      .build();
+    const raw: Record<string, unknown> = { _tag: "Circle", r: 1 };
+
+    expect(Whole.sealRaw(raw)).toEqual(raw);
+    // @ts-expect-error an unchecked record is not the payload
+    Whole.seal(raw);
+  });
+
+  test("`PrivateSeal` takes it off the enum and every variant", () => {
+    const Hidden = Enum.companion<Shape, [PrivateSeal]>()
+      .Circle.implSeal(circle)
+      .implSeal((s: Record<string, unknown>, seal) => seal(s as never))
+      .build();
+
+    expectTypeOf(Hidden).not.toHaveProperty("sealRaw");
+    expectTypeOf(Hidden.Circle).not.toHaveProperty("sealRaw");
   });
 });

@@ -2527,21 +2527,28 @@ describe("Val.Record", () => {
     });
   });
 
-  test("`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object", () => {
+  // The seal may let an entry of the wrong type through, as a schema's pattern key does.
+  test("`fromEntries` stays typed where `sealRaw` takes any object", () => {
     const Checked = Val.Record.companion<Prices>()
       .implSeal((input: Record<string, unknown>, seal) => seal(input as SeedOf<Prices>))
       .build();
     const parsed: Record<string, unknown> = JSON.parse('{"apple":{"amount":1}}');
-    expectTypeOf(Checked.fromEntries)
-      .parameter(0)
-      .toEqualTypeOf<Iterable<readonly [string, unknown]>>();
+    // @ts-expect-error an unsealed object is not a Money
+    Checked.fromEntries(Object.entries(parsed));
+    expect(Checked.sealRaw(parsed)).toEqual(parsed);
+    expectTypeOf(Checked.sealRaw).parameters.toEqualTypeOf<[input: Record<string, unknown>]>();
+    expectTypeOf(Checked.sealRaw).returns.toEqualTypeOf<Prices>();
+    expectTypeOf(Checked.sealRaw.nocopy).toEqualTypeOf<typeof Checked.sealRaw>();
+    const owned = { apple: { amount: 1 } };
+    expect(Checked.sealRaw(owned)).not.toBe(owned);
+    expect(Checked.sealRaw.nocopy(owned)).toBe(owned);
 
-    // A seal that takes the record's own object keeps the entries typed.
+    // A seal that takes the record's own object gets no `sealRaw`, and neither does the default one.
     const Typed = Val.Record.companion<Prices>()
       .implSeal((prices, seal) => seal(prices))
       .build();
-    // @ts-expect-error an unsealed object is not a Money
-    Typed.fromEntries(Object.entries(parsed));
+    expectTypeOf(Typed).not.toHaveProperty("sealRaw");
+    expectTypeOf(Prices).not.toHaveProperty("sealRaw");
   });
 
   test("`create` folds the entries its function returns, and seals them", () => {
@@ -2620,8 +2627,6 @@ describe("Val.Record", () => {
     Val.of<Prices>([["apple", apple]]);
     expectTypeOf(Prices).not.toHaveProperty("patch");
     expect(Prices).not.toHaveProperty("patch");
-    // @ts-expect-error a record has no `seal` to hide
-    Val.Record.companion<Prices, [PrivateSeal]>();
     // @ts-expect-error nor a `patch` to restrict
     Val.Record.companion<Prices, [Unpatchable<"apple">]>();
     expectTypeOf(
@@ -3786,10 +3791,11 @@ describe("building", () => {
           .implCreate(() => ({ name: "new" }))
           .build();
 
-        expectTypeOf(Tag.seal).parameters.toEqualTypeOf<[input: Record<string, unknown>]>();
+        expectTypeOf(Tag.seal).parameters.toEqualTypeOf<[value: SeedOf<Tag>]>();
+        expectTypeOf(Tag.sealRaw).parameters.toEqualTypeOf<[input: Record<string, unknown>]>();
         expectTypeOf(Tag.seal).returns.toEqualTypeOf<Result<Tag>>();
         expectTypeOf(Tag.create).returns.toEqualTypeOf<Result<Tag>>();
-        const sealed = Tag.seal({ name: "a", extra: 1 });
+        const sealed = Tag.sealRaw({ name: "a", extra: 1 });
         expect(sealed).toEqual({ ok: true, value: { name: "a" } });
         const patched = Tag.patch(Val.of<Tag>({ name: "a" }), (d) => {
           d.name = "b";
@@ -4685,5 +4691,153 @@ describe("building", () => {
         expect(Thenable.then(member)).toBe("alice");
       });
     });
+  });
+});
+
+describe("sealRaw", () => {
+  type Named = Val<"RawNamed", { name: string }>;
+  const parsing = (input: Record<string, unknown>, seal: (value: SeedOf<Named>) => Named) =>
+    typeof input["name"] === "string" ? seal({ name: input["name"] }) : new TypeError("no name");
+  const Named = Val.companion<Named>().implSeal(parsing).build();
+
+  test("takes the seal's parameter, and `seal` takes the payload", () => {
+    expectTypeOf(Named.seal).parameters.toEqualTypeOf<[value: SeedOf<Named>]>();
+    expectTypeOf(Named.sealRaw).parameters.toEqualTypeOf<[value: Record<string, unknown>]>();
+    expectTypeOf(Named.sealRaw).returns.toEqualTypeOf<Named | TypeError>();
+    expect(Named.sealRaw(JSON.parse('{"name":"a"}'))).toEqual({ name: "a" });
+    expect(Named.sealRaw({ name: 1 })).toBeInstanceOf(TypeError);
+    const raw: Record<string, unknown> = { name: "a" };
+    // @ts-expect-error an unchecked record is not the payload
+    Named.seal(raw);
+    // @ts-expect-error nor is it without the copy
+    Named.seal.nocopy(raw);
+  });
+
+  test("`nocopy` keeps the object the seal hands on", () => {
+    const Kept = Val.companion<Named>()
+      .implSeal((input: Record<string, unknown>, seal) => seal(input as SeedOf<Named>))
+      .build();
+    const raw = { name: "a" };
+    expect(Kept.sealRaw(raw)).not.toBe(raw);
+    expect(Kept.sealRaw.nocopy(raw)).toBe(raw);
+    expectTypeOf(Kept.sealRaw.nocopy).parameters.toEqualTypeOf<[input: Record<string, unknown>]>();
+  });
+
+  // A seal that checks an invariant alone would brand a value of the wrong type.
+  test("is absent unless the seal's parameter takes any object", () => {
+    const Default = Val.companion<Named>().build();
+    const Invariant = Val.companion<Named>()
+      .implSeal((n, seal) => seal(n))
+      .build();
+    type Pair = Val<"RawPair", { a: string; b: number }>;
+    const Partly = Val.companion<Pair>()
+      .implSeal((p: { readonly a: string }, seal) => seal(p as SeedOf<Pair>))
+      .build();
+
+    expectTypeOf(Default).not.toHaveProperty("sealRaw");
+    expectTypeOf(Invariant).not.toHaveProperty("sealRaw");
+    expectTypeOf(Partly).not.toHaveProperty("sealRaw");
+    expectTypeOf(Partly.seal).parameters.toEqualTypeOf<[value: SeedOf<Pair>]>();
+  });
+
+  test("an array payload's seal takes `readonly unknown[]`", () => {
+    type Scores = Val<"RawScores", number[]>;
+    const Scores = Val.companion<Scores>()
+      .implSeal((s: readonly unknown[], seal) => seal(s.map(Number)))
+      .build();
+
+    expectTypeOf(Scores.seal).parameters.toEqualTypeOf<[value: SeedOf<Scores>]>();
+    expectTypeOf(Scores.sealRaw).parameters.toEqualTypeOf<[s: readonly unknown[]]>();
+    expect(Scores.sealRaw(["1"])).toEqual([1]);
+
+    const Typed = Val.companion<Scores>()
+      .implSeal((s, seal) => seal(s))
+      .build();
+    expectTypeOf(Typed).not.toHaveProperty("sealRaw");
+  });
+
+  test("a primitive payload has it where the payload is narrower than the seal's parameter", () => {
+    type Color = Val<"RawColor", "red" | "blue">;
+    const Color = Val.companion<Color>()
+      .implSeal((c: string, seal) => seal(c === "red" ? "red" : "blue"))
+      .build();
+    type Hex = Val<"RawHex", `#${string}`>;
+    const Hex = Val.companion<Hex>()
+      .implSeal((h: string, seal) => seal(`#${h.replace(/^#/, "")}`))
+      .build();
+
+    expectTypeOf(Color.seal).parameters.toEqualTypeOf<[value: "red" | "blue"]>();
+    expectTypeOf(Color.sealRaw).parameters.toEqualTypeOf<[c: string]>();
+    expectTypeOf(Hex.sealRaw).parameters.toEqualTypeOf<[h: string]>();
+    expect(Hex.sealRaw("fff")).toBe("#fff");
+
+    // `string`, `boolean` and `string | number` are as wide as they get.
+    type Id = Val<"RawId", string>;
+    const Id = Val.companion<Id>()
+      .implSeal((s: string, seal) => seal(s))
+      .build();
+    type Flag = Val<"RawFlag", boolean>;
+    const Flag = Val.companion<Flag>()
+      .implSeal((b, seal) => seal(b))
+      .build();
+    type Key = Val<"RawKey", string | number>;
+    const Key = Val.companion<Key>()
+      .implSeal((k: string | number, seal) => seal(k))
+      .build();
+    expectTypeOf(Id).not.toHaveProperty("sealRaw");
+    expectTypeOf(Flag).not.toHaveProperty("sealRaw");
+    expectTypeOf(Key).not.toHaveProperty("sealRaw");
+  });
+
+  test("a literal payload's seal that takes the literals alone has none", () => {
+    type Color = Val<"RawLiteral", "red" | "blue">;
+    const Color = Val.companion<Color>()
+      .implSeal((c, seal) => seal(c))
+      .build();
+
+    expectTypeOf(Color).not.toHaveProperty("sealRaw");
+  });
+
+  test("`patch` and `create` go through the same seal", () => {
+    const Created = Val.companion<Named>()
+      .implSeal(parsing)
+      .implCreate((name: string) => ({ name }))
+      .build();
+    expectTypeOf(Created.create).returns.toEqualTypeOf<Named | TypeError>();
+    expectTypeOf(Created.patch(Val.of<Named>({ name: "a" }), () => {})).toEqualTypeOf<
+      Named | TypeError
+    >();
+  });
+
+  test("the steps receive it", () => {
+    const Parsed = Val.companion<Named>()
+      .implSeal(parsing)
+      .implAssoc(({ sealRaw }) => ({ parse: (text: string) => sealRaw(JSON.parse(text)) }))
+      .build();
+
+    expect(Parsed.parse('{"name":"a"}')).toEqual({ name: "a" });
+  });
+
+  test("`PrivateSeal` takes it off the companion, a record's too", () => {
+    const Hidden = Val.companion<Named, [PrivateSeal]>().implSeal(parsing).build();
+    type Prices = Val.Record<"RawPrices", string, number>;
+    const Prices = Val.Record.companion<Prices, [PrivateSeal]>()
+      .implSeal((input: Record<string, unknown>, seal) => seal(input as SeedOf<Prices>))
+      .build();
+
+    expectTypeOf(Hidden).not.toHaveProperty("sealRaw");
+    expectTypeOf(Prices).not.toHaveProperty("sealRaw");
+    expectTypeOf(Prices).toHaveProperty("fromEntries");
+  });
+
+  test("is a reserved name, where the payload has none too", () => {
+    Val.companion<Named>().impl(() => ({
+      // @ts-expect-error the library's name
+      sealRaw: (n: Named) => n,
+    }));
+    Val.companion<Named>().implAssoc(() => ({
+      // @ts-expect-error nor may `.implAssoc` take it
+      sealRaw: (x: string) => x,
+    }));
   });
 });
