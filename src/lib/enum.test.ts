@@ -71,6 +71,20 @@ describe("the declaration", () => {
     expectTypeOf(Circle.seal).parameter(0).toEqualTypeOf<SeedOf<VariantOf<Shape, "Circle">>>();
   });
 
+  test("`VariantOf` with several names is the union of those variants", () => {
+    type Trio = Enum<"Trio", { A: { n: number }; B: { s: string }; C: { b: boolean } }>;
+    const Trio = Enum.companion<Trio>().build();
+    type Pair = VariantOf<Trio, "A" | "B">;
+    expectTypeOf<Pair>().toEqualTypeOf<VariantOf<Trio, "A"> | VariantOf<Trio, "B">>();
+    const pair: Pair[] = [Trio.A.create({ n: 1 }), Trio.B.create({ s: "s" })];
+    expectTypeOf<VariantOf<Trio, "C">>().not.toExtend<Pair>();
+
+    const tagOf = <N extends "A" | "B">(value: VariantOf<Trio, N>): "A" | "B" => value._tag;
+    expect(pair.map(tagOf)).toEqual(["A", "B"]);
+    const widened = <N extends "A" | "B">(value: VariantOf<Trio, N>): Trio => value;
+    expect(pair.map(widened)).toEqual(pair);
+  });
+
   test("the brand is derived from the enum's name", () => {
     type Named = Val<"Shape.Circle", { r: number; _tag: "Circle" }>;
     expectTypeOf(CIRCLE).toExtend<Named>();
@@ -1632,6 +1646,15 @@ describe("a broken declaration", () => {
     type Right = Enum<"Right", { C: { n: number }; D: { m: number } }>;
     // @ts-expect-error a companion builds one enum
     Enum.companion<Left | Right>().build();
+  });
+
+  test("a companion takes the whole enum, not some of its variants", () => {
+    // @ts-expect-error a companion builds the whole enum, not some of its variants
+    Enum.companion<VariantOf<Shape, "Circle">>();
+    type Trio = Enum<"Trio", { A: { n: number }; B: { s: string }; C: { b: boolean } }>;
+    // @ts-expect-error two of the three are not the enum either
+    Enum.companion<VariantOf<Trio, "A" | "B">>();
+    Enum.companion<VariantOf<Trio, "A" | "B" | "C">>();
   });
 
   test("a companion takes an enum, not a Val", () => {
