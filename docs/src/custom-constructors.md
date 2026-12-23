@@ -307,7 +307,5 @@ The `Interval` type can now represent only valid intervals.
     it a second time. To validate it once, the member can brand it with
     [`Val.of`](utilities.md#valof) or `Val.of.nocopy`, which skip the seal's checks, so you must
     ensure that the payload passes all of them. `Val.of.nocopy` also skips the copy, so you must
-    also ensure that
-    [nothing else mutates the payload or anything inside it](immutability.md#avoid-a-copy-with-nocopy).
-    The [`no-bypassed-companion`](linting.md#rules) lint rule reports either call, so the call needs
-    a [disable comment](linting.md#disable-comments).
+    also ensure that nothing else mutates the payload or anything inside it (see
+    [Avoid a copy with `.nocopy`](immutability.md#avoid-a-copy-with-nocopy)).
