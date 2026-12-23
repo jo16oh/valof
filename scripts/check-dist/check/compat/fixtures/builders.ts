@@ -85,7 +85,9 @@ export type Pet = Val<"Pet", { name: string }>;
 export const petUsed = Val.companion<Pet>().use(named);
 export const Pet = petUsed.build();
 export const variantUsed = enumStart.Circle.use(named);
-export const enumUsed = variantUsed.use((b) => b.implAssoc(() => ({ two: () => 2 })));
+export const enumUsed = variantUsed
+  .use((b) => b.implAssoc(() => ({ two: () => 2 })))
+  .implTrait(Greetable, () => ({ greet: (s) => s.name }));
 export const Used = enumUsed.build();
 export const petNoseal = Val.companion<Pet>().use((b) =>
   b.implCreate.noseal(() => ({ name: "Tama" })),

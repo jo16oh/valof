@@ -39,7 +39,9 @@ import type {
   LooseTrait,
   TraitHost,
   DynStep,
-  ImplementedOf,
+  Build,
+  MissingOf,
+  Promised,
   TraitsOf,
   Unbound,
 } from "./trait.ts";
@@ -721,18 +723,15 @@ type Framed<
   (Hidden<O> extends true ? unknown : VariantSeal<E, N, R>) &
   VariantPatch<E, N, R, U> &
   TraitHost &
-  VariantDyn<
-    VariantOf<E, N>,
-    Exclude<ImplementedOf<VariantOf<E, N>, T>, TraitNames<DeclaredTraits<E>>>
-  >;
+  VariantDyn<VariantOf<E, N>, TraitNames<DeclaredTraits<E>>>;
 
-/** A variant's `dyn`, for the traits it declares on its own. The enum's companion boxes the rest. */
-type VariantDyn<V, Own> = [Own] extends [never]
+// A variant's `dyn`, for the traits it declares on its own. The enum's companion boxes the rest.
+type VariantDyn<V, Shared> = [Promised<V, Shared>] extends [never]
   ? unknown
   : {
       readonly dyn: DynStep<
         V,
-        Own,
+        Exclude<TraitsOf<V>, Shared>,
         "the enum declares this trait, so box it through the enum: `Enum.dyn<Trait>(value)`",
         "the enum and the variant each declare some of these traits; box them separately"
       >;
@@ -776,6 +775,19 @@ export type Frame<
   At<VM, N, "members", Record<never, never>>,
   At<VM, N, "assoc", Record<never, never>>
 >;
+
+// Why `build` rejects the chain: a trait that the enum, or a variant on its own, declares and does not
+// implement.
+type EnumMissing<E extends AnyEnum, VM, M> =
+  | MissingOf<E, M, Exclude<TraitsOf<E>, TraitNames<DeclaredTraits<E>>>>
+  | {
+      [N in keyof VariantsOf<E> & string]: MissingOf<
+        VariantOf<E, N>,
+        At<VM, N, "members">,
+        TraitNames<DeclaredTraits<E>>,
+        `${N}.`
+      >;
+    }[keyof VariantsOf<E> & string];
 
 /** Rejects a trait member's name. The companion and `dyn` would still call the trait's. */
 type Unclaimed<E extends AnyEnum, M> = M & {
@@ -879,12 +891,12 @@ export type EnumCompanion<
     match: Match<E>;
     readonly [Tag]: ByTag<E>;
   } & TraitHost &
-  ([Extract<ImplementedOf<E, M>, TraitNames<DeclaredTraits<E>>>] extends [never]
+  ([Unimplemented<DeclaredTraits<E>, never>] extends [never]
     ? unknown
     : {
         readonly dyn: DynStep<
           E,
-          Extract<ImplementedOf<E, M>, TraitNames<DeclaredTraits<E>>>,
+          TraitNames<DeclaredTraits<E>>,
           "a variant declares this trait, so box it through the variant: `Enum.[Variant].dyn<Trait>(value)`",
           "the enum and the variant each declare some of these traits; box them separately"
         >;
@@ -1060,7 +1072,9 @@ export type VariantSteps<
     fns: (
       // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
       supplied: NoInfer<VariantSupplied<E, O, VM, N>>,
-    ) => Grown<VariantNames<VM, N>, Unclaimed<E, G>> & LooseArity<G> & ThisType<undefined>,
+    ) => Grown<VariantNames<VM, N> | Promised<VariantOf<E, N>>, Unclaimed<E, G>> &
+      LooseArity<G> &
+      ThisType<undefined>,
   ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: G }, M, N>;
   /** Applies a plugin to this variant. See `Val`'s `use`. */
   use: <B extends Additions>(
@@ -1069,7 +1083,7 @@ export type VariantSteps<
         Pluggable<
           B,
           S,
-          VariantNames<VM, N> | Wired | Unimplemented<DeclaredTraits<E>, B["traits"]>,
+          VariantNames<VM, N> | Wired | Promised<VariantOf<E, N>, B["traits"]>,
           TraitsOf<VariantOf<E, N>>,
           PluginSeal<VariantSealImpl<E, N>, B["seal"]>
         >
@@ -1132,7 +1146,9 @@ export type VariantSteps<
           fns: (
             // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
             supplied: NoInfer<VariantSupplied<E, O, VM, N>>,
-          ) => Grown<VariantNames<VM, N>, Unclaimed<E, G>> & Arity<G> & ThisType<undefined>,
+          ) => Grown<VariantNames<VM, N> | Promised<VariantOf<E, N>>, Unclaimed<E, G>> &
+            Arity<G> &
+            ThisType<undefined>,
         ) => EnumBuilder<
           E,
           O,
@@ -1187,7 +1203,7 @@ export type EnumBuilder<
    * Closes the chain and returns the companion. The builder holds the steps alone: the variants'
    * frames, `seal`, `match` and the members are the companion's.
    */
-  build: () => EnumCompanion<E, O, VM, M, F, C, A>;
+  build: Build<EnumMissing<E, VM, M>, EnumCompanion<E, O, VM, M, F, C, A>>;
 } & ([D] extends [never]
   ? {
       readonly [
