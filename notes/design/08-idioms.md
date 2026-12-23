@@ -51,32 +51,35 @@ With validation in the seal, both the update path (`patch`) and the creation pat
 
 ```ts
 export const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal): Result<User> => {
-    return UserSchema.allows(input) ? ok(seal(input)) : err(String(UserSchema(input))); // ArkType
+  .implSeal((input: Record<string, unknown>, seal): Result<User, type.errors> => {
+    return UserSchema.allows(input) ? ok(seal(input)) : err(UserSchema(input) as type.errors); // ArkType
   })
   .impl({ greet(u) { … } });
 ```
 
 A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. `patterns.md` has the helper, and §6.7 has the types that let its seal return the Val (2026-12-23).
 
-**The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that keeps the output of
+**The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
 Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, so a dependency array detects a change where nothing changed
 (§8.5). Their check-only calls, such as `v.is` and Zod's `validate`, avoid that, because the seal then keeps the
 input itself. But they return no errors, and the calls of Valibot and Zod take as long as a parse, unless the Zod schema goes through `z.compile`.
 ArkType and Typia validate the input without copying it, unless an ArkType schema transforms it. TypeBox's `Check` keeps the
 input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patterns.md` no longer has a table of each library's validation call, because the point is to pass the input itself to the seal (user).
 The helper in `patterns.md` calls the schema's type guard, so `seal(input)` needs no cast, and a schema whose transform changes a type is rejected. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
-Typia compiles only with `ttsc`. The examples keep undeclared keys, as the default seal does.
+Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
 
-**Dropping undeclared keys in the seal, 2026-12-23.** Give the helper a strict schema, which reports an undeclared key as an issue. Where the check
-fails, the helper drops the reported keys and checks again:
+**Dropping undeclared keys in the seal, 2026-12-23.** The helper in `patterns.md` derives two schemas from one ArkType schema with `onDeepUndeclaredKey`. It seals the input where the `"reject"` schema allows it, and otherwise seals the output of the `"delete"` schema. The `"delete"` schema rebuilds every object, even with no undeclared key, so it runs only where the `"reject"` schema does not allow the input.
+
+Zod and Valibot cannot derive the two schemas from one. For them, a version of `bySchema` can take one strict schema, which reports an undeclared key as an issue. Where the check reports undeclared keys, this version drops them and checks again. It works with ArkType too:
 
 ```ts
+type Path = readonly PropertyKey[]; // from the root to the undeclared key, that key included
+
 function bySchema<T>(
   schema: StandardSchemaV1<T, T>,
   undeclared: (issue: StandardSchemaV1.Issue) => Path[],
 ) {
-  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V> => {
+  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V, string> => {
     let payload: unknown = input;
     for (;;) {
       const issues = issuesOf(schema, payload); // from `~standard.validate`
@@ -91,13 +94,13 @@ function bySchema<T>(
 }
 ```
 
-- A payload with no undeclared key passes the first check, so `patch` keeps the subtrees it did not touch. Where a key is dropped, only the
+- A valid payload with no undeclared key passes the first check, so the subtrees that `patch` did not touch keep their identity. Where a key is dropped, only the
   objects on its path are copied
 - `undeclared` differs per library. Zod reports `code: "unrecognized_keys"` with `keys`, ArkType `code: "undeclared"`, and Valibot
   `type: "strict_object"` with `expected: "never"`
-- Valibot reports one key per object, so the check repeats. Its `v.union` reports no undeclared key, so the seal returns an error. `v.variant` works
+- Valibot reports one undeclared key per object in each check, so this version checks again until none is left. Its `v.union` does not report the undeclared key, so the seal returns an error. `v.variant` reports it
 - Checked with zod 4.6.7, valibot 1.6.0 and arktype 3.0.11, on nested objects, arrays and unions
-- The book does not show it, because the helper takes about 30 lines with `issuesOf`, `without` and `undeclared`
+- The book does not show this version, because it takes about 30 lines, including `issuesOf`, `without` and `undeclared`
 
 **Rejected: brand the output of Zod or Valibot with `Val.of.nocopy` in the seal, 2026-12-23** (user). It removes the copy that the default seal
 makes of the schema's output, but the subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects,
@@ -110,7 +113,7 @@ Validation in the seal is where valof differs from zod's `.brand()`. zod checks 
 **Decoding the wire format does not go in the seal.** `CheckedSeal` rejects `seal(json: string)` (§6.7). Parse the format in a separate function before the seal.
 
 ```ts
-export function parseUser(json: string): Result<User> {
+export function parseUser(json: string): Result<User, type.errors> {
   return User.seal(JSON.parse(json));
 }
 ```
