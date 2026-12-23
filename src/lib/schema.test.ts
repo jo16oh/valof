@@ -125,6 +125,17 @@ describe("withSchema", () => {
     Val.companion<User>().implSeal(withSchema(Wrong));
     // @ts-expect-error -- the schema changes the type
     withSchema(type("string.numeric.parse"));
+
+    // Its type would otherwise be inferred from the declaration, and fit any.
+    const untyped = {
+      "~standard": { version: 1 as const, vendor: "test", validate: () => ({ value: 1 }) },
+    };
+    // @ts-expect-error -- the schema declares no type
+    Val.companion<User>().implSeal(withSchema(untyped));
+    Val.companion<User>().implSeal(
+      // @ts-expect-error -- the same with a second argument
+      withSchema(untyped, toOutcome),
+    );
   });
 
   test("copies on `seal`, and adopts on `seal.nocopy`", () => {
