@@ -7,7 +7,7 @@ The current form:
 
 - `equals(a, b)` is a named export and compares structure only. Tree shaking drops it when unused
 - The first argument decides the Val type of the second. Comparing two different brands is a type error
-- Where different inputs mean the same value, a `from*` member normalizes them, and the seal rejects a payload that is not canonical (2026-12-23, §6.7). Only the "construct in canonical form" principle below survived
+- Where different inputs mean the same value, the author normalizes them before the seal, and the seal rejects a payload that is not canonical (2026-12-23, §6.7). Only the "construct in canonical form" principle below survived
 - A comparison that is not value equality (comparing by id alone, for example) goes on the companion under another name. Its author is responsible when its result differs from `equals`
 
 Two reasons:

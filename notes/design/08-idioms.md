@@ -70,8 +70,8 @@ input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patter
 The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The helper's parameter type, `StandardSchemaV1<T, T>`, rejects a schema whose transform changes a type. An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
 Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
 
-**The helper only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it goes in a `from*` member (§6.7), which runs a schema with
-ArkType's `"+": "delete"` before `seal`. Such a schema rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns
+**The helper only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it happens before the seal (§6.7), as in an `.implAssoc` member that runs a schema with
+ArkType's `"+": "delete"`. Such a schema rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns
 its output changes the identity of the subtrees a patch did not touch. The helper ignores the schema's output, so under `"+": "delete"` the seal keeps
 undeclared keys. The schema's definition decides whether an undeclared key is an error.
 

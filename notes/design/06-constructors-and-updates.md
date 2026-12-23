@@ -520,7 +520,9 @@ The subset form (`seal(f: { name: string })`) still passes the `SealImpl<V>` con
 ### A seal does not normalize, 2026-12-23 (user)
 
 Normalizing drops or creates values, so it builds a new payload, as `create` does. A seal passes the payload through and adds the brand. The two roles are
-different, so every normalization goes in an `.implAssoc` member named `from*`, and the book no longer recommends normalizing in the seal.
+different, so every normalization happens before the seal, and the book no longer recommends normalizing in the seal.
+
+The book recommends an `.implAssoc` member named `from*` for it. That is a recommendation, not a convention (user): neither the place nor the name is required.
 
 - The seal rejects a payload that is not canonical. Without that check, `seal` and `patch` could build two Vals that mean the same value and are not
   `equals`
