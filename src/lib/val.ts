@@ -1155,6 +1155,15 @@ type SourceOf<V extends AnyVal> = [Declared<V>] extends [Collection]
   ? Gathered<Declared<V>>
   : SeedOf<V>;
 
+// Checks the return of a generic function with each type parameter as its constraint.
+// `G extends (...args: never[]) => S` alone misses a wrong return, because TypeScript infers each
+// type parameter as `never` from the `never[]` parameters, and a return such as
+// `F & { id: string }` becomes `never`, which fits any payload. Without the conditional type,
+// TypeScript infers `never[]` as the parameters of a function such as `(id = "1") => …`.
+export type CheckedCreate<S, G extends AnyFn> = G extends unknown
+  ? G & ((...args: Parameters<G>) => S)
+  : never;
+
 /** Marks a `create` registered by `.implCreate.noseal`. */
 export type Unsealed = { readonly [NoSeal]: true };
 
@@ -1606,20 +1615,25 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
     ? unknown
     : {
         /** Registers a function that creates a payload, as `create`. Any arguments, a payload out. */
-        // Only the parameters are inferred, so that TypeScript checks a generic function's return
-        // with each type parameter as its constraint. With the whole function as one type argument constrained
-        // to `never[]` parameters, TypeScript infers each type parameter as `never`, and a return
-        // such as `F & { id: string }` becomes `never`, which fits any payload.
-        implCreate: (<A extends readonly unknown[]>(
-          create: (...args: A) => SourceOf<V>,
-        ) => CompanionBuilder<
-          V,
-          (...args: A) => unknown,
-          F,
-          O,
-          Record<never, never>,
-          D | "implCreate"
-        >) & {
+        // The first signature infers the whole function. Its `never[]` parameters let an unannotated
+        // parameter take the type of its default. The second is for a function whose type is a type
+        // parameter, as in `<F extends (id: string) => SeedOf<User>>(f: F) => ….implCreate(f)`.
+        // `CheckedCreate` stays deferred for it, so the first signature rejects it.
+        implCreate: {
+          <G extends (...args: never[]) => SourceOf<V>>(
+            create: CheckedCreate<SourceOf<V>, G>,
+          ): CompanionBuilder<V, G, F, O, Record<never, never>, D | "implCreate">;
+          <A extends readonly unknown[]>(
+            create: (...args: A) => SourceOf<V>,
+          ): CompanionBuilder<
+            V,
+            (...args: A) => unknown,
+            F,
+            O,
+            Record<never, never>,
+            D | "implCreate"
+          >;
+        } & {
           /**
            * A `create` that bypasses the seal and returns the Val, for a payload the seal always
            * accepts, such as a random id. Takes no arguments. Development still runs the seal, and
