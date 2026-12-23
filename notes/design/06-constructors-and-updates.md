@@ -531,9 +531,9 @@ The book recommends an `.implAssoc` member named `from*` for it. That is a recom
 - The types cannot reject a seal that changes the payload. The runtime is unchanged, and development still throws where the seal under
   `.implCreate.noseal` changes the payload
 
-**`Val.of.nocopy` in the member avoids the second validation** (user). A schema that normalizes has already validated its output, and the seal validates it
+**`Val.of` or `Val.of.nocopy` in the member avoids the second validation** (user). A schema that normalizes has already validated its output, and the seal validates it
 again. The book describes this in a footnote and does not recommend it (user). The author must ensure that the member's checks cover every check in the seal,
-and `no-bypassed-companion` reports the call. §8.3 rejects a different use, `Val.of.nocopy` in the seal. `patch` calls the seal, so the subtrees a patch did
+and `no-bypassed-companion` reports both calls. §8.3 rejects a different use, `Val.of.nocopy` in the seal. `patch` calls the seal, so the subtrees a patch did
 not touch would lose their identity.
 
 ### Upper bound on the seal's argument: it must not accept `string`
