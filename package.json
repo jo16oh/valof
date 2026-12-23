@@ -61,6 +61,7 @@
     "@praha/byethrow-oxlint": "^0.13.0",
     "@praha/error-factory": "^1.4.1",
     "@types/node": "^26.6.12",
+    "arktype": "^3.0.11",
     "bumpp": "^12.3.0",
     "eslint": "^10.17.0",
     "handlebars": "^4.7.10",
