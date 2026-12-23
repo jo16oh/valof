@@ -94,6 +94,7 @@ registered one. `Prices` stands for a `Val.Record`'s companion. It has these mem
 | `Payload<T>`            | marks a type as meant for a payload, and checks it against the allowed-type rules |
 | `Rec<V>`                | a Val's reference to itself, in its own payload                                   |
 | `Val.Record<K, Key, V>` | a Val holding a value `V` under each key `Key`, as a plain object                 |
+| `Val.Record.From<K, R>` | a `Val.Record` with the keys and values of a record type `R`                      |
 | `SchemaResult<T>`       | what a seal from `withSchema` returns without `to`                                |
 | `SchemaIssue`           | a problem a schema reports                                                        |
 

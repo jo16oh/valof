@@ -77,6 +77,15 @@ Where `to` is passed, a type error of the seal and a `.d.ts` show the Val expand
 signatures were tried, and none changed that. A schema that does not fit the declaration fails with `CheckedSeal`'s message about "one
 function taking the payload", as a hand-written seal does, and the mismatched property is further down the message.
 
+**`Val.Record.From<B, R>`, 2026-12-23** (user). A Standard Schema library can write a record, so declaring the key and value
+types again would be a second source of truth. `From` takes the record type the schema infers, and `withSchema` seals with the
+same schema. It takes the type, not the schema, so it works with any library and a hand-written type. Its values are checked in
+`R`'s constraint, because TypeScript cannot check `keyof R` against `ValRecord`'s key constraint. An object schema passed as a
+record leaves other keys unchecked. That is a misuse (user), and the book says to write a record schema.
+
+- **Rejected: a function that takes a key schema and a value schema** and checks each entry. It would declare the record a
+  second time, and the record schema already checks each entry
+- **Rejected: the name `WithSchema`.** The argument is a type, not a schema
 - **Rejected: accept a `string` schema on a `string | number` payload, 2026-12-23** (user). The payload's type is normally
   inferred from the schema, so the two do not differ
 - **Rejected: `.implSeal.bySchema(schema)` and `.implSeal.bySchema.map(schema, toResult)`.** They read best, but a builder method
