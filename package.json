@@ -1,6 +1,6 @@
 {
   "name": "valof",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "description": "Branded, immutable domain types for TypeScript: plain data, each with a companion that holds constructors and related functions. Starts from 1.27 kB gzipped.",
   "keywords": [
     "branded-types",
@@ -97,5 +97,5 @@
     "@praha/byethrow": "0.13.0",
     "@praha/error-factory": "1.4.1"
   },
-  "valof-pinned-for-scripts-commit": "511663ed61622eccda6168d521a920cb48649490"
+  "valof-pinned-for-scripts-commit": "8e83814eb9728e09455fba6d4ad17598f7845dc9"
 }
