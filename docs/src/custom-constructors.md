@@ -46,12 +46,14 @@ import { Val } from "valof";
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal) =>
-    UserSchema.allows(input) ? seal(input) : (UserSchema(input) as type.errors).issues,
-  )
+  .implSeal((input: Record<string, unknown>, seal) => {
+    const result = UserSchema["~standard"].validate(input);
+    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
+    return result.issues ?? seal(input as typeof UserSchema.infer);
+  })
   .build();
 
-User.seal({ name: "alice", age: 20 }); // User | readonly ArkError[]
+User.seal({ name: "alice", age: 20 }); // User | readonly StandardSchemaV1.Issue[]
 ```
 
 The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,

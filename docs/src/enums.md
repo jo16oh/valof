@@ -230,12 +230,14 @@ const ShapeSchema = type({ _tag: "'Circle'", r: "number" }).or({
 });
 
 const Shape = Enum.companion<Shape>()
-  .implSeal((input: Record<string, unknown>, seal) =>
-    ShapeSchema.allows(input) ? seal(input) : (ShapeSchema(input) as type.errors).issues,
-  )
+  .implSeal((input: Record<string, unknown>, seal) => {
+    const result = ShapeSchema["~standard"].validate(input);
+    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
+    return result.issues ?? seal(input as typeof ShapeSchema.infer);
+  })
   .build();
 
-Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // readonly ArkError[]
+Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // readonly StandardSchemaV1.Issue[]
 ```
 
 The `seal` that the enum's `.implSeal` receives selects the variant and runs that variant's seal. A

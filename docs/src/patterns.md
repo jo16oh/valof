@@ -54,9 +54,11 @@ passes the whole payload to your seal, so the schema also runs on the subtrees t
 touch. If your seal returns subtrees that the schema rebuilt, a dependency array detects a change
 where nothing changed.
 
-Check the input with the schema's type guard, such as `allows` in [ArkType](https://arktype.io):
+Check the input with the schema, and ignore the schema's output. This helper takes a schema from any
+library that implements [Standard Schema](https://standardschema.dev):
 
 ```ts
+import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { type } from "arktype";
 import { Val } from "valof";
 
@@ -64,11 +66,15 @@ type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 declare function ok<T>(value: T): Result<T, never>;
 declare function err<E>(error: E): Result<never, E>;
 // ---cut---
-type Schema<T> = { (input: unknown): T | type.errors; allows(input: unknown): input is T };
-
-function bySchema<T>(schema: Schema<T>) {
-  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V, type.errors> =>
-    schema.allows(input) ? ok(seal(input)) : err(schema(input) as type.errors);
+function bySchema<T>(schema: StandardSchemaV1<T, T>) {
+  return <V>(
+    input: Record<string, unknown>,
+    seal: (payload: T) => V,
+  ): Result<V, readonly StandardSchemaV1.Issue[]> => {
+    const result = schema["~standard"].validate(input);
+    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
+    return result.issues ? err(result.issues) : ok(seal(input as T));
+  };
 }
 
 const UserSchema = type({ "+": "reject", name: "string", age: "number.integer >= 0" });
@@ -76,22 +82,22 @@ type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
 
 User.seal({ name: "alice", age: 20 }); // Ok(…)
-User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // Err(…), "admin must be removed"
-User.seal({ name: "alice", age: -1 }); // Err(…), "age must be non-negative"
+User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // Err(…), "must be removed"
+User.seal({ name: "alice", age: -1 }); // Err(…), "must be non-negative"
 ```
 
-In Valibot the type guard is `v.is`, and in Zod it is `schema.validate`. We recommend ArkType or
-[Typia](https://typia.io), because both validate the input without copying it.
+We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io), because both validate the
+input without copying it.
 
 To [normalize in the seal](custom-constructors.md#normalize-in-the-seal), replace only the fields
 that need it, as in `seal({ ...input, name: input.name.trim() })`. The other subtrees keep their
 identity.
 
-To drop undeclared keys, run a schema that declares `"+": "delete"` before `seal`, in an
+To drop undeclared keys, run an ArkType schema that declares `"+": "delete"` before `seal`, in an
 [`.implAssoc`](custom-constructors.md#define-other-constructors-with-implassoc) member. Such a
 schema rebuilds the object, even where there is nothing to drop, so do not return its output from
 the seal. The seal that `bySchema` builds keeps undeclared keys where its schema declares
-`"+": "delete"`, because `allows` accepts them.
+`"+": "delete"`, because it ignores the schema's output.
 
 ## Return payloads across serialization boundaries
 
