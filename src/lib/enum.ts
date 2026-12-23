@@ -63,6 +63,7 @@ import {
   type CallBuildFirst,
   type CompanionMembers,
   type Complete,
+  type RawOf,
   type Checked,
   type Code,
   type Fits,
@@ -701,7 +702,7 @@ type CreateMethod<E extends AnyEnum, N extends keyof VariantsOf<E>, C, R> = [C] 
  * The seal takes the tag, which `create` writes. `patch` cannot reach it, the way `Unpatchable`
  * excludes a key from `patch`.
  *
- * {@link PrivateSeal} takes `seal` off alone. The default `create` mints the tag and generates
+ * {@link PrivateSeal} removes `seal` and `fromRaw`, and keeps `create`. The default `create` mints the tag and generates
  * nothing else a caller could forge. {@link PrivateCreate} takes `create` off, the default one or
  * one `.implCreate` registered.
  *
@@ -773,7 +774,7 @@ export type Frame<
   Sealed<E, N, At<VM, N, "seal">>,
   At<VM, N, "create">,
   At<VM, N, "members", Record<never, never>>,
-  At<VM, N, "assoc", Record<never, never>>
+  At<VM, N, "assoc", Record<never, never>> & At<VM, N, "raw", Record<never, never>>
 >;
 
 // Why `build` rejects the chain: a trait that the enum, or a variant on its own, declares and does not
@@ -953,7 +954,8 @@ export type Unimplemented<Tr, Done, N = TraitNames<Tr>> = N extends Done
 /** The names one variant's members and `implAssoc` took, which a later step may not take again. */
 type VariantNames<VM, N extends string> =
   | keyof At<VM, N, "members", Record<never, never>>
-  | keyof At<VM, N, "assoc", Record<never, never>>;
+  | keyof At<VM, N, "assoc", Record<never, never>>
+  | keyof At<VM, N, "raw", Record<never, never>>;
 
 /** What `seal` on the enum hands back once it selects a variant: that variant's seal's return. */
 type Dispatched<E extends AnyEnum, VM> = {
@@ -1031,7 +1033,7 @@ export type PluginSeal<S extends (...args: never[]) => unknown, F> = [F] extends
 // where
 // they depend on `B`, `use`'s return type stays unresolved and compares different from its own
 // declaration.
-export type VariantAdded<N extends string, B extends Additions> = {
+export type VariantAdded<N extends string, B extends Additions, O extends Options> = {
   [K in `${N}:seal`]: Or<B["seal"], unknown>;
 } & { [K in `${N}:create`]: Or<B["creator"], unknown> } & {
   [K in `${N}:members`]: B["members"];
@@ -1041,7 +1043,7 @@ export type VariantAdded<N extends string, B extends Additions> = {
   [K in `${N}:assoc`]: [Extract<StepsOf<B>, "implTrait" | "implAssoc">] extends [never]
     ? unknown
     : B["assoc"];
-};
+} & { [K in `${N}:raw`]: RawOf<O, B> };
 
 /**
  * One variant's steps on the builder, `.Circle.implSeal(…)`: the steps `Val.companion` takes, in
@@ -1088,7 +1090,7 @@ export type VariantSteps<
           PluginSeal<VariantSealImpl<E, N>, B["seal"]>
         >
       >,
-  ) => EnumBuilder<E, O, VM & VariantAdded<N, B>, M, N>;
+  ) => EnumBuilder<E, O, VM & VariantAdded<N, B, O>, M, N>;
 } & ([Extract<S, "impl" | "implTrait" | "implAssoc">] extends [never]
   ? ("implSeal" extends S
       ? unknown

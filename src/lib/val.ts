@@ -1311,7 +1311,7 @@ export declare class UnpatchablePhantom<K extends string> {
 }
 
 /**
- * Takes `seal` off the companion. `create` and `patch` still go through it.
+ * Removes `seal` and `fromRaw` from the companion. `create` and `patch` still go through the seal.
  *
  * For a type whose `create` generates what a caller must not pass, such as an id: with `seal`
  * public, `User.seal({ id: "forged", … })` would make one.
@@ -1589,6 +1589,13 @@ export type PluginSeal<V extends AnyVal, F> = [F] extends [(...args: infer A) =>
   ? CheckedSeal<V, A, R>
   : unknown;
 
+/** The `fromRaw` a plugin registered. `PrivateSeal` removes it, because it builds the Val from outside, as `seal` does. */
+export type RawOf<O extends Options, B extends Additions> = [
+  Extract<O[number], PrivateSeal>,
+] extends [never]
+  ? B["raw"]
+  : Record<never, never>;
+
 /** The steps a companion has taken. The first two are the first half of the chain. */
 type Taken = "implSeal" | "implCreate" | "impl" | "implTrait" | "implAssoc";
 
@@ -1630,7 +1637,7 @@ export type CompanionBuilder<
    */
   build: Build<MissingOf<V, T>, Companion<V, T, N, F, O, A>>;
 } & ([Extract<D, "impl" | "implTrait" | "implAssoc">] extends [never]
-  ? FirstHalf<V, N, F, O, D>
+  ? FirstHalf<V, N, F, O, D, A>
   : unknown) &
   ("impl" extends D
     ? unknown
@@ -1706,7 +1713,7 @@ export type CompanionBuilder<
       O,
       T & B["members"],
       D | StepsOf<B>,
-      A & B["assoc"]
+      A & B["assoc"] & RawOf<O, B>
     >;
   } & (CanDeclareTrait<V> extends true
     ? {
@@ -1731,7 +1738,14 @@ export type CompanionBuilder<
  * The steps that set up the gates. A step already taken is gone, and one written too late takes
  * the reason as its parameter.
  */
-type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("implSeal" extends D
+type FirstHalf<
+  V extends AnyVal,
+  N,
+  F,
+  O extends Options,
+  D extends Taken,
+  A,
+> = ("implSeal" extends D
   ? unknown
   : {
       /**
@@ -1763,22 +1777,23 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
         // parameter take the type of its default. The second is for a function whose type is a type
         // parameter, as in `<F extends (id: string) => SeedOf<User>>(f: F) => ….implCreate(f)`.
         // `CheckedCreate` stays deferred for it, so the first signature rejects it. The second one's
-        // `(...args: A) => SourceOf<V>` is there for the error, which names the missing field.
+        // `(...args: P) => SourceOf<V>` is there for the error, which names the missing field.
         implCreate: {
           <G extends (...args: never[]) => SourceOf<V>>(
             create: CheckedCreate<SourceOf<V>, G>,
-          ): CompanionBuilder<V, G, F, O, Record<never, never>, D | "implCreate">;
-          <A extends readonly unknown[], R>(
-            create: ((...args: A) => R) &
-              ((...args: A) => SourceOf<V>) &
+          ): CompanionBuilder<V, G, F, O, Record<never, never>, D | "implCreate", A>;
+          <P extends readonly unknown[], R>(
+            create: ((...args: P) => R) &
+              ((...args: P) => SourceOf<V>) &
               CheckedReturn<SourceOf<V>, R>,
           ): CompanionBuilder<
             V,
-            (...args: A) => unknown,
+            (...args: P) => unknown,
             F,
             O,
             Record<never, never>,
-            D | "implCreate"
+            D | "implCreate",
+            A
           >;
         } & {
           /**
@@ -1788,7 +1803,7 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
            */
           noseal: <G extends AnyFn>(
             create: Argumentless<SourceOf<V>, G>,
-          ) => CompanionBuilder<V, Unsealed, F, O, Record<never, never>, D | "implCreate">;
+          ) => CompanionBuilder<V, Unsealed, F, O, Record<never, never>, D | "implCreate", A>;
         };
       });
 
@@ -1830,38 +1845,28 @@ export const equals: <V extends AnyVal>(a: V, b: NoInfer<V>) => boolean = functi
   if (a === b) return true;
   // `-0` and `0` are already equal via `===`, which matches JSON round-tripping
   // (`JSON.stringify(-0)` is `"0"`), so only NaN is left to handle.
-  if (typeof a === "number" && typeof b === "number") {
-    return Number.isNaN(a) && Number.isNaN(b);
-  }
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
-    return false;
-  }
+  if (!isObject(a) || !isObject(b)) return Number.isNaN(a) && Number.isNaN(b);
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
 
-  const aIsArray = Array.isArray(a);
-  if (aIsArray !== Array.isArray(b)) return false;
-
-  if (aIsArray) {
-    const x = a as readonly unknown[];
-    const y = b as readonly unknown[];
-    if (x.length !== y.length) return false;
-    for (let i = 0; i < x.length; i++) {
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  if (Array.isArray(a)) {
+    if (a.length !== y["length"]) return false;
+    for (let i = 0; i < a.length; i++) {
       if (!equals(x[i], y[i])) return false;
     }
     return true;
   }
 
-  const x = a as Record<string, unknown>;
-  const y = b as Record<string, unknown>;
-  const xKeys = Object.keys(x).filter((k) => x[k] !== undefined);
-  const yKeys = Object.keys(y).filter((k) => y[k] !== undefined);
-  if (xKeys.length !== yKeys.length) return false;
-
-  for (const k of xKeys) {
-    if (!Object.hasOwn(y, k)) return false;
-    if (!equals(x[k], y[k])) return false;
-  }
-  return true;
+  const keys = definedKeys(x);
+  return (
+    keys.length === definedKeys(y).length &&
+    keys.every((k) => Object.hasOwn(y, k) && equals(x[k], y[k]))
+  );
 };
+
+const definedKeys = (value: Record<string, unknown>): string[] =>
+  Object.keys(value).filter((k) => value[k] !== undefined);
 
 // Public callers compare Vals. Custom-seal checks compare snapshots whose children are unknown.
 const equalsUnknown = equals as (a: unknown, b: unknown) => boolean;
@@ -2029,7 +2034,7 @@ const deepCopy = (owning: boolean) => {
  * new identity for anything memoized on it.
  */
 const owned = deepCopy(true);
-const own = <T>(value: T): T => owned(value, true);
+export const own = <T>(value: T): T => owned(value, true);
 
 /**
  * Gives a production-adopted graph the same ownership index a copied graph gets eagerly.
@@ -2053,7 +2058,7 @@ const indexAdopted = (root: object): void => {
 };
 
 /** Adopt a caller-owned payload. Development validates and freezes every node before returning. */
-const adopt = <T>(value: T): T => {
+export const adopt = <T>(value: T): T => {
   if (!isObject(value)) return value;
   if (Owned.has(value)) return own(value);
 

@@ -112,8 +112,21 @@ export interface Additions {
   creator: unknown;
   members: unknown;
   assoc: unknown;
+  raw: unknown;
   traits: unknown;
   steps: unknown;
+}
+
+// The `fromRaw` that `schema` registers.
+export interface FromRaw<I, R> {
+  /**
+   * Runs the schema and brands its output, without checking the output again. Returns what the seal
+   * returns.
+   */
+  fromRaw: ((input: I) => R) & {
+    /** The same, without copying the schema's output. */
+    nocopy: (input: I) => R;
+  };
 }
 
 // The `Additions` before the first step.
@@ -125,9 +138,15 @@ export interface Nothing<S extends BuilderState> {
   creator: undefined;
   members: None;
   assoc: None;
+  // Apart from `assoc`, because `fromRaw` leaves the first half of the chain open, and
+  // `PrivateSeal` removes it.
+  raw: None;
   traits: never;
   steps: never;
 }
+
+// The names a plugin's steps took.
+export type NamesIn<A extends Additions> = keyof A["members"] | keyof A["assoc"] | keyof A["raw"];
 
 export type Put<A extends Additions, Change> = {
   [K in keyof Additions]: K extends keyof Change ? Change[K] : A[K];
@@ -287,11 +306,11 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
   impl: <M extends { [key: string]: ((value: S["val"], ...rest: any[]) => unknown) | NonFn }>(
     fns: (
       supplied: NoInfer<Supplied<S, A>>,
-    ) => Grown<keyof A["members"] | keyof A["assoc"], M> & Arity<M> & ThisType<undefined>,
+    ) => Grown<NamesIn<A>, M> & Arity<M> & ThisType<undefined>,
   ) => Steps<S, Put<A, { members: A["members"] & M; steps: A["steps"] | "impl" }>>;
   /** Implements a trait the Val declares. */
   implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, S["val"]>>(
-    trait: [keyof MembersOf<Tr> & (keyof A["members"] | keyof A["assoc"])] extends [never]
+    trait: [keyof MembersOf<Tr> & NamesIn<A>] extends [never]
       ? Complete<Tr, G>
       : "another member already answers to one of these names",
     ...impl: Passes<Tr, G, I, Supplied<S, A>>
@@ -310,7 +329,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
   implAssoc: <M extends Record<string, unknown>>(
     fns: (
       supplied: NoInfer<Supplied<S, A>>,
-    ) => Grown<keyof A["members"] | keyof A["assoc"], M> & LooseArity<M> & ThisType<undefined>,
+    ) => Grown<NamesIn<A>, M> & LooseArity<M> & ThisType<undefined>,
   ) => Steps<S, Put<A, { assoc: A["assoc"] & M; steps: A["steps"] | "implAssoc" }>>;
   /** Applies another plugin. */
   use: <B extends Additions>(
@@ -330,7 +349,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
       >,
       B
     > &
-      NoInfer<Pluggable<B, A["steps"], keyof A["members"] | keyof A["assoc"], unknown, unknown>>,
+      NoInfer<Pluggable<B, A["steps"], NamesIn<A>, unknown, unknown>>,
   ) => Steps<
     S,
     {
@@ -341,6 +360,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
       creator: Or<B["creator"], A["creator"]>;
       members: A["members"] & B["members"];
       assoc: A["assoc"] & B["assoc"];
+      raw: A["raw"] & B["raw"];
       traits: A["traits"] | B["traits"];
       steps: A["steps"] | B["steps"];
     }
@@ -368,7 +388,7 @@ export type Pluggable<
   ? unknown
   : ["implSeal" extends B["steps"] ? Before : never] extends [never]
     ? ["implCreate" extends B["steps"] ? Exclude<Before, "implSeal"> : never] extends [never]
-      ? [Clashing<keyof B["members"] | keyof B["assoc"], Names>] extends [never]
+      ? [Clashing<NamesIn<B>, Names>] extends [never]
         ? [B["traits"]] extends [Declared]
           ? Seal
           : Invalid<"the type does not declare a trait this plugin implements">
