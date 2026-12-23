@@ -493,6 +493,9 @@ the rules could not be stated in one sentence. One rule gives one message:
 only null can share a field with a Val; declare an Enum
 ```
 
+**2026-12-24: the message names `undefined` too.** The rule has allowed `Dollar | undefined` as a field since
+2026-11-17 (§3.5), so the message now starts with "only null and undefined can share a field with a Val".
+
 - **What it newly rejects.** `Mode | "none"` (`Mode` a `Val<…, "on" | "off">`), `Dollar | string` and `Dollar[] | number[]` were
   allowed. `Size | string` (`Size` a `Val<…, "s" | "m" | "l">`) and `Zero | number` (`Zero` a
   `Val<…, 0>`) passed through a hole, since `Beside` rejected a primitive only where the Val's
