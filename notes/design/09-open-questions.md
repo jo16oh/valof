@@ -7,7 +7,6 @@
   - **A schema that changes a type to a related one is accepted,** as from `string` to `"a"`, because TypeScript infers the
     common supertype. No unsound case was found, since the output is ignored. Inferring the two apart and comparing them
     rejects it, for 0.2 kB of declarations
-  - **A `string` schema on a `string | number` payload is rejected,** though a seal may validate more than the payload
   - **A schema that does not fit the payload fails with the message about "one function taking the payload",** as a
     hand-written seal does. A message of its own put the core budget 25 instantiations over
 

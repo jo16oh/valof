@@ -77,6 +77,8 @@ Where `to` is passed, a type error of the seal and a `.d.ts` show the Val expand
 signatures were tried, and none changed that. A schema that does not fit the declaration fails with `CheckedSeal`'s message about "one
 function taking the payload", as a hand-written seal does, and the mismatched property is further down the message.
 
+- **Rejected: accept a `string` schema on a `string | number` payload, 2026-12-23** (user). The payload's type is normally
+  inferred from the schema, so the two do not differ
 - **Rejected: `.implSeal.bySchema(schema)` and `.implSeal.bySchema.map(schema, toResult)`.** They read best, but a builder method
   costs size to those who do not use it: `Val.companion` went from 1.27 to 1.38 kB, over its 1.30 kB budget, and `index.d.ts`
   from 127.65 to 128.88 kB (measured with types for `Val` only, not yet for `Enum`)
