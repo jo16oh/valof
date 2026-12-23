@@ -434,10 +434,14 @@ describe("a plugin is checked as the same steps by hand", () => {
       })),
     );
     Val.Record.companion<Axes>().use((b) =>
-      b.impl(({ has }) => ({
-        right: (self) => has(self, "x"),
+      b.impl(({ has, set, delete: remove }) => ({
+        right: (self) => has(remove(set(self, "x", 1), "y"), "x"),
         // @ts-expect-error there is no key `z`
         wrong: (self) => has(self, "z"),
+        // @ts-expect-error nor in `set`
+        wrongSet: (self) => set(self, "z", 1),
+        // @ts-expect-error nor in `delete`
+        wrongDelete: (self) => remove(self, "z"),
       })),
     );
   });
@@ -459,6 +463,36 @@ describe("a plugin is checked as the same steps by hand", () => {
 
     expect(Checked.parse([["a", 1]])).toEqual({ a: 1 });
     expect(Checked.parse([["a", "1"]])).toBeUndefined();
+  });
+
+  test("a plugin's seal passes a key Val's keys on as it received them, or as entries", () => {
+    type Id = Val<"PluginId", string>;
+    type Ranks = Val.Record<"PluginRanks", Id, number>;
+    const ranks = Val.Record.companion<Ranks>();
+    const id = Val.of<Id>("a");
+
+    expect(
+      ranks
+        .use(result)
+        .build()
+        .fromEntries([[id, 1]]),
+    ).toEqual(ok({ a: 1 }));
+    const Fixed = ranks.use((b) => b.implSeal((_, seal) => seal([[id, 2]]))).build();
+    expect(Fixed.fromEntries([])).toEqual({ a: 2 });
+    ranks.use((b) => b.implSeal((_, seal) => seal({})));
+    const held = ranks.build().fromEntries([[id, 3]]);
+    expect(
+      ranks
+        .use((b) => b.implSeal((_, seal) => seal(held)))
+        .build()
+        .fromEntries([]),
+    ).toBe(held);
+    ranks.use((b) =>
+      b.implSeal((value: Record<string, unknown>, seal) =>
+        // @ts-expect-error the key Val's seal did not run on the keys
+        seal(value as Record<string, number>),
+      ),
+    );
   });
 
   test("`noseal` takes a function with no arguments", () => {

@@ -343,6 +343,32 @@ describe("schema on a record", () => {
     expectTypeOf(Table.fromRaw({})).toEqualTypeOf<SchemaResult<Prices>>();
     expectTypeOf(Table.fromEntries([])).toEqualTypeOf<SchemaResult<Prices>>();
   });
+
+  test("takes a schema whose output holds the key Val's keys, and no other", () => {
+    type Id = Val<"Id", string>;
+    type Ranks = Val.Record<"Ranks", Id | "all", number>;
+    const ranks = Val.Record.companion<Ranks>();
+    const typed = <O>() => outputs({ a: 1 }) as StandardSchema<Record<string, number>, O>;
+    const Ranks = ranks.use(schema(typed<Record<Id, number> & { all?: number }>())).build();
+
+    expect(Ranks.fromRaw({ a: 1 })).toEqual({ value: { a: 1 } });
+    expect(Ranks.fromEntries([[Val.of<Id>("a"), 1]])).toEqual({ value: { a: 1 } });
+    // @ts-expect-error -- the output's keys are plain strings
+    ranks.use(schema(typed<Record<string, number>>()));
+    // @ts-expect-error -- `b` is not a key
+    ranks.use(schema(typed<{ b: number }>()));
+    // @ts-expect-error -- nor in one member of a union
+    ranks.use(schema(typed<Record<Id, number> | Record<string, number>>()));
+    // @ts-expect-error -- the output may hold any key
+    ranks.use(schema(typed<{}>()));
+    // @ts-expect-error -- the values are strings
+    ranks.use(schema(typed<Record<Id, string>>()));
+
+    // The record itself, which a key Val holding literals needs.
+    type Mode = Val<"Mode", "on" | "off">;
+    type Switches = Val.Record<"Switches", Mode, number>;
+    Val.Record.companion<Switches>().use(schema(typed<Switches>()));
+  });
 });
 
 describe("schema inside a plugin", () => {

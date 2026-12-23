@@ -2763,13 +2763,7 @@ describe("Val.Record", () => {
     expect(switches.on).toBe(1);
     expectTypeOf(switches.off).toEqualTypeOf<number | undefined>();
     expectTypeOf<PayloadOf<Switches>>().toEqualTypeOf<{ on?: number; off?: number }>();
-    expectTypeOf<SeedOf<Switches>>().toEqualTypeOf<{
-      readonly on?: number;
-      readonly off?: number;
-    }>();
-    // @ts-expect-error a key the Val does not hold
-    const stray: SeedOf<Switches> = { x: 1 };
-    expect(stray).toBeDefined();
+    expectTypeOf<SeedOf<Switches>["off"]>().toEqualTypeOf<number | undefined>();
 
     type Ranks = Val.Record<"RecordOpenRanks", ArticleId, number>;
     expectTypeOf<PayloadOf<Ranks>>().toEqualTypeOf<{ [x: string]: number | undefined }>();
@@ -2777,13 +2771,102 @@ describe("Val.Record", () => {
     const ranks = Val.Record.companion<Ranks>().build().fromEntries([]);
     // @ts-expect-error a plain string is not an ArticleId
     expect(ranks["x"]).toBeUndefined();
-    // A plain string that matches a pattern the key Val holds is not a key either.
-    type Header = Val<"RecordHeader", "a" | `x-${string}`>;
-    type Headers = Val.Record<"RecordHeaders", Header, number>;
-    const listed: SeedOf<Headers> = { a: 1 };
-    // @ts-expect-error a plain string is not a Header
-    const matched: SeedOf<Headers> = { "x-a": 1 };
-    expect([listed, matched]).toHaveLength(2);
+  });
+
+  test("a seal passes a key Val's keys on as it received them, or as entries it sealed", () => {
+    type Email = Val<"RecordEmail", string>;
+    const Email = Val.companion<Email>()
+      .implSeal((text, seal) => (text.includes("@") ? seal(text) : undefined))
+      .build();
+    type Ranks = Val.Record<"RecordSealedRanks", Email, number>;
+    const ranks = Val.Record.companion<Ranks>();
+
+    const Normalized = ranks
+      .implSeal((input: Record<string, unknown>, seal) => {
+        const entries: [Email, number][] = [];
+        for (const [key, value] of Object.entries(input)) {
+          const email = Email.seal(key.toLowerCase());
+          if (!email || typeof value !== "number") return undefined;
+          entries.push([email, value]);
+        }
+        return seal(entries);
+      })
+      .build();
+    expect(Normalized.fromEntries([["A@x", 1]])).toEqual({ "a@x": 1 });
+    expect(Normalized.fromEntries([["a", 1]])).toBeUndefined();
+    expect(
+      ranks
+        .implSeal((_, seal) => seal(new Map()))
+        .build()
+        .fromEntries([]),
+    ).toEqual({});
+
+    ranks.implSeal((received, seal) => {
+      // Read as the values the record holds, not as `any`.
+      expectTypeOf(Object.entries(received)).toEqualTypeOf<[string, number][]>();
+      expectTypeOf(Object.values(received)).toEqualTypeOf<number[]>();
+      return seal(received);
+    });
+    ranks.implSeal((received: SeedOf<Ranks>, seal) => seal(received));
+    ranks.implSeal((received: SeedOf<Ranks> | undefined, seal) => seal(received ?? {}));
+    ranks.implSeal((_, seal) => seal(Val.Record.companion<Ranks>().build().fromEntries([])));
+
+    const raw: Record<string, number> = { a: 1 };
+    // TypeScript lets a plain string key through here.
+    const typed: Record<Email, number> = raw;
+    ranks.implSeal((received, seal) => {
+      // @ts-expect-error `Email.seal` did not run on the keys
+      seal(raw);
+      // @ts-expect-error a `Record<Email, number>` may hold keys that `Email.seal` did not check
+      seal(typed);
+      // @ts-expect-error `Email.seal` did not run on the key the spread adds
+      // oxlint-disable-next-line typescript/no-misused-spread -- the case under test
+      seal({ ...received, a: 1 });
+      // @ts-expect-error `Email.seal` did not run on the entry's key
+      seal([["a", 1]]);
+      return seal(received);
+    });
+  });
+
+  test("a seal takes no payload whose keys another Val sealed, and reads one deep-readonly", () => {
+    type First = Val<"RecordFirstKey", string>;
+    type Second = Val<"RecordSecondKey", string>;
+    type Lists = Val.Record<"RecordFirst", First, { a: number[] }>;
+    type Others = Val.Record<"RecordSecond", Second, { a: number[] }>;
+    Val.Record.companion<Lists>().implSeal((lists, seal) => {
+      // @ts-expect-error the payload is read-only at every depth
+      Object.values(lists)[0]?.a.push(1);
+      // @ts-expect-error `Second`'s seal ran on the keys, not `First`'s
+      return seal({} as SeedOf<Others>);
+    });
+  });
+
+  test("a seal passes a literal that a key Val holds on as an entry the Val sealed", () => {
+    type Mode = Val<"RecordSealedMode", "on" | "off">;
+    type Switches = Val.Record<"RecordSealedSwitches", Mode | "all", number>;
+    Val.Record.companion<Switches>().implSeal((switches, seal) => {
+      expectTypeOf(switches.on).toEqualTypeOf<number | undefined>();
+      // @ts-expect-error `Mode`'s seal did not run on the key
+      seal({ on: 1 });
+      return switches.all
+        ? seal(switches)
+        : seal([
+            [Val.of<Mode>("on"), 1],
+            ["all", 2],
+          ]);
+    });
+  });
+
+  test("a seal of a record with string keys takes entries too", () => {
+    const Half = Val.Record.companion<Prices>()
+      .implSeal((prices, seal) => seal(Object.entries(prices).slice(0, 1)))
+      .build();
+    expect(
+      Half.fromEntries([
+        ["apple", apple],
+        ["fig", fig],
+      ]),
+    ).toEqual({ apple });
   });
 
   test("`set` compares with `Object.is`", () => {

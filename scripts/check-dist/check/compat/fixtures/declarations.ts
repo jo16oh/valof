@@ -13,6 +13,7 @@ import {
   type PrivateCreate,
   type PrivateSeal,
   type Rec,
+  type SeedOf,
   type Self,
   type Unpatchable,
   type VariantsOf,
@@ -117,6 +118,17 @@ export const named = Name.seal({ text: "a" });
 export type Prices = Val.Record<"Prices", string, number>;
 export const Prices = Val.Record.companion<Prices>().implSeal(sealing()).build();
 export const priced = Prices.fromEntries([["a", 1]]);
+export type Sku = Val<"Sku", string>;
+export type Stock = Val.Record<"Stock", Sku, number>;
+export const Stock = Val.Record.companion<Stock>()
+  .implSeal((stock, seal) => ({ received: stock, sealed: seal(stock) }))
+  .build();
+export const stocked = Stock.fromEntries([]);
+// The published types keep the key Val a payload was sealed with.
+export type Isbn = Val<"Isbn", string>;
+declare const books: SeedOf<Val.Record<"Books", Isbn, number>>;
+// @ts-expect-error the keys are sealed by `Isbn`, not by `Sku`
+export const shelved: SeedOf<Stock> = books;
 export type Titled = Val<"Titled", { id: string }, Greetable>;
 export const Titled = Val.companion<Titled>().implSeal(sealing()).implTrait(Greetable).build();
 export const titled = Titled.seal({ id: "a", name: "alice" });
