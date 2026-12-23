@@ -425,6 +425,43 @@ intersected with the brand, so the value, its seal and `PayloadOf` were all `{}`
 - **Cost.** core 13,374 → 13,466, trait 27,977 → 28,056, enum 59,569 → 59,623 instantiations, `index.d.ts` 126.10 → 126.71 kB.
   The keys of the value and of the seal, the pattern test included, cost 58 in core, and those of `PayloadOf` 34. Testing `string extends K` first, to skip a key that is not a Val, cost 8 more
 
+### A key Val's seal runs on every key, 2026-12-24
+
+TypeScript assigns a `Record<string, V>` to a record keyed by a branded string, anywhere in the code. The default seal took such an
+object, so a key that `Email.seal` rejects became an `Email`. It also took a variable typed `{ a: string }` as a record of numbers, because
+the key `a` does not match the branded index signature, so TypeScript never compares its value.
+
+```ts
+Val.Record.companion<Scores>().implSeal(
+  (input: Record<string, unknown>, seal) => seal(input as Record<string, number>), // was accepted
+);
+```
+
+- **The payload of a record keyed by a Val carries a mark, `SealedKeys`.** The default seal takes the marked object the custom seal received,
+  a sealed record of the same type, or entries. `{}` passes too, since it holds no key. A spread drops the mark, because it drops a protected field. An entry's key is a `readonly [K, V]`
+  element, where TypeScript does check the brand
+- **The default seal of every record takes entries.** At run time the companion cannot tell whether the key is a Val. The default seal folds a value that has
+  `Symbol.iterator`, which no record has
+- **The mark has a `string` index signature.** Without one, `Object.entries` of the payload reads each value as `any`, as it does from any
+  class instance
+- **The mark is protected, not private.** Declaration emit erases the type of a private field, and in the published types a payload with
+  another key Val would fit
+- **A key Val that holds literals is marked too.** `seal({ on: 1 })` is rejected, because `Mode.seal` did not run
+- **`fromEntries` still takes `string` keys where the seal takes a `Record<string, unknown>`.** That seal can pass the default seal only keys that are already sealed
+- **`schema`** compares the output's keys with the key type and its values with the value type, because no output carries the mark. Each member of a union is
+  compared. An object type cannot keep the brand on a literal key, so a record whose key Val holds literals takes only a schema whose output is the
+  record itself. A seal that passes entries is the other way
+- **What stays open.** A spread of a type parameter keeps the mark, because TypeScript types it as `T & { a: number }`. A schema can return a
+  `Record<string, number>` where it declares a `Record<Email, number>`, since its output carries no mark
+- **A read of a key the payload does not list is no longer an error in a custom seal,** because of the `string` index signature
+- **Breaking change.** On a record keyed by a Val, a custom seal that builds a new object, or that takes a wider type such as `Record<string, unknown>`, must pass entries instead. A seal that takes the record's own payload and passes it to the default seal does not change
+- **Rejected: the default seal takes entries alone.** Every seal that passes the object it received to the default seal would change, and would have to seal each key again
+- **Rejected: check the keys of the argument's type (`keyof`) in the default seal.** It needs no change at run time, but a variable
+  typed `Record<Email, number>` that was assigned a `Record<string, number>` still passes, and so does `{ on: 1 }` on a record keyed by `Mode`. A generic plugin could not call its own seal,
+  because the check stays unresolved in it
+- **Rejected: `fromEntries` takes keys typed `K` even where the seal takes any object.** A seal that rebuilds the object would still pass unsealed keys
+- **Cost.** core 13,934 → 13,970, trait 28,739 → 28,772 instantiations, `index.d.ts` 149.54 → 151.34 kB. A production bundle that holds `Val.Record.companion` grows by about 40 B gzipped. The others do not change
+
 ## 3.6 Forbid unions of objects
 
 `patch` merges into the node that already exists. With a different variant, there is nothing to merge into, and the old variant's keys remain.

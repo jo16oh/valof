@@ -87,6 +87,8 @@ path (§15.3) would force a raise anyway.
 
 **The declaration budget goes to 150 kB, from 146 kB, 2026-12-24.** `schema` (§22) takes `index.d.ts` from 145.93 to 149.54 kB.
 
+**The declaration budget goes to 152 kB, from 150 kB, 2026-12-24.** The check on a key Val's keys (§3 "A key Val's seal runs on every key") takes `index.d.ts` from 149.54 to 151.34 kB.
+
 ## 18.4 The `internal/*` that users' declaration output references, 2026-10-25
 
 **With `declaration: true`, exporting a companion was enough to make a user's declaration output

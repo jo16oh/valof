@@ -252,6 +252,65 @@ To take data from outside, register a seal that takes a `Record<string, unknown>
 entries with any string key and any value, and the seal has to check each value. Where the record's
 key type is narrower than `string`, the seal has to check each key too.
 
+Where the key is a Val, such a seal passes entries to the default seal, with each key sealed by that
+Val's companion:
+
+```ts
+import { Val } from "valof";
+
+type Email = Val<"Email", string>;
+const Email = Val.companion<Email>()
+  .implSeal((text, seal) => (text.includes("@") ? seal(text) : undefined))
+  .build();
+// ---cut---
+type Scores = Val.Record<"Scores", Email, number>;
+const Scores = Val.Record.companion<Scores>()
+  .implSeal((input: Record<string, unknown>, seal): Scores | undefined => {
+    const entries: [Email, number][] = [];
+    for (const [key, score] of Object.entries(input)) {
+      const email = Email.seal(key);
+      if (!email || typeof score !== "number") return undefined;
+      entries.push([email, score]);
+    }
+    return seal(entries);
+  })
+  .build();
+
+Scores.fromEntries([["alice@example.com", 1]]); // { "alice@example.com": 1 }
+Scores.fromEntries([["alice", 1]]); // undefined
+```
+
+A seal that takes the record's own payload can pass it to the default seal:
+`.implSeal((scores, seal) => seal(scores))`.
+
+With [`schema`](#schema-libraries), the schema's output must be a `Record<Email, number>`, so the
+schema calls `Email.seal` on each key:
+
+```ts
+import { type } from "arktype";
+import { schema, Val } from "valof";
+
+type Email = Val<"Email", string>;
+const Email = Val.companion<Email>()
+  .implSeal((text, seal) => (text.includes("@") ? seal(text) : undefined))
+  .build();
+type Scores = Val.Record<"Scores", Email, number>;
+// ---cut---
+const ScoresSchema = type("Record<string, number>").pipe((scores, ctx) => {
+  const sealed: Record<Email, number> = {};
+  for (const [key, score] of Object.entries(scores)) {
+    const email = Email.seal(key);
+    if (!email) return ctx.error("keyed by email addresses");
+    sealed[email] = score;
+  }
+  return sealed;
+});
+const Scores = Val.Record.companion<Scores>().use(schema(ScoresSchema)).build();
+
+Scores.fromRaw({ "alice@example.com": 1 }); // { value: … }
+Scores.fromRaw({ alice: 1 }); // { issues: […] }
+```
+
 A record cannot reference itself with `Rec`. Put the record in a Val's field, and reference that
 Val:
 
