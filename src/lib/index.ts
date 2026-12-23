@@ -19,3 +19,7 @@ export type { VariantOptions, SealedPayload, VariantOf, VariantsOf } from "./enu
 export { Trait } from "./trait.ts";
 
 export type { Dyn, Final, Impl, Self } from "./trait.ts";
+
+export { withSchema } from "./schema.ts";
+
+export type { SchemaIssue, SchemaResult } from "./schema.ts";

@@ -57,6 +57,12 @@ const SUITE = Suite.seal([
     budget: 256,
   }),
   Bundle.seal({
+    name: "Schema",
+    base: false,
+    imports: Imports.fromEntries([["./dist/index.js", ["withSchema"]]]),
+    budget: 256,
+  }),
+  Bundle.seal({
     name: "Trait",
     base: false,
     imports: Imports.fromEntries([["./dist/index.js", ["Trait.companion"]]]),
@@ -80,7 +86,10 @@ const SUITE = Suite.seal([
     name: "All",
     base: false,
     imports: Imports.fromEntries([
-      ["./dist/index.js", ["equals", "Val.of", "Val.unwrap", "Enum.companion", "Trait.companion"]],
+      [
+        "./dist/index.js",
+        ["equals", "withSchema", "Val.of", "Val.unwrap", "Enum.companion", "Trait.companion"],
+      ],
     ]),
     budget: 1024,
   }),
@@ -120,7 +129,7 @@ const TYPES_BUDGETS = TypesBudgets.seal({
       name: "index.d.ts",
       path: "dist/index.d.ts",
       description: "the published declarations, in bytes. what every consumer parses.",
-      budget: 128 * 1024,
+      budget: 132 * 1024,
     }),
     /** The plugin's declarations, which a config file in TypeScript loads. */
     TypesDeclaration.seal({
