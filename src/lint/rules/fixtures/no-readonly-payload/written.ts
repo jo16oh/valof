@@ -12,3 +12,5 @@ export type Span = Val<"Span", readonly [number, readonly number[]]>;
 export type Shelf = Val<"Shelf", { rows: (readonly string[])[]; pair: [x: readonly string[]] }>;
 export type Rest = Val<"Rest", [number, ...(readonly string[])[]]>;
 export type Named = Val<"Named", [n: number, ...rest: (readonly string[])[]]>;
+export type Stock = Val.Record.From<"Stock", { [key: string]: readonly string[] }>;
+export type Held = Val.Record.From<"Held", { readonly [key: string]: number }>;

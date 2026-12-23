@@ -2341,17 +2341,39 @@ describe("Val.Record", () => {
     Prices.set(prices, "fig", { amount: 2 });
   });
 
-  test("`From` declares a record from the type of a plain record", () => {
+  test("`From` declares a record from a record type with an index signature", () => {
     type Stock = Val.Record.From<"Stock", { [key: string]: number }>;
     expectTypeOf<Stock>().toEqualTypeOf<Val.Record<"Stock", string, number>>();
 
+    type Headers = Val.Record.From<"Headers", { [key: `x-${string}`]: Money }>;
+    expectTypeOf<Headers>().toEqualTypeOf<Val.Record<"Headers", `x-${string}`, Money>>();
+
+    type Sku = Val<"RecordSku", string>;
+    type BySku = Val.Record.From<"BySku", Record<Sku, number | null>>;
+    expectTypeOf<BySku>().toEqualTypeOf<Val.Record<"BySku", Sku, number | null>>();
+
+    interface Counts {
+      [key: string]: number;
+    }
+    type Tally = Val.Record.From<"Tally", Counts>;
+    expectTypeOf<Tally>().toEqualTypeOf<Val.Record<"Tally", string, number>>();
+  });
+
+  test("`From` rejects a record type that does not say what every entry holds", () => {
+    // @ts-expect-error listed keys are no index signature
     type Sizes = Val.Record.From<"Sizes", { s: number; l: number }>;
-    expectTypeOf<Sizes>().toEqualTypeOf<Val.Record<"Sizes", "s" | "l", number>>();
-
-    // A schema may type each key of a record as optional.
-    type Partial = Val.Record.From<"PartialSizes", { s?: number | undefined }>;
-    expectTypeOf<Partial>().toEqualTypeOf<Val.Record<"PartialSizes", "s", number>>();
-
+    // @ts-expect-error nor are they beside one
+    type Mixed = Val.Record.From<"Mixed", { id: number; [key: `x-${string}`]: number }>;
+    // @ts-expect-error a union loses the keys that one member lacks
+    type Either = Val.Record.From<"Either", Record<string, number> | Record<string, string>>;
+    // @ts-expect-error a record's keys are strings
+    type Numbered = Val.Record.From<"Numbered", Record<number, number>>;
+    // @ts-expect-error a numeric key beside a string one would be dropped
+    type Partly = Val.Record.From<"Partly", { a: number; 1: number }>;
+    // @ts-expect-error a primitive cannot be intersected with an object type
+    type Tagged = Val.Record.From<"Tagged", Record<string & { __b: 1 }, number>>;
+    // @ts-expect-error a record's value cannot be undefined
+    type Holes = Val.Record.From<"Holes", { [key: string]: number | undefined }>;
     // @ts-expect-error an array is no record
     type Listed = Val.Record.From<"Listed", number[]>;
     // @ts-expect-error a primitive is no record
@@ -2360,7 +2382,9 @@ describe("Val.Record", () => {
     type Methods = Val.Record.From<"Methods", { [key: string]: () => void }>;
     // @ts-expect-error the brand is one string literal
     type Branded = Val.Record.From<string, { [key: string]: number }>;
-    expectTypeOf<[Listed, Scalar, Methods, Branded]>().not.toBeNever();
+    expectTypeOf<
+      [Sizes, Mixed, Either, Numbered, Partly, Tagged, Holes, Listed, Scalar, Methods, Branded]
+    >().not.toBeNever();
   });
 
   test("holds any payload type as a value", () => {
