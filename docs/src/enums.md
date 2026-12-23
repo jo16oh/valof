@@ -223,7 +223,7 @@ import { type } from "arktype";
 import { Enum } from "valof";
 
 type Shape = Enum<"Shape", { Circle: { r: number }; Square: { side: number } }>;
-// ---cut---
+
 const ShapeSchema = type({ _tag: "'Circle'", r: "number" }).or({
   _tag: "'Square'",
   side: "number",
