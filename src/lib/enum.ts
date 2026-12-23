@@ -65,6 +65,8 @@ import {
   type PatchFn,
   type PrivateCreate,
   type PrivateSeal,
+  type RawGate,
+  type RawSeal,
   type IsRec,
   type Primitive,
   type Registered as Steps,
@@ -687,6 +689,7 @@ type Framed<
   N extends keyof VariantsOf<E>,
   O extends Options,
   R,
+  F,
   C,
   T,
   A,
@@ -694,7 +697,7 @@ type Framed<
 > = Duals<Omit<T, Wired>, VariantOf<E, N>> &
   Looses<A> &
   (NoCreate<O, N> extends true ? unknown : CreateMethod<E, N, C, R>) &
-  (Hidden<O> extends true ? unknown : VariantSeal<E, N, R>) &
+  (Hidden<O> extends true ? unknown : VariantSeal<E, N, R, F>) &
   VariantPatch<E, N, R, U> &
   TraitHost &
   VariantDyn<
@@ -714,13 +717,13 @@ type VariantDyn<V, Own> = [Own] extends [never]
       >;
     };
 
-type VariantSeal<E extends AnyEnum, N extends keyof VariantsOf<E>, R> = {
+type VariantSeal<E extends AnyEnum, N extends keyof VariantsOf<E>, R, F> = {
   /**
    * The single gate a payload of this variant passes. `create` and `patch` go through it, except
    * that a `create` registered with `.implCreate.noseal` skips it in production.
    */
   seal: Creates<[payload: Tagged<E, N>], R>;
-};
+} & RawGate<RawSeal<F, Record<string, unknown>>>;
 
 type VariantPatch<E extends AnyEnum, N extends keyof VariantsOf<E>, R, U> = {
   /** Derives through the same seal. See {@link Patch}. */
@@ -735,7 +738,7 @@ export type VariantSupplied<
   N extends keyof VariantsOf<E> & string,
   R = Sealed<E, N, At<VM, N, "seal">>,
 > = CreateMethod<E, N, At<VM, N, "create">, R> &
-  VariantSeal<E, N, R> &
+  VariantSeal<E, N, R, At<VM, N, "seal">> &
   VariantPatch<E, N, R, Unpatched<O, N>>;
 
 export type Frame<
@@ -748,6 +751,7 @@ export type Frame<
   N,
   O,
   Sealed<E, N, At<VM, N, "seal">>,
+  At<VM, N, "seal">,
   At<VM, N, "create">,
   At<VM, N, "members", Record<never, never>>,
   At<VM, N, "assoc", Record<never, never>>
@@ -872,10 +876,16 @@ type EnumSeal<E extends AnyEnum, VM, F> = {
    * enum's seal runs first, and its return is what this returns. Without one, the return is the
    * variants' seals' returns, as a union.
    */
-  seal: [F] extends [undefined]
-    ? (payload: Exclusive<E>) => Dispatched<E, VM>
-    : (value: F extends (value: infer V, ...rest: never[]) => unknown ? V : never) => Returned<F>;
-};
+  seal: (payload: Exclusive<E>) => [F] extends [undefined] ? Dispatched<E, VM> : Returned<F>;
+} & EnumRaw<RawSeal<F, Record<string, unknown>>>;
+
+// The enum's `seal` has no `nocopy`, so its `sealRaw` has none.
+type EnumRaw<S> = [S] extends [never]
+  ? unknown
+  : {
+      /** Seals a value from outside, which the seal registered with `.implSeal` checks. */
+      sealRaw: S;
+    };
 
 type EnumCreate<E extends AnyEnum, VM, F, C> = [C] extends [undefined]
   ? unknown
@@ -961,6 +971,7 @@ export type VariantSteps<
   S = VariantTaken<VM, N>,
 > = {
   readonly seal: CallBuildFirst;
+  readonly sealRaw: CallBuildFirst;
   readonly create: CallBuildFirst;
   readonly patch: CallBuildFirst;
   implTrait: VariantTrait<E, O, VM, M, N>;
@@ -982,7 +993,8 @@ export type VariantSteps<
            * Replaces this variant's seal. It takes the payload with its tag, and the seal it
            * receives brands the payload and copies it. Its parameter may be wider than the payload,
            * so a schema library can validate it. It may not accept a string. Decode a wire format
-           * before sealing.
+           * before sealing. Where the parameter accepts `Record<string, unknown>`, the variant has
+           * `sealRaw`, which takes it.
            */
           implSeal: "create" extends S
             ? (seal: "write `implSeal` before `implCreate`") => EnumBuilder<E, O, VM, M, N>
@@ -1073,6 +1085,7 @@ export type EnumBuilder<
   A = Record<never, never>,
 > = {
   readonly seal: CallBuildFirst;
+  readonly sealRaw: CallBuildFirst;
   readonly match: CallBuildFirst;
   /**
    * Closes the chain and returns the companion. The builder holds the steps alone: the variants'
@@ -1096,8 +1109,9 @@ export type EnumBuilder<
         : {
             /**
              * Registers the seal that the enum's `seal` runs before the tag selects a variant, so
-             * it can also reject a tag that selects no variant. The seal it receives selects the
-             * variant and runs that variant's seal. A variant's own `seal`, `create` and `patch` do
+             * it can also reject a tag that selects no variant. Where its parameter accepts
+             * `Record<string, unknown>`, the enum has `sealRaw`, which takes it. The seal it
+             * receives selects the variant and runs that variant's seal. A variant's own `seal`, `create` and `patch` do
              * not pass through it.
              *
              * This is the place to check a payload that has not been validated, such as an object
@@ -1350,6 +1364,7 @@ const assemble = (tag: string, variants: Variants, own: Registered): object => {
       arm(handlers, value[tag] as string)(value),
     ),
     seal: sealing,
+    ...(seal && { sealRaw: sealing }),
     ...(create && {
       create: noseal
         ? () => unsealed(create() as Payload)

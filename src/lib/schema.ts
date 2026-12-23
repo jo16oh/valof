@@ -1,4 +1,5 @@
 import { development } from "./env.ts";
+import type { RawInput } from "./val.ts";
 
 /** A problem a schema reports, as Standard Schema declares it. */
 export interface SchemaIssue {
@@ -26,35 +27,16 @@ export interface Schema<T> {
   };
 }
 
-// The seal's parameter: as wide as `implSeal` allows, so a caller can pass a value from outside.
-// `0 extends 1 & T` detects `any`.
-export type SchemaInput<T> = 0 extends 1 & T
-  ? Record<string, unknown>
-  : [T] extends [readonly unknown[]]
-    ? readonly unknown[]
-    : [T] extends [string | number | bigint | boolean]
-      ? Widened<T>
-      : Record<string, unknown>;
-
-// A literal widens to its primitive. It distributes, so `string | number` stays both.
-type Widened<T> = T extends string
-  ? string
-  : T extends number
-    ? number
-    : T extends bigint
-      ? bigint
-      : boolean;
-
 /**
  * Builds a seal for `.implSeal` that checks the input with a Standard Schema and seals the input,
  * not the schema's output.
  *
  * ```ts
  * const User = Val.companion<User>().implSeal(withSchema(UserSchema)).build();
- * User.seal(input); // { value: User } | { issues: readonly SchemaIssue[] }
+ * User.sealRaw(input); // { value: User } | { issues: readonly SchemaIssue[] }
  * ```
  *
- * The second argument converts that result into your own type, which `seal` and `patch` then return.
+ * The second argument converts that result into your own type, which `seal`, `sealRaw` and `patch` then return.
  *
  * The output is ignored, so a transform does not change the value. Normalize before sealing. A transform
  * such as `string.numeric.parse`, from one type to an unrelated one, is a type error. The schema must be synchronous. The seal throws a
@@ -62,11 +44,11 @@ type Widened<T> = T extends string
  */
 export function withSchema<T>(
   schema: Schema<T>,
-): <V>(input: SchemaInput<NoInfer<T>>, seal: (payload: NoInfer<T>) => V) => SchemaResult<V>;
+): <V>(input: RawInput<NoInfer<T>>, seal: (payload: NoInfer<T>) => V) => SchemaResult<V>;
 export function withSchema<T, V, R>(
   schema: Schema<T>,
   to: (result: SchemaResult<V>) => R,
-): (input: SchemaInput<NoInfer<T>>, seal: (payload: NoInfer<T>) => V) => R;
+): (input: RawInput<NoInfer<T>>, seal: (payload: NoInfer<T>) => V) => R;
 export function withSchema(
   schema: Schema<unknown>,
   to?: (result: SchemaResult<unknown>) => unknown,

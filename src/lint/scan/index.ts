@@ -59,7 +59,7 @@ export { Directive, DirectiveMap } from "./directives.ts";
 export type { Model, Models, Shape, TypeUse } from "./models.ts";
 
 /** The names every `.impl` rejects. The type reports one, so it is not a member to report. */
-const RESERVED = reserved(["patch", "seal", "create", "dyn"]);
+const RESERVED = reserved(["patch", "seal", "sealRaw", "create", "dyn"]);
 
 /** The names a record's companion carries, which its `.impl` and `.implAssoc` reject as well. */
 const RECORD_NAMES: ReadonlySet<string> = new Set([

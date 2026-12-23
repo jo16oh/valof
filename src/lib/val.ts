@@ -1082,7 +1082,7 @@ type NonFn = Primitive | undefined | readonly unknown[] | Record<string, unknown
  * derivation with different rules deserves its own name, and can seal inside it. Use `.implSeal` /
  * `.implCreate`.
  */
-export type Wired = "patch" | "seal" | "create" | "dyn";
+export type Wired = "patch" | "seal" | "sealRaw" | "create" | "dyn";
 
 /** The names every `.impl` rejects. */
 type Rejected = Partial<Record<Wired, never>>;
@@ -1240,31 +1240,73 @@ type SealMethod<V extends AnyVal, F> = {
    * that a `create` registered with `.implCreate.noseal` skips it in production. Without
    * `.implSeal`, it brands the payload and copies it.
    */
-  seal: [F] extends [undefined]
-    ? ((value: SeedOf<V>) => V) & {
-        /** Brands the payload without copying it. The caller answers for nothing else holding it. */
-        nocopy: Nocopy<V>;
-      }
-    : WithoutDefaultSeal<F> & {
-        /** Runs the same custom seal without copying its terminal payload. */
-        nocopy: WithoutDefaultSeal<F>;
-      };
+  seal: Gate<(value: SeedOf<V>) => Constructed<V, F>>;
+} & RawMethod<V, F>;
+
+type Gate<S> = S & {
+  /** The same, without copying the payload. */
+  nocopy: S;
 };
+
+/**
+ * The widest a `sealRaw` for the payload `T` takes: any object, any array, or any value of the
+ * payload's primitive types.
+ */
+// `0 extends 1 & T` detects `any`.
+export type RawInput<T> = 0 extends 1 & T
+  ? Record<string, unknown>
+  : [T] extends [readonly unknown[]]
+    ? readonly unknown[]
+    : [T] extends [string | number | bigint | boolean]
+      ? Widened<T>
+      : Record<string, unknown>;
+
+// A literal widens to its primitive. It distributes, so `string | number` stays both.
+type Widened<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends bigint
+      ? bigint
+      : boolean;
+
+/**
+ * The seal registered with `.implSeal` as `sealRaw` shows it, or `never` where its parameter does
+ * not take every `Raw`. A seal typed for the payload alone may check no more than an invariant.
+ */
+export type RawSeal<F, Raw> = F extends (value: infer P, ...rest: never[]) => infer R
+  ? [Raw] extends [P]
+    ? (value: P) => R
+    : never
+  : never;
+
+/** `sealRaw`, where {@link RawSeal} gives one. */
+export type RawGate<S> = [S] extends [never]
+  ? unknown
+  : {
+      /** Seals a value from outside, which the seal registered with `.implSeal` checks. */
+      sealRaw: S & {
+        /** The same, without copying its terminal payload. */
+        nocopy: S;
+      };
+    };
+
+// Without `.implSeal`, the payload is not read. A seal typed for the payload stops at the first
+// check, which costs less than `RawInput`. A payload as wide as `RawInput` has `seal` already.
+type RawMethod<V extends AnyVal, F> = F extends (value: infer P, ...rest: never[]) => infer R
+  ? [P] extends [SeedOf<V>]
+    ? unknown
+    : [RawInput<SeedOf<V>>] extends [P]
+      ? [RawInput<SeedOf<V>>] extends [SeedOf<V>]
+        ? unknown
+        : RawGate<(value: P) => R>
+      : unknown
+  : unknown;
 
 /**
  * `patch` derives by sealing the new payload. With a custom seal it propagates whatever the seal
  * returns. Without one the default seal is the copy, so it returns the Val.
  */
-
-/**
- * Drops the trailing default-seal parameter from a registered seal: callers pass the payload and
- * nothing else.
- */
-type WithoutDefaultSeal<F> = F extends (...args: infer A) => infer R
-  ? A extends [infer Value, unknown]
-    ? (value: Value) => R
-    : F
-  : F;
 
 /** Type-only carrier for {@link Unpatchable}. */
 export declare class UnpatchablePhantom<K extends string> {
@@ -1274,7 +1316,7 @@ export declare class UnpatchablePhantom<K extends string> {
 }
 
 /**
- * Takes `seal` off the companion. `create` and `patch` still go through it.
+ * Takes `seal` and `sealRaw` off the companion. `create` and `patch` still go through the seal.
  *
  * For a type whose `create` generates what a caller must not pass, such as an id: with `seal`
  * public, `User.seal({ id: "forged", … })` would make one.
@@ -1325,12 +1367,12 @@ export type Unpatchable<K extends string> = [K] extends [infer X]
   : never;
 
 /**
- * What the list after the Val in `Val.companion<V, […]>` takes. A {@link ValRecord} has no `seal`
- * to hide and no `patch` to restrict.
+ * What the list after the Val in `Val.companion<V, […]>` takes. A {@link ValRecord} has no `patch`
+ * to restrict.
  */
 // The phantom rather than `Unpatchable`, which is an `Invalid` for a payload with no key.
 type CompanionOption<V extends AnyVal> = [Declared<V>] extends [Collection]
-  ? PrivateCreate
+  ? PrivateSeal | PrivateCreate
   : PrivateSeal | PrivateCreate | UnpatchablePhantom<keyof SeedOf<V> & string>;
 
 // A list, not an intersection: two `Unpatchable`s intersected collapse to `never`, which satisfies
@@ -1377,7 +1419,8 @@ export type Companion<
   ([Extract<O[number], PrivateCreate>] extends [never] ? CreateMethod<V, N, F> : unknown) &
   // A record's companion has no `seal`: a caller could pass an object typed with fewer keys.
   ([Declared<V>] extends [Collection]
-    ? CollectionMethods<V, F>
+    ? CollectionMethods<V, F> &
+        ([Extract<O[number], PrivateSeal>] extends [never] ? RawMethod<V, F> : unknown)
     : ([Extract<O[number], PrivateSeal>] extends [never] ? SealMethod<V, F> : unknown) &
         PatchMethod<V, F, O>) &
   TraitHost &
@@ -1396,20 +1439,9 @@ type FromEntriesMethod<V extends AnyVal, F> = {
   /**
    * Folds the entries into an object and seals it, so it returns whatever the seal returns. A
    * later entry replaces an earlier one with the same key.
-   *
-   * Takes entries of any string key and value where the seal registered with `.implSeal` takes
-   * any string-keyed object, such as `Record<string, unknown>`, since that seal checks
-   * each one.
    */
-  fromEntries: (entries: EntriesFor<V, F>) => Constructed<V, F>;
+  fromEntries: (entries: Gathered<Declared<V>>) => Constructed<V, F>;
 };
-
-/** What `fromEntries` takes: the record's entries, or any where the seal takes any object. */
-type EntriesFor<V extends AnyVal, F> = F extends (value: infer P, ...rest: never[]) => unknown
-  ? [Record<string, unknown>] extends [P]
-    ? Iterable<readonly [string, unknown]>
-    : Gathered<Declared<V>>
-  : Gathered<Declared<V>>;
 
 /** The members a {@link ValRecord} companion carries. Each that builds a record goes through the seal. */
 type CollectionMethods<V extends AnyVal, F> =
@@ -1501,7 +1533,7 @@ export type Passes<Tr extends AnyTrait, G, I, S> =
  */
 type Supplied<V extends AnyVal, N, F, O extends Options> = CreateMethod<V, N, F> &
   ([Declared<V>] extends [Collection]
-    ? CollectionMethods<V, F>
+    ? CollectionMethods<V, F> & RawMethod<V, F>
     : SealMethod<V, F> & PatchMethod<V, F, O>);
 
 // A Val whose payload is not known to be a record can declare a trait: `any` and `never` fit
@@ -1547,6 +1579,7 @@ export type CompanionBuilder<
   A = Record<never, never>,
 > = {
   readonly seal: CallBuildFirst;
+  readonly sealRaw: CallBuildFirst;
   readonly create: CallBuildFirst;
   readonly patch: CallBuildFirst;
   /**
@@ -1630,6 +1663,11 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
        * Replaces the seal. Its parameter may be wider than the payload, so a schema library can
        * validate it. It may not accept a string unless the payload is one. Decode a wire format
        * before sealing.
+       *
+       * `seal` takes the payload whatever the parameter is. The companion also has `sealRaw`, which
+       * takes the parameter, where the parameter accepts every `Record<string, unknown>`, every
+       * `readonly unknown[]` for an array payload, or every value of the primitive type, such as
+       * `string`, for a narrower payload.
        */
       // `A` and `R` are separate, so that TypeScript infers a generic helper's type parameters here.
       // Inferred as one function type, the helper stays generic, and its return is read as
@@ -2168,8 +2206,12 @@ export const attach = (
     created.nocopy = (...args: never[]) => adopting(create(...args));
     target["create"] = created;
   }
+  // Without a custom seal, `seal` is the copy itself, and this gives it the `nocopy` `Val.of` has.
+  define(seal, "nocopy", nocopy);
+  // The type shows it where the seal's parameter is wider than the payload.
+  if (custom) target["sealRaw"] = seal;
   if (gates) Object.assign(target, gates(seal));
-  else attachGates(target, seal, nocopy, keep);
+  else attachGates(target, seal, keep);
 
   // The steps' functions run once the gates they receive exist. A trait's members join the
   // type's own, so they grow the same way. The Val's own go on last, the type having kept every
@@ -2194,11 +2236,8 @@ export const attach = (
 const attachGates = (
   target: Record<string, unknown>,
   seal: (value: unknown) => unknown,
-  nocopy: (value: unknown) => unknown,
   keep: (value: unknown) => unknown,
 ): void => {
-  // Without a custom seal, `seal` is the copy itself, and this gives it the `nocopy` `Val.of` has.
-  define(seal, "nocopy", nocopy);
   target["seal"] = seal;
 
   // Same idea for a registered derivation, which cannot reach the companion it is being
