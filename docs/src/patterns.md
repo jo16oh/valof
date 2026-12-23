@@ -51,24 +51,37 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 
 **Pass the input itself to the default seal, not a new object that a schema returns.** `patch`
 passes the whole payload to your seal, so the schema also runs on the subtrees the patch did not
-touch. If your seal keeps subtrees that the schema rebuilt, a dependency array detects a change
+touch. If your seal returns subtrees that the schema rebuilt, a dependency array detects a change
 where nothing changed.
 
-Check the input with the schema's type guard, such as `allows` in [ArkType](https://arktype.io):
+Make the schema reject undeclared keys, and check the input with its type guard, such as `allows` in
+[ArkType](https://arktype.io). Only where the check fails, run a schema that drops undeclared keys,
+and seal its output:
 
 ```ts
 import { type } from "arktype";
 import { Val } from "valof";
 
-type Result<T> = { ok: true; value: T } | { ok: false; error: string };
-declare function ok<T>(value: T): Result<T>;
-declare function err(message: string): Result<never>;
+type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
+declare function ok<T>(value: T): Result<T, never>;
+declare function err<E>(error: E): Result<never, E>;
 // ---cut---
-type Schema<T> = { allows(input: unknown): input is T; (input: unknown): unknown };
+type Schema<T> = {
+  (input: unknown): T | type.errors;
+  allows(input: unknown): input is T;
+  onDeepUndeclaredKey(behavior: "reject" | "delete"): Schema<T>;
+};
 
 function bySchema<T>(schema: Schema<T>) {
-  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V> =>
-    schema.allows(input) ? ok(seal(input)) : err(String(schema(input)));
+  const exact = schema.onDeepUndeclaredKey("reject");
+  const strip = schema.onDeepUndeclaredKey("delete");
+
+  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V, type.errors> => {
+    if (exact.allows(input)) return ok(seal(input));
+
+    const output = strip(input);
+    return output instanceof type.errors ? err(output) : ok(seal(output));
+  };
 }
 
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
@@ -76,11 +89,13 @@ type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
 
 User.seal({ name: "alice", age: 20 }); // Ok(…)
-User.seal({ name: "alice", age: -1 }); // Err("age must be non-negative")
+User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // Ok(…), without admin
+User.seal({ name: "alice", age: -1 }); // Err(…), "age must be non-negative"
 ```
 
-In Valibot the type guard is `v.is`, and in Zod it is `schema.validate`. We recommend ArkType or
-[Typia](https://typia.io), because both validate the input without copying it.
+In Valibot the type guard is `v.is` with a `v.strictObject` schema, and in Zod it is `validate` on a
+`z.strictObject` schema. We recommend ArkType or [Typia](https://typia.io), because both validate
+the input without copying it.
 
 ## Return payloads across serialization boundaries
 

@@ -47,11 +47,11 @@ const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>()
   .implSeal((input: Record<string, unknown>, seal) =>
-    UserSchema.allows(input) ? seal(input) : new Error(String(UserSchema(input))),
+    UserSchema.allows(input) ? seal(input) : (UserSchema(input) as type.errors).issues,
   )
   .build();
 
-User.seal({ name: "alice", age: 20 }); // User | Error
+User.seal({ name: "alice", age: 20 }); // User | readonly ArkError[]
 ```
 
 The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,
