@@ -3902,6 +3902,28 @@ describe("building", () => {
       expectTypeOf(withRole).toBeFunction();
     });
 
+    test("an unannotated parameter takes the type of its default", () => {
+      type Member = Val<"DefaultMember", { id: string; role: "admin" | "guest" }>;
+      const Member = Val.companion<Member>()
+        .implCreate((id = "1") => ({ id, role: "guest" }))
+        .build();
+      expectTypeOf(Member.create).parameters.toEqualTypeOf<[id?: string | undefined]>();
+    });
+
+    test("a function whose type is a type parameter is accepted", () => {
+      const withCreate = <F extends (name: string) => SeedOf<User>>(create: F) =>
+        Val.companion<User>().implCreate(create).build();
+      const Named = withCreate((name) => ({ id: "1", name, nickname: undefined }));
+      expectTypeOf(Named.create).parameters.toEqualTypeOf<[name: string]>();
+    });
+
+    test("a union of functions with different parameters is accepted", () => {
+      type Member = Val<"UnionMember", { id: string }>;
+      const byText = (id: string) => ({ id });
+      const byNumber = (id: number) => ({ id: String(id) });
+      Val.companion<Member>().implCreate(Math.random() < 0.5 ? byText : byNumber);
+    });
+
     test("a literal in the returned payload keeps its type", () => {
       type Member = Val<"LiteralMember", { id: string; role: "admin" | "guest" }>;
       Val.companion<Member>().implCreate((id: string) => ({ id, role: "guest" }));

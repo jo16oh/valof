@@ -1981,7 +1981,7 @@ describe("the enum's seal", () => {
       .build();
   });
 
-  test("a generic `create` returns a tagged payload for its constraint", () => {
+  test("`create` may be generic, have defaults, or be a type parameter, and returns a tagged payload", () => {
     const builder = Enum.companion<Money>();
     // @ts-expect-error `object` has no `yen`
     builder.implCreate(<F extends object>(f: F) => ({ ...f, _tag: "Cash" as const, id: "m" }));
@@ -1989,6 +1989,16 @@ describe("the enum's seal", () => {
       .implCreate(<N extends number>(yen: N) => ({ _tag: "Cash" as const, id: "m", yen }))
       .build();
     expectTypeOf(Money.create).parameters.toEqualTypeOf<[yen: number]>();
+    type Single = Enum<"Single", { Only: { n: number } }>;
+    const Single = Enum.companion<Single>()
+      .implCreate((n = 1) => ({ _tag: "Only", n }))
+      .build();
+    expectTypeOf(Single.create).parameters.toEqualTypeOf<[n?: number | undefined]>();
+    type Cash = { _tag: "Cash"; id: string; yen: number };
+    const withCreate = <F extends (yen: number) => Cash>(create: F) =>
+      builder.implCreate(create).build();
+    const Custom = withCreate((yen) => ({ _tag: "Cash", id: "m", yen }));
+    expectTypeOf(Custom.create).parameters.toEqualTypeOf<[yen: number]>();
     const withYen = <N extends number>(yen: N) =>
       builder.implCreate(() => ({ _tag: "Cash" as const, id: "m", yen }));
     expectTypeOf(withYen).toBeFunction();
@@ -2051,7 +2061,7 @@ describe("a variant's create", () => {
     Enum.companion<Door>().Shut.implCreate(() => ({ lock: "bolt" }));
   });
 
-  test("a generic function returns the variant's payload for its constraint", () => {
+  test("its function may be generic, have defaults, or be a type parameter", () => {
     const builder = Enum.companion<Task>();
     // @ts-expect-error `object` has no `text`
     builder.Todo.implCreate(<F extends object>(f: F) => ({ ...f, id: "t" }));
@@ -2060,6 +2070,12 @@ describe("a variant's create", () => {
       id: "t",
     })).build();
     expectTypeOf(Task.Todo.create).parameters.toEqualTypeOf<[f: { text: string }]>();
+    const Defaulted = builder.Todo.implCreate((text = "x") => ({ id: "t", text })).build();
+    expectTypeOf(Defaulted.Todo.create).parameters.toEqualTypeOf<[text?: string | undefined]>();
+    const withCreate = <F extends (text: string) => { id: string; text: string }>(create: F) =>
+      builder.Todo.implCreate(create).build();
+    const Custom = withCreate((text) => ({ id: "t", text }));
+    expectTypeOf(Custom.Todo.create).parameters.toEqualTypeOf<[text: string]>();
     const withText = <T extends string>(text: T) =>
       builder.Todo.implCreate(() => ({ id: "t", text }));
     expectTypeOf(withText).toBeFunction();
