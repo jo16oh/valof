@@ -53,7 +53,7 @@ const User = Val.companion<User>()
   })
   .build();
 
-User.seal({ name: "alice", age: 20 }); // User | readonly ArkIssue[]
+User.seal({ name: "alice", age: 20 }); // User | readonly ArkError[]
 ```
 
 The schema runs on every `patch`, not just the first `seal`, so its transforms must be idempotent.
