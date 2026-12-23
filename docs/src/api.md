@@ -21,11 +21,14 @@
 | `.impl(f)`                      | adds the members `f` returns                                  |
 | `.implTrait(Tr, f?)`            | implements a trait the type declares                          |
 | `.implAssoc(f)`                 | adds the members `f` returns, which do not take the Val first |
+| `.use(plugin)`                  | applies a [plugin](plugins.md)                                |
 | `.build()`                      | ends the chain, and returns the companion                     |
 
 Write `implSeal` first, then `implCreate`. `impl`, `implTrait` and `implAssoc` come next, in any
 order. `implSeal`, `implCreate` and `impl` are written once, `implTrait` once per trait, and
-`implAssoc` any number of times.
+`implAssoc` any number of times. `use` can be written anywhere in the chain, as long as the steps
+the plugin calls fit this order. `impl` can still be written once in the chain after a plugin that
+calls it.
 
 The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create` and `patch`,
 including the ones `PrivateSeal` and `PrivateCreate` remove from the companion. It receives `create`
@@ -106,12 +109,14 @@ registered one. `Prices` stands for a `Val.Record`'s companion. It has these mem
 | `.impl(f)`                            | adds the members `f` returns, which take the union first           |
 | `.implTrait(Tr, f?)`                  | implements a trait the enum declares                               |
 | `.implAssoc(f)`                       | adds the members `f` returns, which do not take the union first    |
+| `.use(plugin)`                        | applies a [plugin](plugins.md) to the enum                         |
 | `.[VariantName].implSeal(f)`          | replaces that variant's seal                                       |
 | `.[VariantName].implCreate(f)`        | replaces that variant's `create`                                   |
 | `.[VariantName].implCreate.noseal(f)` | the same, bypassing the seal for a payload it always accepts       |
 | `.[VariantName].impl(f)`              | adds the members `f` returns, which take that variant              |
 | `.[VariantName].implTrait(Tr, f?)`    | implements a trait that variant declares                           |
 | `.[VariantName].implAssoc(f)`         | adds the members `f` returns, which do not take that variant first |
+| `.[VariantName].use(plugin)`          | applies a [plugin](plugins.md) to that variant                     |
 | `.build()`                            | ends the chain, and returns the companion                          |
 
 `.tag` comes first if the enum has a custom tag key. Each variant's steps follow, together and in
@@ -198,3 +203,26 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `Self`               | the implementing Val, as a member's first parameter |
 | `Final<F>`           | marks a member no Val may replace                   |
 | `Dyn<Tr>`            | a boxed value, without its concrete type            |
+
+## Plugin Types
+
+| Type               | Description                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| `Val.Steps<S>`     | the steps a [plugin](plugins.md) takes, for the companion that `S` describes       |
+| `Val.BuilderState` | describes a companion under construction. A plugin's type parameter `S` extends it |
+
+`Val.BuilderState` has these keys:
+
+| Key       | Description                                                                             |
+| --------- | --------------------------------------------------------------------------------------- |
+| `val`     | the Val, the enum or the variant                                                        |
+| `payload` | the payload `seal` takes                                                                |
+| `sealed`  | what `seal` returns                                                                     |
+| `input`   | what the seal takes. A registered seal may take more than `payload`                     |
+| `source`  | what the function passed to `implCreate` returns                                        |
+| `create`  | the registered `create`, or a variant's default one. `undefined` where there is neither |
+| `args`    | the arguments of a variant's default `create`                                           |
+| `draft`   | the draft passed to a `patch` recipe, without the `Unpatchable` keys, or `undefined`    |
+| `key`     | a `Val.Record`'s key                                                                    |
+| `value`   | a `Val.Record`'s value                                                                  |
+| `kind`    | `"val"` for a Val or a variant, `"record"` for a `Val.Record`, `"enum"` for an enum     |
