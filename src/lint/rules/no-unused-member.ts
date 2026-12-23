@@ -1,6 +1,15 @@
 import { Val } from "../../lib/index.ts";
 import { Names } from "../scan/bindings.ts";
-import { ImportMap, Exports, KeySets, Keys, type Scan } from "../scan/index.ts";
+import {
+  ImportMap,
+  Exports,
+  KeySets,
+  Keys,
+  type Holder,
+  type Scan,
+  type SymbolRef,
+  type TraitImplementation,
+} from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
 /** A companion member that nothing in the scanned files reads. */
@@ -82,24 +91,33 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
     }
   }
 
-  const implementations = new Map<string, Scan["traitImplementations"][number]>();
+  const keyOf = ({ val, variant }: Pick<Holder, "val" | "variant">, trait: SymbolRef): string =>
+    [Exports.identify(exports, val), variant ?? "", Exports.identify(exports, trait)].join("\0");
+  const implementations = new Map<string, TraitImplementation>();
   for (const scan of scans) {
     for (const implementation of scan.traitImplementations) {
-      implementations.set(
-        `${Exports.identify(exports, implementation.val)}\0${Exports.identify(exports, implementation.trait)}`,
-        implementation,
-      );
+      implementations.set(keyOf(implementation, implementation.trait), implementation);
     }
   }
+  /** The implementations a box may dispatch to. */
+  const selected = (holders: readonly Holder[], trait: SymbolRef): TraitImplementation[] =>
+    holders.flatMap((holder) => implementations.get(keyOf(holder, trait)) ?? []);
+  /** A read off a box counts for the override, or for the trait's default where there is none. */
+  const noteDispatched = (implementation: TraitImplementation, member: string): void => {
+    const overridden = implementation.overrides.some((one) => one.member === member);
+    note(overridden ? ownerOf(implementation) : implementation.trait.name, member);
+  };
 
   // A dyn read dispatches through the Val's selected implementation.
   for (const scan of scans) {
-    for (const { val, trait, member } of scan.dynReads) {
-      const implementation = implementations.get(
-        `${Exports.identify(exports, val)}\0${Exports.identify(exports, trait)}`,
-      );
-      const overridden = implementation?.overrides.some((one) => one.member === member) === true;
-      note(overridden ? val.name : trait.name, member);
+    for (const { trait, holders, member } of scan.dynReads) {
+      const found = selected(holders, trait);
+      if (found.length === 0) {
+        note(trait.name, member);
+      }
+      for (const implementation of found) {
+        noteDispatched(implementation, member);
+      }
     }
   }
 
@@ -115,17 +133,14 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
     }
   }
   for (const scan of scans) {
-    for (const { trait, val } of scan.escapedDyns) {
+    for (const { trait, holders } of scan.escapedDyns) {
+      const named = selected(holders, trait);
       const implementing = [...implementations.values()].filter(
         (one) => Exports.identify(exports, one.trait) === Exports.identify(exports, trait),
       );
-      const named = implementing.filter(
-        (one) => Exports.identify(exports, one.val) === Exports.identify(exports, val),
-      );
       for (const implementation of named.length > 0 ? named : implementing) {
         for (const key of anywhere) {
-          const overridden = implementation.overrides.some((one) => one.member === key);
-          note(overridden ? implementation.val.name : trait.name, key);
+          noteDispatched(implementation, key);
         }
       }
     }
@@ -136,7 +151,7 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
   // keep every default alive rather than issuing a false positive.
   for (const scan of scans) {
     for (const implementation of scan.traitImplementations) {
-      const used = read.get(implementation.val.name);
+      const used = read.get(ownerOf(implementation));
       if (!used) continue;
       const traitReads = read.get(implementation.trait.name) ?? new Set<string>();
       for (const key of used) {
@@ -182,4 +197,9 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
         }),
       );
   });
+}
+
+/** The name a member is declared and read under: `User`, or `Shape.Circle` for a variant's. */
+function ownerOf({ val, variant }: Pick<Holder, "val" | "variant">): string {
+  return variant === null ? val.name : `${val.name}.${variant}`;
 }
