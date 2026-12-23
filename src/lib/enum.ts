@@ -291,8 +291,7 @@ type SharedRedeclared<P, Tr extends AnyTrait, Held extends PropertyKey> = [keyof
 
 // `P` without the keys in `Held`, where it declares them. A declaration that redeclares a field is
 // rejected. This keeps one declaration of the field, because two would resolve each other where
-// both
-// hold a `Rec`.
+// both hold a `Rec`.
 type Unshared<P, Held extends PropertyKey> = [keyof P & Held] extends [never] ? P : Omit<P, Held>;
 
 /** The keys every variant holds: the shared fields and the ones the enum's traits require. */
@@ -1030,9 +1029,8 @@ export type PluginSeal<S extends (...args: never[]) => unknown, F> = [F] extends
 // where the plugin did not take the step, which `At` reads as absent.
 //
 // The keys do not depend on `B`. The builder's variants are a mapped type that reads them, and
-// where
-// they depend on `B`, `use`'s return type stays unresolved and compares different from its own
-// declaration.
+// where they depend on `B`, `use`'s return type stays unresolved and compares different from its
+// own declaration.
 export type VariantAdded<N extends string, B extends Additions, O extends Options> = {
   [K in `${N}:seal`]: Or<B["seal"], unknown>;
 } & { [K in `${N}:create`]: Or<B["creator"], unknown> } & {

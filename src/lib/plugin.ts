@@ -223,9 +223,8 @@ export type Supplied<S extends BuilderState, A extends Additions> = Gates<
  * result. See {@link BuilderState}.
  */
 // No conditional type here reads `S`. A plugin is written before `S` is known, and TypeScript
-// leaves
-// such a type unresolved, which would hide every step behind it. What needs the Val is checked by
-// `use`, where the Val is known.
+// leaves such a type unresolved, which would hide every step behind it. What needs the Val is
+// checked by `use`, where the Val is known.
 export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>> {
   readonly [Added]: A;
   /** Replaces the seal. It comes first. */
