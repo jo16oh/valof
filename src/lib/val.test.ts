@@ -2577,6 +2577,14 @@ describe("Val.Record", () => {
       .implAssoc(({ fromEntries }) => ({ parse: () => fromEntries([["z", "1"]]) }));
   });
 
+  test("a seal of a record with literal keys may also take `undefined`", () => {
+    type Axes = Val.Record<"NullableAxes", "x" | "y", number>;
+    const axes = Val.Record.companion<Axes>();
+    axes.implSeal((v: { x?: number; y?: number } | undefined, seal) => seal(v ?? {}));
+    // @ts-expect-error `object` still reads each value as `any`
+    axes.implSeal((v: object | undefined, seal) => seal(v as SeedOf<Axes>));
+  });
+
   test("`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object", () => {
     const Checked = Val.Record.companion<Prices>()
       .implSeal((input: Record<string, unknown>, seal) => seal(input as SeedOf<Prices>))

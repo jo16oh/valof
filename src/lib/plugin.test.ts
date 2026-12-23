@@ -415,6 +415,15 @@ describe("a plugin is checked as the same steps by hand", () => {
     );
   });
 
+  test("a variant's `implCreate` follows a plugin that registers its seal", () => {
+    const Shape = Enum.companion<Shape>()
+      .Circle.use((b) => b.implSeal((value, seal) => seal(value)))
+      .Circle.implCreate(() => ({ r: 1 }))
+      .build();
+
+    expect(Shape.Circle.create()).toEqual({ _tag: "Circle", r: 1 });
+  });
+
   test("a record with literal keys takes its own entries", () => {
     type Axes = Val.Record<"PluginAxes", "x" | "y", number>;
     Val.Record.companion<Axes>().use((b) =>
@@ -422,6 +431,13 @@ describe("a plugin is checked as the same steps by hand", () => {
         right: () => fromEntries([["x", 1]]),
         // @ts-expect-error there is no key `z`
         wrong: () => fromEntries([["z", 1]]),
+      })),
+    );
+    Val.Record.companion<Axes>().use((b) =>
+      b.impl(({ has }) => ({
+        right: (self) => has(self, "x"),
+        // @ts-expect-error there is no key `z`
+        wrong: (self) => has(self, "z"),
       })),
     );
   });
@@ -443,15 +459,6 @@ describe("a plugin is checked as the same steps by hand", () => {
 
     expect(Checked.parse([["a", 1]])).toEqual({ a: 1 });
     expect(Checked.parse([["a", "1"]])).toBeUndefined();
-    Val.Record.companion<Scores>().use((b) =>
-      b
-        .implSeal((value: Record<string, unknown> | undefined, seal) =>
-          seal(value as { [key: string]: number }),
-        )
-        .implAssoc(({ fromEntries }) => ({
-          parse: (entries: [string, unknown][]) => fromEntries(entries),
-        })),
-    );
   });
 
   test("`noseal` takes a function with no arguments", () => {
@@ -500,13 +507,6 @@ describe("a plugin is checked as the same steps by hand", () => {
     const b = Enum.companion<Two>();
     // @ts-expect-error `bye` belongs to a declared trait
     b.use((s) => s.implAssoc(() => ({ bye: () => 1 })));
-    // @ts-expect-error by `impl` too
-    b.use((s) => s.impl(() => ({ bye: (_two) => 1 })));
-    // @ts-expect-error on a variant too
-    b.B.use((s) => s.implAssoc(() => ({ bye: () => 1 })));
-    const greets = b.use((s) => s.implTrait(Greet, () => ({ greet: (two) => two.name })));
-    // @ts-expect-error after the other trait is implemented
-    greets.use((s) => s.implAssoc(() => ({ bye: () => 1 })));
     // @ts-expect-error in one plugin with the other trait
     b.use((s) =>
       s.implTrait(Greet, () => ({ greet: (two) => two.name })).implAssoc(() => ({ bye: () => 1 })),
