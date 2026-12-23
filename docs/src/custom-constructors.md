@@ -61,7 +61,8 @@ checks it. It cannot be `unknown`, because a seal takes the payload, not a wire 
 be `object`, because `Object.entries` and `Object.values` type each of its values as `any`.
 
 The schema runs on every `patch`, not just the first `seal`, so its transforms must be idempotent.
-[Schema libraries](patterns.md#schema-libraries) has a helper that builds the seal from a schema.
+To build the seal from a schema, write a helper like `bySchema` in
+[Patterns](patterns.md#schema-libraries).
 
 ## Normalize in the seal
 
