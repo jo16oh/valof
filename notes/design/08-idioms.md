@@ -52,8 +52,8 @@ With validation in the seal, both the update path (`patch`) and the creation pat
 ```ts
 export const User = Val.companion<User>()
   .implSeal((input: Record<string, unknown>, seal): Result<User> => {
-    const r = schema.safeParse(input);
-    return r.success ? ok(seal(r.data)) : err(r.error.message);
+    const user = UserSchema(input); // ArkType
+    return user instanceof type.errors ? err(user.summary) : ok(seal(user));
   })
   .impl({ greet(u) { … } });
 ```
@@ -61,14 +61,16 @@ export const User = Val.companion<User>()
 A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. §6.7 has the helper and the types that let
 its seal return the Val (2026-12-23).
 
-**The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. ArkType and Typia return the input itself, unless an ArkType schema transforms it, so the subtrees a patch did not touch keep their identity. Valibot, Zod and Effect build a new object for each one, so a dependency array detects a change where nothing changed (§8.5). The default seal also copies their output a second
-time. `patterns.md` has the comparison, measured with `~standard.validate` on one schema. The examples use ArkType, because Typia compiles only
-with `ttsc`. They leave undeclared keys in, as the default seal does.
+**The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that keeps the output of
+Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, so a dependency array detects a change where nothing changed
+(§8.5). Their check-only calls, such as `v.is` and Zod's `validate`, avoid that, because the seal then keeps the
+input itself. But they return no errors, and the calls of Valibot and Zod take as long as a parse, unless the Zod schema goes through `z.compile`.
+ArkType and Typia return the input or the errors from one call, unless an ArkType schema transforms the input. TypeBox's `Check` keeps the
+input too, but it returns only a boolean, and the bundle is 42 kB. `patterns.md` has the comparison. The examples use ArkType, because
+Typia compiles only with `ttsc`. They leave undeclared keys in, as the default seal does.
 
-**Rejected: a helper for Zod or Valibot that brands the output with `Val.of.nocopy`, 2026-12-23** (user). It removes the second copy, but the
-subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects, such as `z.unknown()`. A walk over
-`_zod.def` can detect such a schema, if it lists the safe types and the safe checks, because a walk that reads only the types accepts a `.check()` that assigns
-`ctx.value`.
+**Rejected: a helper for Zod or Valibot that brands the output with `Val.of.nocopy`, 2026-12-23** (user). It removes the copy that the default seal makes of the schema's output, but the
+subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects, such as `z.unknown()`.
 
 **Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. It would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
 
