@@ -61,6 +61,12 @@ export const User = Val.companion<User>()
 A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. §6.7 has the helper and the types that let
 its seal return the Val (2026-12-23).
 
+**The book's examples use ArkType, 2026-12-23** (user). Its definitions read like the payload type. It returns the input itself unless
+the schema transforms it, so the default seal makes the only copy, and `patch` keeps the untouched subtrees by reference. Zod and
+Valibot rebuild the output. The book's helper for Zod brands the output with `Val.of.nocopy`, but `patch` still rebuilds every subtree. A two-field
+schema with its helper is 1.6 kB gzip precompiled with `@ark/aot`, and 130 kB not precompiled. With Valibot it is 1.5 kB. The examples leave undeclared
+keys in, as the default seal does. `custom-constructors.md` has one short example, and `patterns.md` has the helpers.
+
 **Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. It would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
 
 Validation in the seal is where valof differs from zod's `.brand()`. zod checks once, at parse time, and a value derived from the result, such as `{ ...user, name: "" }`, keeps the branded type without being checked again. valof's `patch` goes through the seal again. **The README does not spell out this comparison.** It goes too far into detail, so the README gets one line ("the schema runs on every derived value"), and the comparison goes to a promotional article.
