@@ -54,9 +54,10 @@ passes the whole payload to your seal, so the schema also runs on the subtrees t
 touch. If your seal returns subtrees that the schema rebuilt, a dependency array detects a change
 where nothing changed.
 
-Make the schema reject undeclared keys, and check the input with its type guard, such as `allows` in
-[ArkType](https://arktype.io). Only where the check fails, run a schema that drops undeclared keys,
-and seal its output:
+Check the input with the type guard of a schema that rejects undeclared keys, such as `allows` in
+[ArkType](https://arktype.io). Only where the check fails, run the schema you defined, and seal its
+output. The schema's definition decides whether undeclared keys are dropped. `"+": "delete"` drops
+them:
 
 ```ts
 import { type } from "arktype";
@@ -68,23 +69,21 @@ declare function err<E>(error: E): Result<never, E>;
 // ---cut---
 type Schema<T> = {
   (input: unknown): T | type.errors;
-  allows(input: unknown): input is T;
-  onDeepUndeclaredKey(behavior: "reject" | "delete"): Schema<T>;
+  onDeepUndeclaredKey(behavior: "reject"): { allows(input: unknown): input is T };
 };
 
 function bySchema<T>(schema: Schema<T>) {
   const exact = schema.onDeepUndeclaredKey("reject");
-  const strip = schema.onDeepUndeclaredKey("delete");
 
   return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V, type.errors> => {
     if (exact.allows(input)) return ok(seal(input));
 
-    const output = strip(input);
+    const output = schema(input);
     return output instanceof type.errors ? err(output) : ok(seal(output));
   };
 }
 
-const UserSchema = type({ name: "string", age: "number.integer >= 0" });
+const UserSchema = type({ "+": "delete", name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
 
