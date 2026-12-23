@@ -2364,6 +2364,10 @@ describe("Val.Record", () => {
     type Sizes = Val.Record.From<"Sizes", { s: number; l: number }>;
     // @ts-expect-error nor are they beside one
     type Mixed = Val.Record.From<"Mixed", { id: number; [key: `x-${string}`]: number }>;
+    // @ts-expect-error nor beside a `string` index, which would drop them
+    type Beside = Val.Record.From<"Beside", { id: number; [key: string]: number }>;
+    // @ts-expect-error a symbol index would widen the value
+    type Symbols = Val.Record.From<"Symbols", { [key: string]: number; [key: symbol]: string }>;
     // @ts-expect-error a union loses the keys that one member lacks
     type Either = Val.Record.From<"Either", Record<string, number> | Record<string, string>>;
     // @ts-expect-error a record's keys are strings
@@ -2383,7 +2387,21 @@ describe("Val.Record", () => {
     // @ts-expect-error the brand is one string literal
     type Branded = Val.Record.From<string, { [key: string]: number }>;
     expectTypeOf<
-      [Sizes, Mixed, Either, Numbered, Partly, Tagged, Holes, Listed, Scalar, Methods, Branded]
+      [
+        Sizes,
+        Mixed,
+        Beside,
+        Symbols,
+        Either,
+        Numbered,
+        Partly,
+        Tagged,
+        Holes,
+        Listed,
+        Scalar,
+        Methods,
+        Branded,
+      ]
     >().not.toBeNever();
   });
 
