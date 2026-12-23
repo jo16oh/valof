@@ -503,7 +503,7 @@ A seal "seals a payload", so **`seal(the payload of v)` must return `v`**. Gener
 | step            | constraint                                                                        | adds     |
 | --------------- | --------------------------------------------------------------------------------- | -------- |
 | `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown`) | `seal`   |
-| `implCreate(f)` | `f: (...args: A) => SourceOf<V>`. Any parameters, returns the payload             | `create` |
+| `implCreate(f)` | `f: (...args: never[]) => SourceOf<V>`. Any parameters, returns the payload       | `create` |
 
 1. **The error appears where the mistake is.** A constructor with several parameters is rejected **when `implSeal` registers it**. Before, the error appeared ten lines below, at `Point.patch(...)`. The branch that explained "write your own patch" became unnecessary and was removed
 2. **`create` and the seal can coexist.** This is exactly DDD's split between create and reconstitute. `create` generates the payload, the seal seals it, and `patch` goes through the seal, so `create` does not run again. The ID example for which §6.6 said "you have to write your own `patch`" works correctly with the defaults
@@ -669,7 +669,7 @@ wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`, `TraitPh
 **Cost.** core 13,466 → 13,537, enum 59,623 → 60,598 instantiations, `index.d.ts` 126.71 → 127.66 kB. The core budget goes from
 13,500 to 13,600. The production bundle does not change.
 
-### `implCreate` infers the parameters alone, 2026-12-24
+### `implCreate` checks the return of a generic function, 2026-12-24
 
 A generic `create` could return a payload with a field missing:
 
@@ -681,45 +681,50 @@ const User = Val.companion<User>()
 User.create({}); // a User with no `name`
 ```
 
-`implCreate` used to infer the whole function as one type argument, `G extends (...args: never[]) => SourceOf<V>`. To check a generic
+`implCreate` infers the whole function as one type argument, `G extends (...args: never[]) => SourceOf<V>`. To check a generic
 function against that constraint, TypeScript infers `F` as `never`, and the return `never & { id: string }` is assignable to
-any payload. Now only the parameter list is a type argument, and TypeScript checks the return with `F` as its constraint,
-`object`:
+any payload. `CheckedCreate` checks the function again with its own parameters, and TypeScript then checks the return with `F` as
+its constraint, `object`:
 
 ```ts
-implCreate: <A extends readonly unknown[]>(
-  create: (...args: A) => SourceOf<V>,
-) => CompanionBuilder<V, (...args: A) => unknown, …>;
+type CheckedCreate<S, G extends AnyFn> = G extends unknown ? G & ((...args: Parameters<G>) => S) : never;
+
+implCreate: {
+  <G extends (...args: never[]) => SourceOf<V>>(create: CheckedCreate<SourceOf<V>, G>): CompanionBuilder<V, G, …>;
+  <A extends readonly unknown[]>(create: (...args: A) => SourceOf<V>): CompanionBuilder<V, (...args: A) => unknown, …>;
+};
 ```
 
-The builder records the return as `unknown`, because `create` returns what the seal returns.
+- `SourceOf<V>` is the payload, or the entries for a `Val.Record`. A variant's `implCreate` and the enum's have the same shape
+- The conditional type keeps the type of an unannotated parameter with a default (see the third rejected form below). It also distributes
+  over a union of functions, so each is checked with its own parameters
+- The second signature accepts a function whose type is a type parameter, as in `<F extends (id: string) => SeedOf<User>>(f: F) => ….implCreate(f)`.
+  `CheckedCreate` stays deferred there, and nothing is assignable to it
+- With two signatures, the error starts with "No overload matches this call". The missing field is named below it
 
-`SourceOf<V>` is the payload, or the entries for a `Val.Record`. A variant's `implCreate` and the enum's have the same shape.
+**Rejected: the second signature alone.** The first version of this change used it. An unannotated parameter was then typed `unknown`, and
+`(id = "1") => ({ id, name: "x" })` was a type error. TypeScript gives such a parameter the type of its default only where the
+contextual type is assignable to the default's type, and the default's type is not assignable to the contextual type. `never` meets both
+conditions, and `unknown` does not. It also rejected a union of functions with
+different parameters, a constraint that refers to itself, and a call that writes `implCreate<G>(…)`.
 
-**Rejected: keep `G`, and check `ReturnType<G>` against the payload** in a conditional type (type-hunt). It was the first version.
+**Rejected: the first signature alone.** Its errors are shorter, but it rejects the function whose type is a type parameter.
+
+**Rejected: `G & ((...args: Parameters<G>) => S)` with no conditional type.** An unannotated parameter with a default gives a `create`
+that takes `never`.
+
+**Rejected: check `ReturnType<G>` against the payload** in a conditional type (type-hunt).
 
 - Inside a function generic in `R`, a valid `create` whose return mentions `R` was rejected, because the conditional type stays deferred
 - `ReturnType` gives `any` for some generic functions that return a mapped type, such as one over `F & { id: string }`, so the hole
   stayed open there
-- The error did not name the missing field
 
-**Rejected: intersect that check with `G`.** TypeScript then infers `G` with `never` in place of the type parameter, and the check
-passes.
+**Not checked: a type parameter that appears only in the return,** as in `<T>() => ({}) as T`. TypeScript infers `T` from the payload, so
+`implCreate` and `.noseal` both accept it. The function needs a cast, which is outside what Valof guarantees. The forms tried that
+reject it also reject `() => r`, where `r` has the type `R extends SeedOf<User>` of an enclosing function.
 
-**Rejected: infer the return too, as `implSeal` does,** with `R extends SourceOf<V>`. It accepts nothing more, and core grows to
-14,054 instantiations.
-
-`.noseal` still infers the whole function and checks it with `Argumentless`, so it still accepts a generic function that returns its type parameter. With no arguments, such a
-function needs a cast, which is outside what Valof guarantees.
-
-**What we lost** (type-hunt):
-
-- A union of two functions with different parameters, `implCreate(random ? f : g)`, is rejected, because `A` is inferred from one of them
-- A generic function whose constraint refers to itself, `<T extends { id: string; next: T | null }>(x: T) => …`, is rejected
-- A call that writes the type argument, `implCreate<G>(…)`, no longer compiles
-
-**Cost.** core 13,537 → 13,577, trait 28,056 → 27,948 instantiations. enum does not change. `index.d.ts` 127.65 → 127.54 kB. The
-budgets and the production bundle do not change.
+**Cost.** core 13,537 → 13,651, trait 28,056 → 28,163 instantiations. enum does not change. `index.d.ts` 127.65 → 128.20 kB. The core
+budget goes from 13,600 to 13,700, and the declaration budget from 128 to 132 kB. The production bundle does not change.
 
 ### Rejected: `create` on a sealer
 
