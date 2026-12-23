@@ -23,6 +23,7 @@ import type {
   BrandOf,
   CallBuildFirst,
   CompanionMembers,
+  CheckedRecord,
   Invalid,
   RecordValue,
   Refused,
@@ -2413,6 +2414,17 @@ describe("Val.Record", () => {
         Branded,
       ]
     >().not.toBeNever();
+  });
+
+  // TypeScript has dropped the value's type by the time `From` reads such a record.
+  test("`From` names the key where a Val holding literals is one", () => {
+    type Mode = Val<"RecordMode", "on" | "off">;
+    expectTypeOf<CheckedRecord<Record<Mode, number>>>().toEqualTypeOf<
+      Invalid<"a record type loses a key Val that holds literals; write `Val.Record`">
+    >();
+    // @ts-expect-error such a record is declared with `Val.Record`
+    type Modes = Val.Record.From<"Modes", Record<Mode, number>>;
+    expectTypeOf<Modes>().not.toBeNever();
   });
 
   test("holds any payload type as a value", () => {
