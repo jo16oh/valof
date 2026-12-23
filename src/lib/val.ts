@@ -112,6 +112,45 @@ export type ValRecord<
   V extends RecordValue<V>,
 > = UncheckedVal<B, RecordOf<K, V>>;
 
+/** The check on the record type `Val.Record.From` takes. */
+// Read through `infer`, because a constraint that passes `R` itself to a conditional is circular.
+export type CheckedRecord<R> = [R] extends [infer X]
+  ? IsUnion<X> extends true
+    ? Invalid<"a record is declared from one record type, not a union">
+    : [LiteralVals<keyof X>] extends [never]
+      ? HasIndexAlone<X> extends true
+        ? RecordKey<keyof X & string> & RecordValue<X[keyof X]>
+        : Invalid<"declare `From` with a record type whose string keys are an index signature; for listed keys, write `Val.Record`">
+      : Invalid<"a record type loses a key Val that holds literals; write `Val.Record`">
+  : never;
+
+// A string index signature has `string | number` as its `keyof`, which hides any key listed beside
+// it, so `KnownKeys` reads those. With any other `keyof`, a listed key shows up in it as a key that
+// is not a pattern.
+type HasIndexAlone<X> = string extends keyof X
+  ? [keyof KnownKeys<X>] extends [never]
+    ? true
+    : false
+  : [keyof X] extends [never]
+    ? false
+    : [keyof X] extends [string]
+      ? false extends Patterns<keyof X & string>
+        ? false
+        : true
+      : false;
+
+// The keys of `X` but its `string` and `number` index signatures. A `symbol` one stays.
+type KnownKeys<X> = {
+  [K in keyof X as string extends K ? never : number extends K ? never : K]: X[K];
+};
+
+// The key Vals among `K` that hold literals.
+type LiteralVals<K> = K extends AnyVal
+  ? Pattern<PayloadOf<K> & string> extends true
+    ? never
+    : K
+  : never;
+
 /** What a {@link ValRecord}'s key may be: a string, or a Val holding one, but not a string intersected with an object type. */
 export type RecordKey<K> = [K] extends [infer X]
   ? [Tagged<X>] extends [never]
@@ -606,7 +645,7 @@ type Keyed<K extends string, X> = [Extract<Patterns<K>, false>] extends [never]
 type Patterns<K extends string> = K extends unknown ? Pattern<K> : never;
 
 /** Whether `K` is a key such as `string`, so that `{}` fits a `Record` keyed by it. */
-export type Pattern<K extends string> = {} extends Record<K, 1> ? true : false;
+type Pattern<K extends string> = {} extends Record<K, 1> ? true : false;
 
 /** What a {@link ValRecord}'s `fromEntries` takes, and its `create` function returns: entries. */
 type Gathered<T> =
