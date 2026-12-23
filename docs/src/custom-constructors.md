@@ -37,7 +37,7 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library, such as [ArkType](https://arktype.io), can check a wider input:
+A schema library can check a wider input before calling the default seal:
 
 ```ts
 import { type } from "arktype";
