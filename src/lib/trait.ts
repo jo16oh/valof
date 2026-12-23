@@ -10,7 +10,7 @@ import { Shared, Traits } from "./keys.ts";
 import type { InvalidKey, RefusedKey, TraitBrands, TraitTypes } from "./keys.ts";
 import * as Trait from "./namespace/trait.ts";
 import {
-  associated,
+  collected,
   type AnyVal,
   type AssocMembers,
   type Checked,
@@ -642,5 +642,5 @@ type Step = () => Record<string, unknown>;
 const builder = (impl?: Step, assoc: Step[] = []): object => ({
   impl: (fns: Step) => builder(fns, assoc),
   implAssoc: (fns: Step) => builder(impl, [...assoc, fns]),
-  build: () => ({ ...make(impl?.() ?? {}), ...associated(assoc, {}) }),
+  build: () => ({ ...make(impl?.() ?? {}), ...collected(assoc, {}, true) }),
 });

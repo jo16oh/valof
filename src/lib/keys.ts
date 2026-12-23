@@ -8,6 +8,7 @@ export declare const RecKey: unique symbol;
 export declare const RecordKey: unique symbol;
 export declare const NoSeal: unique symbol;
 export declare const Unbuilt: unique symbol;
+export declare const Added: unique symbol;
 export declare const InvalidKey: unique symbol;
 export declare const RefusedKey: unique symbol;
 

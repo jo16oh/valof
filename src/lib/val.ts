@@ -23,6 +23,16 @@ import type {
 } from "./keys.ts";
 import * as Val from "./namespace/val.ts";
 import type {
+  Additions,
+  CreatedBy,
+  InputOf,
+  Or,
+  Pluggable,
+  Plugin,
+  StateOf,
+  StepsOf,
+} from "./plugin.ts";
+import type {
   AnyImpl,
   AnyTrait,
   BrandsOf,
@@ -1024,13 +1034,13 @@ type ReadOnly<P> = { [K in keyof P]: ReadonlyKey<P, K> extends true ? K : never 
 
 type Homomorphic<P> = { [K in keyof P]: P[K] };
 
-type Same<A, B> =
+export type Same<A, B> =
   (<Y>() => Y extends A ? 1 : 2) extends <Y>() => Y extends B ? 1 : 2 ? true : false;
 
 export type AnyFn = (...args: never[]) => unknown;
 
 /** What a companion may hold besides members: constants, lookup tables, and so on. */
-type NonFn = Primitive | undefined | readonly unknown[] | Record<string, unknown>;
+export type NonFn = Primitive | undefined | readonly unknown[] | Record<string, unknown>;
 
 /**
  * Names the library reserves on a companion. A function taking one would shadow it, so both
@@ -1387,11 +1397,19 @@ type FromEntriesMethod<V extends AnyVal, F> = {
   fromEntries: (entries: EntriesFor<V, F>) => Constructed<V, F>;
 };
 
+// The entries a record's seal takes where one of its parameter's types takes any object. A record
+// with literal keys is excluded. Its keys are all optional, so any object fits it.
+export type AnyEntries<P> = P extends unknown
+  ? [Record<string, unknown>, string] extends [P, keyof P]
+    ? Iterable<readonly [string, unknown]>
+    : never
+  : never;
+
 /** What `fromEntries` takes: the record's entries, or any where the seal takes any object. */
 type EntriesFor<V extends AnyVal, F> = F extends (value: infer P, ...rest: never[]) => unknown
-  ? [Record<string, unknown>] extends [P]
-    ? Iterable<readonly [string, unknown]>
-    : Gathered<Declared<V>>
+  ? [AnyEntries<P>] extends [never]
+    ? Gathered<Declared<V>>
+    : AnyEntries<P>
   : Gathered<Declared<V>>;
 
 /** The members a {@link ValRecord} companion carries. Each that builds a record goes through the seal. */
@@ -1497,6 +1515,44 @@ type CanDeclareTrait<V extends AnyVal> = 0 extends 1 & Declared<V>
       ? false
       : true;
 
+/** The draft `BuilderState` holds, or `undefined` where there is nothing to patch. */
+export type DraftFor<T, X> = [Patch<T>] extends [never] ? undefined : Draft<Omit<T, X & keyof T>>;
+
+/** What a companion's builder passes to a plugin. */
+export type PluginState<V extends AnyVal, N, F, O extends Options> =
+  Declared<V> extends RecordOf<infer K, infer E>
+    ? StateOf<
+        V,
+        SeedOf<V>,
+        Constructed<V, F>,
+        InputOf<F, SeedOf<V>>,
+        SourceOf<V>,
+        never,
+        CreatedBy<N, V, Constructed<V, F>, "record">,
+        undefined,
+        K,
+        DeepReadonly<E, "field">,
+        "record"
+      >
+    : StateOf<
+        V,
+        SeedOf<V>,
+        Constructed<V, F>,
+        InputOf<F, SeedOf<V>>,
+        SeedOf<V>,
+        never,
+        CreatedBy<N, V, Constructed<V, F>, "val">,
+        DraftFor<SeedOf<V>, UnpatchableKeys<O>>,
+        never,
+        never,
+        "val"
+      >;
+
+/** What `.implSeal`'s check says of the seal a plugin registered. */
+export type PluginSeal<V extends AnyVal, F> = [F] extends [(...args: infer A) => infer R]
+  ? CheckedSeal<V, A, R>
+  : unknown;
+
 /** The steps a companion has taken. The first two are the first half of the chain. */
 type Taken = "implSeal" | "implCreate" | "impl" | "implTrait" | "implAssoc";
 
@@ -1583,6 +1639,37 @@ export type CompanionBuilder<
         supplied: NoInfer<Supplied<V, N, F, O>>,
       ) => Grown<keyof T | keyof A | RecordNames<V>, M> & LooseArity<M> & ThisType<undefined>,
     ) => CompanionBuilder<V, N, F, O, T, D | "implAssoc", A & M>;
+    /**
+     * Applies a plugin: a function that takes the steps and returns the result of the ones it calls.
+     * It can call every step the builder has, and `.impl` stays available after it.
+     *
+     * ```ts
+     * const checked = <S extends Val.BuilderState>(b: Val.Steps<S>) =>
+     *   b.implSeal((value, seal) => (isValid(value) ? seal(value) : undefined));
+     *
+     * const User = Val.companion<User>().use(checked).build();
+     * ```
+     */
+    use: <B extends Additions>(
+      plugin: Plugin<PluginState<V, N, F, O>, B> &
+        NoInfer<
+          Pluggable<
+            B,
+            D,
+            keyof T | keyof A | Wired | RecordNames<V>,
+            TraitsOf<V>,
+            PluginSeal<V, B["seal"]>
+          >
+        >,
+    ) => CompanionBuilder<
+      V,
+      Or<B["creator"], N>,
+      Or<B["seal"], F>,
+      O,
+      T & B["members"],
+      D | StepsOf<B>,
+      A & B["assoc"]
+    >;
   } & (CanDeclareTrait<V> extends true
     ? {
         /**
@@ -2024,7 +2111,7 @@ export type Registered<P = unknown> = {
   seal?: (value: P, seal: (value: P) => unknown) => unknown;
   create?: AnyFn;
   noseal?: boolean;
-  members?: Members;
+  members?: Members[];
   traits?: Implementation[];
   assoc?: Members[];
 };
@@ -2114,14 +2201,7 @@ export const attach = (
   gates?: (seal: (value: unknown) => unknown) => Record<string, unknown>,
 ): Record<string, unknown> => {
   const target: Record<string, unknown> = {};
-  const {
-    create,
-    noseal,
-    seal: custom,
-    members: fns,
-    traits: implemented = [],
-    assoc,
-  } = registered;
+  const { create, noseal, seal: custom, members, traits: implemented = [], assoc } = registered;
   const sealedWith = (terminal: (value: unknown) => unknown): ((value: unknown) => unknown) =>
     custom
       ? development
@@ -2187,8 +2267,8 @@ export const attach = (
   return Object.assign(
     target,
     createMembers(traits),
-    createMembers({ ...fns?.(target) }),
-    associated(assoc, target),
+    collected(members, target),
+    collected(assoc, target, true),
   );
 };
 
@@ -2227,11 +2307,14 @@ const attachGates = (
 };
 
 /**
- * What the `.implAssoc` functions return, passed to {@link createMembers} as members that do not take
- * the value.
+ * What a step's functions return, as members of the companion. `loose` is as in {@link createMembers}.
  */
-export const associated = (assoc: Members[] = [], supplied: object): Record<string, unknown> =>
-  Object.assign({}, ...assoc.map((fns) => createMembers(fns(supplied), true))) as Record<
+export const collected = (
+  steps: Members[] = [],
+  supplied: object,
+  loose?: boolean,
+): Record<string, unknown> =>
+  Object.assign({}, ...steps.map((fns) => createMembers(fns(supplied), loose))) as Record<
     string,
     unknown
   >;
@@ -2248,16 +2331,24 @@ export const steps = <P>(
   implCreate: Object.assign((create: AnyFn) => grow({ create, noseal: false }), {
     noseal: (create: AnyFn) => grow({ create, noseal: true }),
   }),
-  impl: (members: Members) => grow({ members }),
+  impl: (fns: Members) => grow({ members: [...(registered?.members ?? []), fns] }),
+  // A variant's step returns the enum's builder, so a plugin takes a builder that only records.
+  use: (plugin: (steps: object) => { build: () => Registered<P> }) =>
+    grow(plugin(builder({ ...registered } as Registered, (all) => all)).build()),
   implTrait: (...implementation: Implementation) =>
     grow({ traits: [...(registered?.traits ?? []), implementation] }),
   implAssoc: (fns: Members) => grow({ assoc: [...(registered?.assoc ?? []), fns] }),
 });
 
-/** One builder state: what the steps registered so far. */
-const builder = (registered: Registered): object => ({
-  ...steps(registered, (change) => builder({ ...registered, ...change })),
-  build: () => attach(registered),
+/**
+ * One builder state: what the steps registered so far. A plugin's builder returns it from `build`.
+ */
+const builder = (
+  registered: Registered,
+  close: (registered: Registered) => object = attach,
+): object => ({
+  ...steps(registered, (change) => builder({ ...registered, ...change }, close)),
+  build: () => close(registered),
 });
 
 /**

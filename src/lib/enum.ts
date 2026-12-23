@@ -18,8 +18,19 @@ import type {
 } from "./keys.ts";
 import * as Enum from "./namespace/enum.ts";
 import type {
+  Additions,
+  CreatedBy,
+  InputOf,
+  Or,
+  Pluggable,
+  Plugin,
+  StateOf,
+  StepsOf,
+} from "./plugin.ts";
+import type {
   AnyImpl,
   AnyTrait,
+  BrandsOf,
   Implement,
   MembersOf,
   NamesOf,
@@ -34,7 +45,7 @@ import type {
 } from "./trait.ts";
 import {
   assertVariantPayload,
-  associated,
+  collected,
   attach,
   equals,
   notFixedPoint,
@@ -55,6 +66,7 @@ import {
   type Fits,
   type Unfit,
   type DeepReadonly,
+  type DraftFor,
   type Grown,
   type Listed,
   type Invalid,
@@ -190,7 +202,8 @@ type SharedFault<X, S, Tr extends AnyTrait, Tg extends string> =
     ? "the third type argument cannot be `any` or `never`; two `Tag`s intersect to `never`"
     : SharedFaults<X, S, Tr, Tg>;
 
-// Checked before `SharedRecordFaults`, which reads the shared fields as a record of fields. `[X] extends [AnyVal]` matches an enum too, since an enum is a union of Vals.
+// Checked before `SharedRecordFaults`, which reads the shared fields as a record of fields. `[X]
+// extends [AnyVal]` matches an enum too, since an enum is a union of Vals.
 type SharedFaults<X, S, Tr extends AnyTrait, Tg extends string> = [X] extends [AnyVal]
   ? "the shared fields cannot be a Val or an enum; write its fields"
   : [X] extends [Primitive | ReadonlyArray<unknown>]
@@ -265,14 +278,17 @@ type Contradicting<P> = [TraitsIn<P>] extends [never]
     ? true
     : false;
 
-// A narrower type belongs under a key of its own. It reads the keys alone, because reading a shared field that holds a `Rec` would resolve the enum being declared.
+// A narrower type belongs under a key of its own. It reads the keys alone, because reading a shared
+// field that holds a `Rec` would resolve the enum being declared.
 type SharedRedeclared<P, Tr extends AnyTrait, Held extends PropertyKey> = [keyof P & Held] extends [
   never,
 ]
   ? VariantTraitFault<P, Tr>
   : `a variant cannot redeclare the shared field ${Code<(keyof P & Held) & string>}; give the variant's field another key`;
 
-// `P` without the keys in `Held`, where it declares them. A declaration that redeclares a field is rejected. This keeps one declaration of the field, because two would resolve each other where both
+// `P` without the keys in `Held`, where it declares them. A declaration that redeclares a field is
+// rejected. This keeps one declaration of the field, because two would resolve each other where
+// both
 // hold a `Rec`.
 type Unshared<P, Held extends PropertyKey> = [keyof P & Held] extends [never] ? P : Omit<P, Held>;
 
@@ -294,7 +310,8 @@ type VariantTraitFault<P, Tr extends AnyTrait> = [
 // and `never`, which satisfy every constraint. Each reads its argument through `infer`, as
 // `OneLiteral` does: passing it to a conditional in its own constraint is circular (TS2313).
 // The payload rules apply to each variant's fields and to the shared fields, as `Val`'s constraint
-// applies them to a payload. The variants are read against the shared fields and the traits only where neither argument has a fault. Each argument reports its own fault.
+// applies them to a payload. The variants are read against the shared fields and the traits only
+// where neither argument has a fault. Each argument reports its own fault.
 export type DeclarableVariants<D, X> = [D] extends [infer V]
   ? [SharedArg<X>] extends [infer Y]
     ? Faulted<
@@ -312,7 +329,8 @@ export type DeclarableVariants<D, X> = [D] extends [infer V]
     : object
   : object;
 
-// Returns one `Invalid`, because two `Invalid`s with different text intersect to `never`, and the error would show `never`, not the fault.
+// Returns one `Invalid`, because two `Invalid`s with different text intersect to `never`, and the
+// error would show `never`, not the fault.
 export type DeclarableShared<X> = [X] extends [infer Y]
   ? [SharedFault<Y, SharedIn<Y>, TraitsIn<Y>, TagIn<Y>>] extends [infer F]
     ? [F] extends [never]
@@ -379,12 +397,14 @@ type Named<K extends string, D, X, S, Tr extends AnyTrait, Tg extends string> = 
 type Enum<
   K extends OneLiteral<K, "an enum's name must be one string literal">,
   D extends object & DeclarableVariants<D, X>,
-  // No `object &` here, because a primitive intersected with `object` resolves to `never`, and the error would show `never`, not the fault.
+  // No `object &` here, because a primitive intersected with `object` resolves to `never`, and the
+  // error would show `never`, not the fault.
   X extends DeclarableShared<X> = Record<never, never>,
 > = {
   [N in VariantKeys<Built<D>>]: UncheckedVal<
     Literal<`${K}.${N}`>,
-    // Built as `VariantOf` builds it. The fields the traits add are left out, because the check would report them as redeclared.
+    // Built as `VariantOf` builds it. The fields the traits add are left out, because the check
+    // would report them as redeclared.
     Unshared<
       FieldsIn<Unshared<Built<D>[N], SharedKeys<SharedArg<X>>>> & SharedIn<SharedArg<X>>,
       KeysOf<FieldsOf<Joined<TraitsIn<SharedArg<X>>, TraitsIn<Built<D>[N]>>>>
@@ -643,7 +663,9 @@ type NoCreate<O extends Options, N> = [
 
 /** What one variant's builder state holds under `` `${N}:${K}` ``, or `D` where nothing does. */
 type At<VM, N extends string, K extends string, D = undefined> = `${N}:${K}` extends keyof VM
-  ? VM[`${N}:${K}`]
+  ? unknown extends VM[`${N}:${K}`]
+    ? D
+    : VM[`${N}:${K}`]
   : D;
 
 /** What a variant's gates return: its seal's return, or the variant. */
@@ -898,8 +920,23 @@ type EnumTaken = "implSeal" | "implCreate" | "impl" | "implTrait" | "implAssoc";
 
 /** The steps one variant has taken, read off the builder's state. */
 type VariantTaken<VM, N extends string> = {
-  [S in "seal" | "create" | "impl" | "trait" | "assoc"]: `${N}:${S}` extends keyof VM ? S : never;
-}["seal" | "create" | "impl" | "trait" | "assoc"];
+  [S in keyof VariantStep]: At<VM, N, S> extends undefined ? never : VariantStep[S];
+}[keyof VariantStep];
+
+/** Each step, under the name the builder's state records it by. */
+interface VariantStep {
+  seal: "implSeal";
+  create: "implCreate";
+  impl: "impl";
+  trait: "implTrait";
+  assoc: "implAssoc";
+}
+
+// The member names of the declared traits a plugin does not implement. The plugin may not use them
+// for its own members.
+export type Unimplemented<Tr, Done, N = TraitNames<Tr>> = N extends Done
+  ? never
+  : keyof BrandsOf<Tr>[N & keyof BrandsOf<Tr>];
 
 /** The names one variant's members and `implAssoc` took, which a later step may not take again. */
 type VariantNames<VM, N extends string> =
@@ -945,6 +982,55 @@ type VariantTrait<
   N
 >;
 
+/** What one variant's steps pass to a plugin. */
+export type VariantState<
+  E extends AnyEnum,
+  O extends Options,
+  VM,
+  N extends keyof VariantsOf<E> & string,
+  R = Sealed<E, N, At<VM, N, "seal">>,
+> = StateOf<
+  VariantOf<E, N>,
+  Tagged<E, N>,
+  R,
+  InputOf<At<VM, N, "seal">, Tagged<E, N>>,
+  SeedFor<E, N>,
+  [payload: SeedFor<E, N>],
+  At<VM, N, "create"> extends undefined
+    ? Creates<[payload: SeedFor<E, N>], R>
+    : CreatedBy<At<VM, N, "create">, VariantOf<E, N>, R, "val">,
+  DraftFor<SeedFor<E, N>, Unpatched<O, N>>,
+  never,
+  never,
+  "val"
+>;
+
+/** What `.implSeal`'s check says of the seal a plugin registered. `S` is as in {@link CheckedSeal}. */
+export type PluginSeal<S extends (...args: never[]) => unknown, F> = [F] extends [
+  (...args: infer A) => infer R,
+]
+  ? CheckedSeal<S, A, R>
+  : unknown;
+
+// What a plugin adds to one variant's builder state. `seal`, `create` and `assoc` hold `unknown`
+// where the plugin did not take the step, which `At` reads as absent.
+//
+// The keys do not depend on `B`. The builder's variants are a mapped type that reads them, and
+// where
+// they depend on `B`, `use`'s return type stays unresolved and compares different from its own
+// declaration.
+export type VariantAdded<N extends string, B extends Additions> = {
+  [K in `${N}:seal`]: Or<B["seal"], unknown>;
+} & { [K in `${N}:create`]: Or<B["creator"], unknown> } & {
+  [K in `${N}:members`]: B["members"];
+} & {
+  // Written for a plugin's `impl` too. This key ends the variant's first half and leaves the
+  // chain's `impl` available.
+  [K in `${N}:assoc`]: [Extract<StepsOf<B>, "implTrait" | "implAssoc">] extends [never]
+    ? unknown
+    : B["assoc"];
+};
+
 /**
  * One variant's steps on the builder, `.Circle.implSeal(…)`: the steps `Val.companion` takes, in
  * its order. Each returns the enum's builder, so the next variant follows with `.Square`. Write
@@ -976,8 +1062,21 @@ export type VariantSteps<
       supplied: NoInfer<VariantSupplied<E, O, VM, N>>,
     ) => Grown<VariantNames<VM, N>, Unclaimed<E, G>> & LooseArity<G> & ThisType<undefined>,
   ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: G }, M, N>;
-} & ([Extract<S, "impl" | "trait" | "assoc">] extends [never]
-  ? ("seal" extends S
+  /** Applies a plugin to this variant. See `Val`'s `use`. */
+  use: <B extends Additions>(
+    plugin: Plugin<VariantState<E, O, VM, N>, B> &
+      NoInfer<
+        Pluggable<
+          B,
+          S,
+          VariantNames<VM, N> | Wired | Unimplemented<DeclaredTraits<E>, B["traits"]>,
+          TraitsOf<VariantOf<E, N>>,
+          PluginSeal<VariantSealImpl<E, N>, B["seal"]>
+        >
+      >,
+  ) => EnumBuilder<E, O, VM & VariantAdded<N, B>, M, N>;
+} & ([Extract<S, "impl" | "implTrait" | "implAssoc">] extends [never]
+  ? ("implSeal" extends S
       ? unknown
       : {
           /**
@@ -986,7 +1085,7 @@ export type VariantSteps<
            * so a schema library can validate it. It may not accept a string. Decode a wire format
            * before sealing.
            */
-          implSeal: "create" extends S
+          implSeal: "implCreate" extends S
             ? (seal: "write `implSeal` before `implCreate`") => EnumBuilder<E, O, VM, M, N>
             : <
                 A extends readonly unknown[] = [
@@ -998,7 +1097,7 @@ export type VariantSteps<
                 seal: ((...args: A) => R) & NoInfer<CheckedSeal<VariantSealImpl<E, N>, A, R>>,
               ) => EnumBuilder<E, O, VM & { [K in `${N}:seal`]: (...args: A) => R }, M, N>;
         }) &
-      ("create" extends S
+      ("implCreate" extends S
         ? unknown
         : {
             /** Registers a function that creates this variant's payload, as `create`. */
@@ -1094,7 +1193,7 @@ export type EnumBuilder<
       readonly [
         N in keyof VariantsOf<E> as [N] extends [L]
           ? N
-          : [VariantTaken<VM, N & string>] extends [never]
+          : [Extract<keyof VM, `${N & string}:${string}`>] extends [never]
             ? N
             : never
       ]: VariantSteps<E, O, VM, M, N & string>;
@@ -1197,6 +1296,34 @@ export type EnumBuilder<
         supplied: NoInfer<EnumSeal<E, VM, F> & EnumCreate<E, VM, F, C>>,
       ) => Grown<keyof M | keyof A, Unclaimed<E, G>> & LooseArity<G> & ThisType<undefined>,
     ) => EnumBuilder<E, O, VM, M, L, F, C, D | "implAssoc", A & G>;
+    /** Applies a plugin to the enum. See `Val`'s `use`. */
+    use: <B extends Additions>(
+      plugin: Plugin<EnumState<E, VM, F, C>, B> &
+        NoInfer<
+          Pluggable<
+            B,
+            D,
+            | keyof M
+            | keyof A
+            | Wired
+            | "match"
+            | keyof VariantsOf<E>
+            | Unimplemented<DeclaredTraits<E>, B["traits"]>,
+            TraitNames<DeclaredTraits<E>>,
+            PluginSeal<EnumSealImpl<E, VM>, B["seal"]>
+          >
+        >,
+    ) => EnumBuilder<
+      E,
+      O,
+      VM,
+      M & B["members"],
+      L,
+      Or<B["seal"], F>,
+      Or<B["creator"], C>,
+      D | StepsOf<B>,
+      A & B["assoc"]
+    >;
     /**
      * Implements a trait the enum declares. The implementation takes the union, so a member that
      * differs per variant is a `match` inside it.
@@ -1206,6 +1333,27 @@ export type EnumBuilder<
       ...impl: Passes<Tr, G, I, EnumSeal<E, VM, F> & EnumCreate<E, VM, F, C>>
     ) => EnumBuilder<E, O, VM, M & Unbound<MembersOf<Tr>, E>, L, F, C, D | "implTrait", A>;
   };
+
+/** What the enum's own part of the builder passes to a plugin. */
+export type EnumState<
+  E extends AnyEnum,
+  VM,
+  F,
+  C,
+  R = [F] extends [undefined] ? Dispatched<E, VM> : Returned<F>,
+> = StateOf<
+  E,
+  Exclusive<E>,
+  R,
+  InputOf<F, Exclusive<E>>,
+  Exclusive<E>,
+  never,
+  CreatedBy<C, E, R, "enum">,
+  undefined,
+  never,
+  never,
+  "enum"
+>;
 
 /** Where the chain starts: a tag of its own is named first, since the builder writes it. */
 type Start<E extends AnyEnum, O extends Options> = [TagOf<E>] extends ["_tag"]
@@ -1386,7 +1534,11 @@ const assemble = (tag: string, variants: Variants, own: Registered): object => {
     gates,
     at,
     // Last, as the proxy read them first: the declaration keeps a trait member off `match`.
-    { ...createMembers({ ...members?.(gates), ...implemented }), ...associated(assoc, gates) },
+    {
+      ...collected(members, gates),
+      ...createMembers(implemented),
+      ...collected(assoc, gates, true),
+    },
   );
 };
 
