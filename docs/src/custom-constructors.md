@@ -39,42 +39,23 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library can check a wider input. The custom seal then passes the schema's output to the
-default seal:
+A schema library, such as [ArkType](https://arktype.io), can check a wider input:
 
 ```ts
-import { Val, type SeedOf } from "valof";
+import { type } from "arktype";
+import { Val } from "valof";
 
-type User = Val<"User", { id: string; name: string; email: string }>;
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 declare function ok<T>(value: T): Result<T>;
 declare function err(message: string): Result<never>;
-
-type UserSchema = { kind: "UserSchema" };
-declare const v: {
-  strictObject(entries: Record<string, unknown>): UserSchema;
-  pipe(...items: unknown[]): unknown;
-  string(): unknown;
-  uuid(): unknown;
-  minLength(length: number): unknown;
-  email(): unknown;
-  safeParse(
-    schema: UserSchema,
-    input: unknown,
-  ): { success: true; output: SeedOf<User> } | { success: false; issues: [string] };
-  summarize(issues: [string]): string;
-};
 // ---cut---
-const schema = v.strictObject({
-  id: v.pipe(v.string(), v.uuid()),
-  name: v.pipe(v.string(), v.minLength(1)),
-  email: v.pipe(v.string(), v.email()),
-});
+const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 
+type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>()
   .implSeal((input: Record<string, unknown>, seal): Result<User> => {
-    const parsed = v.safeParse(schema, input);
-    return parsed.success ? ok(seal(parsed.output)) : err(v.summarize(parsed.issues));
+    const user = UserSchema(input);
+    return user instanceof type.errors ? err(user.summary) : ok(seal(user));
   })
   .build();
 ```
@@ -83,9 +64,8 @@ Type the parameter `Record<string, unknown>`, so each value read from it is `unk
 checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor can it
 be `object`, because `Object.entries` and `Object.values` type each of its values as `any`.
 
-The schema runs on every `patch`, not just the first `seal`, so its transforms must be idempotent. A
-patch is merged as given, so an undeclared key reaches the schema. `v.strictObject` rejects the key,
-while `v.object` leaves it out of its output.
+The schema runs on every `patch`, not just the first `seal`, so its transforms must be idempotent.
+[Schema libraries](patterns.md#schema-libraries) has a helper that builds the seal from a schema.
 
 ## Normalize in the seal
 

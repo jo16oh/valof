@@ -219,18 +219,21 @@ from `JSON.parse`. It runs in `Shape.seal` before the tag selects a variant, so 
 tag that selects no variant:
 
 ```ts
-import { Enum, type SealedPayload } from "valof";
+import { type } from "arktype";
+import { Enum } from "valof";
 
 type Shape = Enum<"Shape", { Circle: { r: number }; Square: { side: number } }>;
-// A Valibot discriminated union on `_tag`.
-type ShapeSchema = { kind: "ShapeSchema" };
-declare const schema: ShapeSchema;
-declare const v: { is(schema: ShapeSchema, input: unknown): input is SealedPayload<Shape> };
 // ---cut---
+const ShapeSchema = type({ _tag: "'Circle'", r: "number" }).or({
+  _tag: "'Square'",
+  side: "number",
+});
+
 const Shape = Enum.companion<Shape>()
-  .implSeal((input: Record<string, unknown>, seal) =>
-    v.is(schema, input) ? seal(input) : new Error("invalid shape"),
-  )
+  .implSeal((input: Record<string, unknown>, seal) => {
+    const shape = ShapeSchema(input);
+    return shape instanceof type.errors ? new Error(shape.summary) : seal(shape);
+  })
   .build();
 
 Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // Error

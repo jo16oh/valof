@@ -47,6 +47,83 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 | Svelte 5  | `$state.raw`, **not** `$state`        |
 | Vue       | `shallowRef`, **not** `ref`           |
 
+## Schema libraries
+
+Derive the payload type from a schema, and build the seal from the same schema with a helper:
+
+```ts
+import { type } from "arktype";
+import { Val } from "valof";
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+declare function ok<T>(value: T): Result<T>;
+declare function err(message: string): Result<never>;
+// ---cut---
+function bySchema<T>(schema: (input: unknown) => T | type.errors) {
+  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V> => {
+    const output = schema(input);
+    return output instanceof type.errors ? err(output.summary) : ok(seal(output));
+  };
+}
+
+const UserSchema = type({ name: "string", age: "number.integer >= 0" });
+
+type User = Val<"User", typeof UserSchema.infer>;
+const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
+
+User.seal({ name: "alice", age: 20 }); // Ok(…)
+User.seal({ name: "alice", age: -1 }); // Err("age must be non-negative")
+```
+
+[ArkType](https://arktype.io) suits a seal because it returns the input itself unless the schema
+transforms it. The default seal then makes the only copy, and `patch` keeps the untouched subtrees
+by reference. Its [precompiler](https://arktype.io/docs/precompile) keeps the schema parser out of
+the bundle.
+
+- A payload cannot have an optional key. Write `age: "number | undefined"`, not `"age?": "number"`.
+- ArkType keeps an undeclared key, as the default seal does. Add `"+": "reject"` to each object in
+  the schema to reject it.
+
+### Avoid a second copy of Zod or Valibot output
+
+Zod and Valibot build a new object for their output, so the default seal copies the payload a second
+time. Brand the output with [`Val.of.nocopy`](immutability.md#avoid-a-copy-with-nocopy) instead, as
+in this helper for Zod:
+
+```ts
+import { Val } from "valof";
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+declare function ok<T>(value: T): Result<T>;
+declare function err(message: string): Result<never>;
+declare namespace z {
+  type ZodError = { issues: unknown[] };
+  type ZodType<T> = {
+    safeParse(input: unknown): { success: true; data: T } | { success: false; error: ZodError };
+  };
+  function prettifyError(error: ZodError): string;
+}
+// ---cut---
+// `Val.of` takes one concrete Val, so a generic helper has to assert the type of `Val.of.nocopy`.
+const brand = Val.of.nocopy as <V>(payload: unknown) => V;
+
+function bySchema<T>(schema: z.ZodType<T>) {
+  return <V>(input: Record<string, unknown>, _seal: (payload: T) => V): Result<V> => {
+    const parsed = schema.safeParse(input);
+    return parsed.success ? ok(brand<V>(parsed.data)) : err(z.prettifyError(parsed.error));
+  };
+}
+```
+
+<!-- prettier-ignore -->
+> [!WARNING]
+> Use this helper only with a schema that rebuilds every object and array. `z.unknown()`, `z.any()`,
+> `z.custom()` and `z.looseObject()` can return the input's own objects, so changing the input later
+> would change the Val.
+
+With Zod or Valibot, `patch` also rebuilds the subtrees it did not touch, because the schema runs on
+the whole payload. A dependency array then detects a change in each of them.
+
 ## Return payloads across serialization boundaries
 
 **Return the payload, not the value.** A generated client derives its response type from the
