@@ -2341,6 +2341,28 @@ describe("Val.Record", () => {
     Prices.set(prices, "fig", { amount: 2 });
   });
 
+  test("`From` declares a record from the type of a plain record", () => {
+    type Stock = Val.Record.From<"Stock", { [key: string]: number }>;
+    expectTypeOf<Stock>().toEqualTypeOf<Val.Record<"Stock", string, number>>();
+
+    type Sizes = Val.Record.From<"Sizes", { s: number; l: number }>;
+    expectTypeOf<Sizes>().toEqualTypeOf<Val.Record<"Sizes", "s" | "l", number>>();
+
+    // A schema may type each key of a record as optional.
+    type Partial = Val.Record.From<"PartialSizes", { s?: number | undefined }>;
+    expectTypeOf<Partial>().toEqualTypeOf<Val.Record<"PartialSizes", "s", number>>();
+
+    // @ts-expect-error an array is no record
+    type Listed = Val.Record.From<"Listed", number[]>;
+    // @ts-expect-error a primitive is no record
+    type Scalar = Val.Record.From<"Scalar", string>;
+    // @ts-expect-error the value is checked as `Val.Record`'s is
+    type Methods = Val.Record.From<"Methods", { [key: string]: () => void }>;
+    // @ts-expect-error the brand is one string literal
+    type Branded = Val.Record.From<string, { [key: string]: number }>;
+    expectTypeOf<[Listed, Scalar, Methods, Branded]>().not.toBeNever();
+  });
+
   test("holds any payload type as a value", () => {
     type Overlay = Val.Record<"RecordOverlay", string, string>;
     const Overlay = Val.Record.companion<Overlay>().build();

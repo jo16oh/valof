@@ -28,6 +28,13 @@ test("reads a `Val.Record` as a Val claiming its brand", async () => {
   ]);
 });
 
+test("reads a `Val.Record.From` as a Val claiming its brand", async () => {
+  expect(await lint("record-from", { skip: [BrandMismatch] })).toEqual([
+    { rule: DuplicateBrand, at: "record-from.ts:2:13" },
+    { rule: DuplicateBrand, at: "record-from.ts:3:13" },
+  ]);
+});
+
 test("reports colliding aliases in the same file", async () => {
   expect(await lint("same-file", { skip: [BrandMismatch] })).toEqual([
     {

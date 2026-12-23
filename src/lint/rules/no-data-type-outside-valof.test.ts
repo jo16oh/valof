@@ -43,6 +43,10 @@ test("reports a named data or primitive type outside Valof, and spares Valof typ
   ]);
 });
 
+test("takes a data type written as the argument of a `Val.Record.From`", async () => {
+  expect(await reported({}, "record-from")).toEqual([]);
+});
+
 test("reports classes, constraints and types taken out of values, each only when asked", async () => {
   const added = async (settings: Parameters<typeof reported>[0]): Promise<string[]> => {
     const always = new Set(await reported({}));
