@@ -93,17 +93,6 @@ These schema libraries each have a call that keeps the input:
 | Zod Mini           | 4.6.7   | `z.validate(schema, input)` | a copy            |
 | Effect Schema      | 4.2.1   | `Schema.is(schema)(input)`  | a copy            |
 
-<!-- prettier-ignore -->
-> [!NOTE]
-> Where the parse returns a copy, the seal can brand that copy with
-> [`Val.of.nocopy`](immutability.md#avoid-a-copy-with-nocopy) instead of the default seal, which would
-> copy it again. The subtrees that a patch did not touch still lose their identity. Do not use
-> `Val.of.nocopy` with a schema that returns the input's own objects, as `z.unknown()` does.
->
-> valof-lint reports `Val.of.nocopy` in the seal. Silence it with a
-> [disable comment](linting.md#disable-comments),
-> `// valof-lint-disable-next-line no-bypassed-companion`.
-
 ## Return payloads across serialization boundaries
 
 **Return the payload, not the value.** A generated client derives its response type from the
