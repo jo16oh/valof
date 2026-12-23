@@ -68,6 +68,37 @@ input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patter
 The helper in `patterns.md` calls the schema's type guard, so `seal(input)` needs no cast, and a schema whose transform changes a type is rejected. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
 Typia compiles only with `ttsc`. The examples keep undeclared keys, as the default seal does.
 
+**Dropping undeclared keys in the seal, 2026-12-23.** Give the helper a strict schema, which reports an undeclared key as an issue. Where the check
+fails, the helper drops the reported keys and checks again:
+
+```ts
+function bySchema<T>(
+  schema: StandardSchemaV1<T, T>,
+  undeclared: (issue: StandardSchemaV1.Issue) => Path[],
+) {
+  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V> => {
+    let payload: unknown = input;
+    for (;;) {
+      const issues = issuesOf(schema, payload); // from `~standard.validate`
+      if (issues.length === 0) return ok(seal(payload as T));
+
+      const paths = issues.flatMap(undeclared);
+      if (paths.length === 0) return err(issues.map((issue) => issue.message).join("\n"));
+
+      payload = paths.reduce(without, payload); // copies only the objects on each path
+    }
+  };
+}
+```
+
+- A payload with no undeclared key passes the first check, so `patch` keeps the subtrees it did not touch. Where a key is dropped, only the
+  objects on its path are copied
+- `undeclared` differs per library. Zod reports `code: "unrecognized_keys"` with `keys`, ArkType `code: "undeclared"`, and Valibot
+  `type: "strict_object"` with `expected: "never"`
+- Valibot reports one key per object, so the check repeats. Its `v.union` reports no undeclared key, so the seal returns an error. `v.variant` works
+- Checked with zod 4.6.7, valibot 1.6.0 and arktype 3.0.11, on nested objects, arrays and unions
+- The book does not show it, because the helper takes about 30 lines with `issuesOf`, `without` and `undeclared`
+
 **Rejected: brand the output of Zod or Valibot with `Val.of.nocopy` in the seal, 2026-12-23** (user). It removes the copy that the default seal
 makes of the schema's output, but the subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects,
 such as `z.unknown()`. `no-bypassed-companion` reports the `Val.of.nocopy` call. The use is too narrow for the book. A Valibot user calls `v.is`, a Zod user calls `schema.validate`, and both accept the cost of the copy that the check makes.
