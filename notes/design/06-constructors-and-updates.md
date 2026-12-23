@@ -500,10 +500,10 @@ The structure cannot reject this. Requiring "the argument is exactly the payload
 
 A seal "seals a payload", so **`seal(the payload of v)` must return `v`**. Generating an ID, a timestamp or a sequence number breaks this law, so it goes to `create`. Each is registered in its own step.
 
-| step            | constraint                                                                                  | adds     |
-| --------------- | ------------------------------------------------------------------------------------------- | -------- |
-| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown`)           | `seal`   |
-| `implCreate(f)` | `f: CreateImpl<V>` (`(...args: never[]) => SeedOf<V>`. Any parameters, returns the payload) | `create` |
+| step            | constraint                                                                        | adds     |
+| --------------- | --------------------------------------------------------------------------------- | -------- |
+| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown`) | `seal`   |
+| `implCreate(f)` | `f: (...args: A) => SourceOf<V>`. Any parameters, returns the payload             | `create` |
 
 1. **The error appears where the mistake is.** A constructor with several parameters is rejected **when `implSeal` registers it**. Before, the error appeared ten lines below, at `Point.patch(...)`. The branch that explained "write your own patch" became unnecessary and was removed
 2. **`create` and the seal can coexist.** This is exactly DDD's split between create and reconstitute. `create` generates the payload, the seal seals it, and `patch` goes through the seal, so `create` does not run again. The ID example for which §6.6 said "you have to write your own `patch`" works correctly with the defaults
@@ -668,6 +668,58 @@ wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`, `TraitPh
 
 **Cost.** core 13,466 → 13,537, enum 59,623 → 60,598 instantiations, `index.d.ts` 126.71 → 127.66 kB. The core budget goes from
 13,500 to 13,600. The production bundle does not change.
+
+### `implCreate` infers the parameters alone, 2026-12-24
+
+A generic `create` could return a payload with a field missing:
+
+```ts
+type User = Val<"User", { id: string; name: string }>;
+const User = Val.companion<User>()
+  .implCreate(<F extends object>(f: F) => ({ ...f, id: "1" })) // Before, accepted. Now a type error
+  .build();
+User.create({}); // a User with no `name`
+```
+
+`implCreate` used to infer the whole function as one type argument, `G extends (...args: never[]) => SourceOf<V>`. To check a generic
+function against that constraint, TypeScript infers `F` as `never`, and the return `never & { id: string }` is assignable to
+any payload. Now only the parameter list is a type argument, and TypeScript checks the return with `F` as its constraint,
+`object`:
+
+```ts
+implCreate: <A extends readonly unknown[]>(
+  create: (...args: A) => SourceOf<V>,
+) => CompanionBuilder<V, (...args: A) => unknown, …>;
+```
+
+The builder records the return as `unknown`, because `create` returns what the seal returns.
+
+`SourceOf<V>` is the payload, or the entries for a `Val.Record`. A variant's `implCreate` and the enum's have the same shape.
+
+**Rejected: keep `G`, and check `ReturnType<G>` against the payload** in a conditional type (type-hunt). It was the first version.
+
+- Inside a function generic in `R`, a valid `create` whose return mentions `R` was rejected, because the conditional type stays deferred
+- `ReturnType` gives `any` for some generic functions that return a mapped type, such as one over `F & { id: string }`, so the hole
+  stayed open there
+- The error did not name the missing field
+
+**Rejected: intersect that check with `G`.** TypeScript then infers `G` with `never` in place of the type parameter, and the check
+passes.
+
+**Rejected: infer the return too, as `implSeal` does,** with `R extends SourceOf<V>`. It accepts nothing more, and core grows to
+14,054 instantiations.
+
+`.noseal` still infers the whole function and checks it with `Argumentless`, so it still accepts a generic function that returns its type parameter. With no arguments, such a
+function needs a cast, which is outside what Valof guarantees.
+
+**What we lost** (type-hunt):
+
+- A union of two functions with different parameters, `implCreate(random ? f : g)`, is rejected, because `A` is inferred from one of them
+- A generic function whose constraint refers to itself, `<T extends { id: string; next: T | null }>(x: T) => …`, is rejected
+- A call that writes the type argument, `implCreate<G>(…)`, no longer compiles
+
+**Cost.** core 13,537 → 13,577, trait 28,056 → 27,948 instantiations. enum does not change. `index.d.ts` 127.65 → 127.54 kB. The
+budgets and the production bundle do not change.
 
 ### Rejected: `create` on a sealer
 
