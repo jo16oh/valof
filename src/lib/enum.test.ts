@@ -1995,6 +1995,13 @@ describe("the enum's seal", () => {
       .build();
     expectTypeOf(Single.create).parameters.toEqualTypeOf<[n?: number | undefined]>();
     type Cash = { _tag: "Cash"; id: string; yen: number };
+    function loose(yen: number): Cash;
+    function loose<T>(value: T): T;
+    function loose(value: unknown) {
+      return value;
+    }
+    // @ts-expect-error the last overload returns its argument
+    builder.implCreate(loose);
     const withCreate = <F extends (yen: number) => Cash>(create: F) =>
       builder.implCreate(create).build();
     const Custom = withCreate((yen) => ({ _tag: "Cash", id: "m", yen }));
@@ -2072,6 +2079,13 @@ describe("a variant's create", () => {
     expectTypeOf(Task.Todo.create).parameters.toEqualTypeOf<[f: { text: string }]>();
     const Defaulted = builder.Todo.implCreate((text = "x") => ({ id: "t", text })).build();
     expectTypeOf(Defaulted.Todo.create).parameters.toEqualTypeOf<[text?: string | undefined]>();
+    function loose(text: string): { id: string; text: string };
+    function loose<T>(value: T): T;
+    function loose(value: unknown) {
+      return value;
+    }
+    // @ts-expect-error the last overload returns its argument
+    builder.Todo.implCreate(loose);
     const withCreate = <F extends (text: string) => { id: string; text: string }>(create: F) =>
       builder.Todo.implCreate(create).build();
     const Custom = withCreate((text) => ({ id: "t", text }));

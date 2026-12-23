@@ -3917,6 +3917,44 @@ describe("building", () => {
       expectTypeOf(Named.create).parameters.toEqualTypeOf<[name: string]>();
     });
 
+    test("the last overload returns the payload", () => {
+      type Member = Val<"OverloadMember", { id: string }>;
+      const builder = Val.companion<Member>();
+      function loose(id: string): { id: string };
+      function loose<T>(value: T): T;
+      function loose(value: unknown) {
+        return value;
+      }
+      // @ts-expect-error the last overload returns its argument
+      builder.implCreate(loose);
+
+      // In each pair, one signature is assignable to the other.
+      type Wider = { (x: { a: 1 }): unknown; <T>(x: T): T };
+      type Longer = { <T>(x: T, y?: 1): T; <T>(x: T): T };
+      type Narrower = { (x: string | number): { id: string }; (x: string): unknown };
+      type SameInput = { (x: string): { id: string }; (y: string): unknown };
+      const wider: Wider = <T>(x: T) => x;
+      const longer: Longer = <T>(x: T) => x;
+      const narrower: Narrower = (x: string | number) => ({ id: String(x) });
+      // @ts-expect-error the last overload returns its argument
+      builder.implCreate(wider);
+      // @ts-expect-error here too
+      builder.implCreate(longer);
+      const sameInput: SameInput = (x: string) => ({ id: x });
+      // @ts-expect-error the last overload returns `unknown`
+      builder.implCreate(narrower);
+      // @ts-expect-error here too
+      builder.implCreate(sameInput);
+
+      function either(id: string): { id: string };
+      function either(id: number, suffix: string): { id: string };
+      function either(id: string | number, suffix = "") {
+        return { id: `${id}${suffix}` };
+      }
+      const Member = builder.implCreate(either).build();
+      expectTypeOf(Member.create).parameters.toEqualTypeOf<[id: number, suffix: string]>();
+    });
+
     test("a union of functions with different parameters is accepted", () => {
       type Member = Val<"UnionMember", { id: string }>;
       const byText = (id: string) => ({ id });
