@@ -305,8 +305,9 @@ The `Interval` type can now represent only valid intervals.
 [^revalidate]:
     When the member also validates the payload, as with a schema that normalizes, the seal validates
     it a second time. To validate it once, the member can brand it with
-    [`Val.of.nocopy`](utilities.md#valof), which skips the seal's checks and the copy. You must
-    ensure that the payload passes every check in the seal, and that
-    [nothing else mutates it or anything inside it](immutability.md#avoid-a-copy-with-nocopy). The
-    [`no-bypassed-companion`](linting.md#rules) lint rule reports the call, so the call needs a
-    [disable comment](linting.md#disable-comments).
+    [`Val.of`](utilities.md#valof) or `Val.of.nocopy`, which skip the seal's checks, so you must
+    ensure that the payload passes all of them. `Val.of.nocopy` also skips the copy, so you must
+    also ensure that
+    [nothing else mutates the payload or anything inside it](immutability.md#avoid-a-copy-with-nocopy).
+    The [`no-bypassed-companion`](linting.md#rules) lint rule reports either call, so the call needs
+    a [disable comment](linting.md#disable-comments).
