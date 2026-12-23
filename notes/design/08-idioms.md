@@ -67,6 +67,12 @@ Valibot rebuild the output. The book's helper for Zod brands the output with `Va
 schema with its helper is 1.6 kB gzip precompiled with `@ark/aot`, and 130 kB not precompiled. With Valibot it is 1.5 kB. The examples leave undeclared
 keys in, as the default seal does. `custom-constructors.md` has one short example, and `patterns.md` has the helpers.
 
+**Rejected: show the schema inspection in the book, 2026-12-23** (user). The helper for Zod is unsafe with a schema that returns the
+input's own objects, such as `z.unknown()`. The helper can walk `_zod.def` once per schema, and copy the output unless every part rebuilds its value. That takes
+about 30 lines, so the book states only the danger and the workaround. The walk has to list the safe types and the safe checks, not
+the unsafe ones, because a walk that reads only the types accepts `.check((ctx) => { ctx.value = shared; })`, where `shared` is an object
+declared outside the schema. Tested on 20 schemas with zod 4.6.7.
+
 **Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. It would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
 
 Validation in the seal is where valof differs from zod's `.brand()`. zod checks once, at parse time, and a value derived from the result, such as `{ ...user, name: "" }`, keeps the branded type without being checked again. valof's `patch` goes through the seal again. **The README does not spell out this comparison.** It goes too far into detail, so the README gets one line ("the schema runs on every derived value"), and the comparison goes to a promotional article.
