@@ -49,11 +49,11 @@ type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>()
   .implSeal((input: Record<string, unknown>, seal) => {
     const user = UserSchema(input);
-    return user instanceof type.errors ? user : seal(user);
+    return user instanceof type.errors ? user.issues : seal(user);
   })
   .build();
 
-User.seal({ name: "alice", age: 20 }); // User | type.errors
+User.seal({ name: "alice", age: 20 }); // User | readonly ArkIssue[]
 ```
 
 The schema runs on every `patch`, not just the first `seal`, so its transforms must be idempotent.
