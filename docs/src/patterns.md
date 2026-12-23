@@ -221,6 +221,17 @@ To take data from outside, register a seal that takes a `Record<string, unknown>
 entries with any string key and any value, and the seal has to check each value. Where the record's
 key type is narrower than `string`, the seal has to check each key too.
 
+A record cannot reference itself with `Rec`. Put the record in a Val's field, and reference that
+Val:
+
+```ts
+import { Val, type Rec } from "valof";
+
+// ---cut---
+type Node = Val<"Node", { kids: Kids }>;
+type Kids = Val.Record<"Kids", string, Rec<Node>>;
+```
+
 ### Declare a record from a schema
 
 `Val.Record.From` declares a record from the type a schema infers, and `withSchema` builds its seal
@@ -237,28 +248,18 @@ const Prices = Val.Record.companion<Prices>().implSeal(withSchema(PricesSchema))
 Prices.fromEntries([["apple", 120]]); // { value: Prices }
 ```
 
-Write the schema as a record, such as `Record<string, number>`. A schema of an object, such as
-`{ apple: "number" }`, does not check the entries it leaves out.
+`From` takes a record type with an index signature, such as `Record<string, number>`. A type with
+listed keys, such as `{ apple: number }`, is a type error: an object schema does not check the
+entries under keys it does not list. For a record with listed keys, write `Val.Record`.
 
-A schema that constrains the keys checks only the keys that match. To reject the others, add
-`"+": "reject"`:
+An ArkType schema that constrains the keys checks only the keys that match. To reject the others,
+add `"+": "reject"`:
 
 ```ts
 import { type } from "arktype";
 
 // ---cut---
 const HeadersSchema = type({ "+": "reject", "[/^x-/]": "string" });
-```
-
-A record cannot reference itself with `Rec`. Put the record in a Val's field, and reference that
-Val:
-
-```ts
-import { Val, type Rec } from "valof";
-
-// ---cut---
-type Node = Val<"Node", { kids: Kids }>;
-type Kids = Val.Record<"Kids", string, Rec<Node>>;
 ```
 
 ## Dates

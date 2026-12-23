@@ -2,7 +2,7 @@
 
 - [ ] **`withSchema`, left open by the type hunt of 2026-12-23 (§8.3).**
   - **A record payload accepts a schema that leaves entries unchecked.** With `Val.Record<"Dict", string, number>`,
-    `withSchema(type({ a: "number" }))` passes, and `fromEntries([["b", "x"]])` succeeds. A record declared by `Val.Record.From` from a record schema avoids it (§8.3).
+    `withSchema(type({ a: "number" }))` passes, and `fromEntries([["b", "x"]])` succeeds. A record declared by `Val.Record.From` from a record schema's type, and sealed with that schema, avoids it (§8.3).
     A check in `CheckedSeal`, which would also apply to hand-written seals, took 54 of the 63 instantiations left in the core budget
   - **A schema that changes a type to a related one is accepted,** as from `string` to `"a"`, because TypeScript infers the
     common supertype. No unsound case was found, since the output is ignored. Inferring the two apart and comparing them
