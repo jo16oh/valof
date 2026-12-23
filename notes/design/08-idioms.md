@@ -68,39 +68,9 @@ input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patter
 The helper in `patterns.md` calls the schema's type guard, so `seal(input)` needs no cast, and a schema whose transform changes a type is rejected. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
 Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
 
-**Dropping undeclared keys in the seal, 2026-12-23.** The helper in `patterns.md` takes one ArkType schema, and the schema's definition decides whether undeclared keys are dropped (user). The helper derives a `"reject"` schema with `onDeepUndeclaredKey`, and seals the input where that schema allows it. Otherwise it seals the output of the schema it was given. A `"delete"` schema, defined with `"+": "delete"`, drops the undeclared keys. A given schema that keeps them returns the input itself, and a given `"reject"` schema returns errors, so the helper does not inspect the schema. A `"delete"` schema rebuilds every object, even with no undeclared key, so the helper runs the given schema only where the derived one does not allow the input.
-
-Zod and Valibot cannot derive a `"reject"` schema from the given schema. For them, a version of `bySchema` can take one strict schema, which reports an undeclared key as an issue. Where the check reports undeclared keys, this version always drops them and checks again. It works with ArkType too:
-
-```ts
-type Path = readonly PropertyKey[]; // from the root to the undeclared key, that key included
-
-function bySchema<T>(
-  schema: StandardSchemaV1<T, T>,
-  undeclared: (issue: StandardSchemaV1.Issue) => Path[],
-) {
-  return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V, string> => {
-    let payload: unknown = input;
-    for (;;) {
-      const issues = issuesOf(schema, payload); // from `~standard.validate`
-      if (issues.length === 0) return ok(seal(payload as T));
-
-      const paths = issues.flatMap(undeclared);
-      if (paths.length === 0) return err(issues.map((issue) => issue.message).join("\n"));
-
-      payload = paths.reduce(without, payload); // copies only the objects on each path
-    }
-  };
-}
-```
-
-- A valid payload with no undeclared key passes the first check, so the subtrees that `patch` did not touch keep their identity. Where a key is dropped, only the
-  objects on its path are copied
-- `undeclared` differs per library. Zod reports `code: "unrecognized_keys"` with `keys`, ArkType `code: "undeclared"`, and Valibot
-  `type: "strict_object"` with `expected: "never"`
-- Valibot reports one undeclared key per object in each check, so this version checks again until none is left. Its `v.union` does not report the undeclared key, so the seal returns an error. `v.variant` reports it
-- Checked with zod 4.6.7, valibot 1.6.0 and arktype 3.0.11, on nested objects, arrays and unions
-- The book does not show this version, because it takes about 30 lines, including `issuesOf`, `without` and `undeclared`
+**A seal does not rebuild what it does not change, 2026-12-23** (user). A seal may normalize (§5). One that replaces only the fields it normalizes, as in
+`seal({ ...input, name: input.name.trim() })`, keeps the identity of the other subtrees on `patch`. A schema that drops undeclared keys rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns its output changes the identity of the subtrees a patch did not touch.
+The helper in `patterns.md` therefore only checks, and the schema's definition decides whether an undeclared key is an error. An `.implAssoc` member drops undeclared keys, by running a `"delete"` schema before `seal`. ArkType's `allows` accepts an undeclared key under `"+": "delete"`, so the seal keeps the key.
 
 **Rejected: brand the output of Zod or Valibot with `Val.of.nocopy` in the seal, 2026-12-23** (user). It removes the copy that the default seal
 makes of the schema's output, but the subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects,
