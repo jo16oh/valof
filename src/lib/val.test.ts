@@ -3400,6 +3400,7 @@ describe("building", () => {
       // @ts-expect-error this name is already taken
       priced.implAssoc(() => ({ price: (cents: number) => `${cents}` }));
       const assoc = Val.companion<Item>().implAssoc(() => ({
+        // @ts-expect-error only `implTrait` may register a trait's member
         price: (cents: number) => `${cents}`,
       }));
       assoc.implTrait(
@@ -4278,19 +4279,20 @@ describe("building", () => {
 
     // Each step builds the companion's type again, so each has to pass the list on.
     test("hold through every later step", () => {
+      const owned = (h: Held) => h.owner;
       const members = held()
+        .implTrait(Owned, () => ({ owned }))
         .impl(() => ({ label: (h) => h.owner }))
         .build();
       const traits = held()
-        .implTrait(Owned, () => ({ owned: (h) => h.owner }))
+        .implTrait(Owned, () => ({ owned }))
         .build();
       const created = held()
         .implCreate.noseal(() => ({ id: "h1", owner: "bob" }))
+        .implTrait(Owned, () => ({ owned }))
         .build();
-      const first = held().build();
-      expectTypeOf(members.patch).toEqualTypeOf(first.patch);
-      expectTypeOf(traits.patch).toEqualTypeOf(first.patch);
-      expectTypeOf(created.patch).toEqualTypeOf(first.patch);
+      expectTypeOf(members.patch).toEqualTypeOf(traits.patch);
+      expectTypeOf(created.patch).toEqualTypeOf(traits.patch);
       members.patch(created.create(), (h) => {
         // @ts-expect-error `id` is unpatchable
         h.id = "h2";
@@ -4538,7 +4540,7 @@ describe("building", () => {
         const row = { toWire: (r: Row, sep: string) => `${r.id}${sep}` };
         // @ts-expect-error the members alone do not say which trait they implement
         Val.companion<Row>().implTrait(row).build();
-        Val.companion<Row>().implTrait(unnamed).build();
+        Val.companion<Row>().implTrait(unnamed);
       });
     });
 
@@ -4607,20 +4609,56 @@ describe("building", () => {
         expect(Crate.shout(crate)).toBe("BOX");
       });
 
-      test("one may be left unimplemented: it is then a declaration and nothing more", () => {
-        const Half = Val.companion<Crate>()
-          .implTrait(Greetable, () => ({
-            toWire: (c, sep) => `${c.id}${sep}`,
-          }))
-          .build();
-        expect(Half.greet(crate)).toBe("Hi, box");
-        expectTypeOf(Half).not.toHaveProperty("heavy");
-        expect("heavy" in Half).toBe(false);
-        // @ts-expect-error the companion does not implement this trait
-        Half.dyn<Weighed>(crate);
-        expectTypeOf<Parameters<typeof Half.dyn<Weighed>>[0]>().toEqualTypeOf<
-          Invalid<"the companion does not implement this trait; add `.implTrait(Trait)`">
+      test("`build` is rejected until the companion implements each of them", () => {
+        const none = Val.companion<Crate>();
+        expectTypeOf(none.build).toEqualTypeOf<
+          Invalid<
+            | 'the companion does not implement the trait "Greetable"; add `.implTrait`'
+            | 'the companion does not implement the trait "Weighed"; add `.implTrait`'
+          >
         >();
+        const half = none.implTrait(Greetable, () => ({ toWire: (c, sep) => `${c.id}${sep}` }));
+        expectTypeOf(half.build).toEqualTypeOf<
+          Invalid<'the companion does not implement the trait "Weighed"; add `.implTrait`'>
+        >();
+        expectTypeOf(half.implTrait(Weighed).build).toBeFunction();
+      });
+
+      test("a record that does not list its keys does not implement them", () => {
+        type Member = (c: Crate) => string;
+        const start = Val.companion<Crate>();
+        const wide: Record<string, Member> = {};
+        const optional: Record<string, Member | undefined> = {};
+        const pattern: Record<`${string}y`, Member> = {};
+        expectTypeOf(start.impl(() => wide).build).toExtend<Invalid<string>>();
+        expectTypeOf(start.impl(() => optional).build).toExtend<Invalid<string>>();
+        const weighed = start.implTrait(Greetable, () => ({
+          toWire: (c, sep) => `${c.id}${sep}`,
+        }));
+        expectTypeOf(weighed.impl(() => pattern).build).toExtend<Invalid<string>>();
+        expectTypeOf(start.use((b) => b.impl(() => wide)).build).toExtend<Invalid<string>>();
+      });
+
+      test("nor does it hide the ones the chain implements", () => {
+        const wide: Record<string, (c: Crate) => string> = { zed: (c) => c.id };
+        const Wide = Val.companion<Crate>()
+          .implTrait(Greetable, () => ({ toWire: (c, sep) => `${c.id}${sep}` }))
+          .implTrait(Weighed)
+          .impl(() => wide)
+          .build();
+        expect(Wide.dyn<Weighed>(crate).heavy()).toBe(true);
+      });
+
+      // The error is on the member alone. `build` does not report a trait the chain implements.
+      test("a member written wrong does not make an implemented trait missing", () => {
+        const mistyped = Val.companion<Crate>()
+          .implTrait(Greetable, () => ({ toWire: (c, sep) => `${c.id}${sep}` }))
+          .implTrait(Weighed)
+          .impl(() => ({
+            // @ts-expect-error a member takes the Val first
+            half: (n: number) => n / 2,
+          }));
+        expectTypeOf(mistyped.build).toBeFunction();
       });
 
       test("a trait with no members gives the companion no `dyn`, since there is nothing to box", () => {
@@ -4666,8 +4704,7 @@ describe("building", () => {
         Val.companion<Crate>()
           .implTrait(Greetable, () => ({ toWire: (c, sep) => `${c.id}${sep}` }))
           // @ts-expect-error another member already answers to one of these names
-          .implTrait(Greetable, () => ({ toWire: (c, sep) => `${c.name}${sep}` }))
-          .build();
+          .implTrait(Greetable, () => ({ toWire: (c, sep) => `${c.name}${sep}` }));
       });
 
       test("two traits on one Val may not answer to the same name", () => {
@@ -4752,6 +4789,7 @@ describe("building", () => {
 
       test("nor may a trait's member take a name `impl` took before it", () => {
         Val.companion<Member>()
+          // @ts-expect-error this name is already taken
           .impl(() => ({ greet: (m) => m.name }))
           // @ts-expect-error another member already answers to one of these names
           .implTrait(Greetable, () => ({ toWire: (m, sep) => `${m.id}${sep}` }))
@@ -4784,6 +4822,7 @@ describe("building", () => {
 
       test("but may take a step's name: the companion holds no step", () => {
         const Stepped = Val.companion<Member>()
+          .implTrait(Greetable, () => ({ toWire: (m, sep) => `${m.id}${sep}` }))
           .impl(() => ({
             impl: (m) => m.id,
             implTrait: (m) => m.name,
@@ -4796,6 +4835,7 @@ describe("building", () => {
 
       test("but may take `nocopy`: the seal holds that one, not the companion", () => {
         const Copied = Val.companion<Member>()
+          .implTrait(Greetable, () => ({ toWire: (m, sep) => `${m.id}${sep}` }))
           .impl(() => ({ nocopy: (m) => m.name }))
           .build();
         expect(Copied.nocopy(member)).toBe("alice");
@@ -4804,6 +4844,7 @@ describe("building", () => {
       // The companion becomes a thenable, and the caller is responsible for avoiding that.
       test("but may take `then`", () => {
         const Thenable = Val.companion<Member>()
+          .implTrait(Greetable, () => ({ toWire: (m, sep) => `${m.id}${sep}` }))
           // oxlint-disable-next-line no-thenable -- accepting it is what this test reads
           .impl(() => ({ then: (m: Member) => m.name }))
           .build();

@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
 import { Enum, Trait, Val } from "./index.ts";
 import type { Impl, PrivateCreate, PrivateSeal, Self, Unpatchable, VariantOf } from "./index.ts";
+import type { Invalid } from "./val.ts";
 
 type Ok<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
 const ok = <T>(value: T): Ok<T> => ({ ok: true, value });
@@ -512,9 +513,35 @@ describe("a plugin is checked as the same steps by hand", () => {
     );
   });
 
+  test("a trait a variant declares keeps its members' names", () => {
+    type Kennel = Enum<"PluginKennel", { Dog: { age: number } & Greet; Empty: { since: number } }>;
+    const b = Enum.companion<Kennel>();
+    // @ts-expect-error this name is already taken
+    b.Dog.impl(() => ({ greet: (_dog) => "" }));
+    // @ts-expect-error `greet` belongs to the trait `Dog` declares
+    b.Dog.use((s) => s.impl(() => ({ greet: (_dog) => "" })));
+    // @ts-expect-error by `implAssoc` too
+    b.Dog.use((s) => s.implAssoc(() => ({ greet: () => "" })));
+    b.Empty.use((s) => s.impl(() => ({ greet: (_empty) => "" })));
+  });
+
+  test("`build` is rejected until a plugin implements the declared trait", () => {
+    const pet = Val.companion<Pet>();
+    expectTypeOf(pet.use((b) => b.impl(() => ({ age: (_pet) => 1 }))).build).toExtend<
+      Invalid<string>
+    >();
+    const Pet = pet.use((b) => b.implTrait(Greet, () => ({ greet: (self) => self.name }))).build();
+    expect(Pet.dyn<Greet>(Val.of<Pet>({ age: 1, name: "Rex" })).greet()).toBe("Rex");
+    // @ts-expect-error `greet` belongs to the trait the Val declares
+    pet.use((b) => b.impl(() => ({ greet: (self) => self.name })));
+    // @ts-expect-error by an `implAssoc` too
+    pet.use((b) => b.implAssoc(() => ({ greet: () => "" })));
+  });
+
   test("a variant implements a trait the enum declares", () => {
     const Being = Enum.companion<Being>()
       .Dog.use((b) => b.implTrait(Greet, () => ({ greet: (dog) => dog.name })))
+      .implTrait(Greet, () => ({ greet: (being) => being._tag }))
       .build();
 
     expect(Being.Dog.greet(Being.Dog.create({ name: "Rex", age: 1 }))).toBe("Rex");
