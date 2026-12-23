@@ -250,14 +250,7 @@ function nameOf(node: Node, bound: Bindings): string | undefined {
   const { typeName } = node;
   if (typeName.type === "Identifier") return Bindings.originalName(bound, typeName.name);
   // `Val.Record<…>` declares a Val, whose arguments hold no payload literal.
-  if (typeName.type !== "TSQualifiedName") return undefined;
-  const { left, right } = typeName;
-  return left.type === "Identifier" &&
-    right.type === "Identifier" &&
-    right.name === "Record" &&
-    Bindings.originalName(bound, left.name) === "Val"
-    ? "Val"
-    : undefined;
+  return Bindings.recordValOf(bound, typeName) === undefined ? undefined : "Val";
 }
 
 /** The node itself, with parentheses and `readonly` unwrapped, which add no shape of their own. */
