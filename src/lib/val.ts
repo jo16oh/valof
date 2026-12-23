@@ -1148,12 +1148,6 @@ export type Synchronous<R, Checked> =
       : Invalid<"a seal is synchronous; await before sealing">;
 
 /**
- * What `create` must be: any arguments, a payload out. The result is not a value yet. The type's
- * seal closes it, so `create` cannot bypass the seal.
- */
-type CreateImpl<V extends AnyVal> = (...args: never[]) => SourceOf<V>;
-
-/**
  * What `create` returns: the payload, or the entries of a {@link ValRecord}, since a plain object
  * could hide entries.
  */
@@ -1612,9 +1606,20 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
     ? unknown
     : {
         /** Registers a function that creates a payload, as `create`. Any arguments, a payload out. */
-        implCreate: (<G extends CreateImpl<V>>(
-          create: G,
-        ) => CompanionBuilder<V, G, F, O, Record<never, never>, D | "implCreate">) & {
+        // Only the parameters are inferred, so that TypeScript checks a generic function's return
+        // with each type parameter as its constraint. With the whole function as one type argument constrained
+        // to `never[]` parameters, TypeScript infers each type parameter as `never`, and a return
+        // such as `F & { id: string }` becomes `never`, which fits any payload.
+        implCreate: (<A extends readonly unknown[]>(
+          create: (...args: A) => SourceOf<V>,
+        ) => CompanionBuilder<
+          V,
+          (...args: A) => unknown,
+          F,
+          O,
+          Record<never, never>,
+          D | "implCreate"
+        >) & {
           /**
            * A `create` that bypasses the seal and returns the Val, for a payload the seal always
            * accepts, such as a random id. Takes no arguments. Development still runs the seal, and
