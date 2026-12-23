@@ -83,15 +83,22 @@ User.seal({ name: "alice", age: -1 }); // Err("age must be non-negative")
 
 These schema libraries each have a call that keeps the input:
 
-| library            | version | call that keeps the input   | build step                                                              |
-| ------------------ | ------- | --------------------------- | ----------------------------------------------------------------------- |
-| ArkType            | 3.0.11  | `schema(input)`             | none, or [`@ark/aot`](https://arktype.io/docs/precompile) to precompile |
-| Typia              | 15.7.0  | `validate(input)`           | [`ttsc`](https://typia.io/docs/setup/)                                  |
-| TypeBox, `Compile` | 1.4.12  | `schema.Check(input)`       | none                                                                    |
-| Valibot            | 1.6.0   | `v.is(schema, input)`       | none                                                                    |
-| Zod                | 4.6.7   | `schema.validate(input)`    | none                                                                    |
-| Zod Mini           | 4.6.7   | `z.validate(schema, input)` | none                                                                    |
-| Effect Schema      | 4.2.1   | `Schema.is(schema)(input)`  | none                                                                    |
+| library            | version | call that keeps the input   | its parse returns |
+| ------------------ | ------- | --------------------------- | ----------------- |
+| ArkType            | 3.0.11  | `schema(input)`             | the input         |
+| Typia              | 15.7.0  | `validate(input)`           | the input         |
+| TypeBox, `Compile` | 1.4.12  | `schema.Check(input)`       | the input         |
+| Valibot            | 1.6.0   | `v.is(schema, input)`       | a copy            |
+| Zod                | 4.6.7   | `schema.validate(input)`    | a copy            |
+| Zod Mini           | 4.6.7   | `z.validate(schema, input)` | a copy            |
+| Effect Schema      | 4.2.1   | `Schema.is(schema)(input)`  | a copy            |
+
+<!-- prettier-ignore -->
+> [!NOTE]
+> Where the parse returns a copy, the seal can brand that copy with
+> [`Val.of.nocopy`](immutability.md#avoid-a-copy-with-nocopy) instead of the default seal, which would
+> copy it again. The subtrees that a patch did not touch still lose their identity. Do not use
+> `Val.of.nocopy` with a schema that returns the input's own objects, as `z.unknown()` does.
 
 ## Return payloads across serialization boundaries
 

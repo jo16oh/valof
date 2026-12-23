@@ -56,9 +56,8 @@ const User = Val.companion<User>()
 User.seal({ name: "alice", age: 20 }); // User | readonly ArkError[]
 ```
 
-The schema runs on every `patch`, not just the first `seal`, so its transforms must be idempotent.
-To build the seal from any schema, write a helper like the one in
-[Patterns](patterns.md#schema-libraries).
+The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,
+write a helper like the one in [Patterns](patterns.md#schema-libraries).
 
 ## Normalize in the seal
 
