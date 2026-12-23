@@ -29,9 +29,9 @@ const Age = Val.companion<Age>()
 The custom seal receives the default seal as its second argument, and brands and copies the payload
 through it.
 
-`Age.seal.nocopy(value)` runs the same validation and normalization as `Age.seal`, but does not copy
-the payload passed to the default `seal` inside the custom seal. It carries the caller contract
-described in [Immutability](immutability.md#avoid-a-copy-with-nocopy).
+`Age.seal.nocopy(value)` runs the same validation as `Age.seal`, but does not copy the payload
+passed to the default `seal` inside the custom seal. It carries the caller contract described in
+[Immutability](immutability.md#avoid-a-copy-with-nocopy).
 
 Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
@@ -56,25 +56,11 @@ const User = Val.companion<User>()
 User.seal({ name: "alice", age: 20 }); // User | readonly StandardSchemaV1.Issue[]
 ```
 
+`~standard` is the [Standard Schema](https://standardschema.dev) interface, which validation
+libraries implement.
+
 The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,
 write a helper like the one in [Patterns](patterns.md#schema-libraries).
-
-## Normalize in the seal
-
-Normalize in the seal so equivalent inputs have the same canonical form:
-
-```ts
-import { Val } from "valof";
-// ---cut---
-type Email = Val<"Email", string>;
-
-const Email = Val.companion<Email>()
-  .implSeal((value, seal) => seal(value.trim().toLowerCase()))
-  .build();
-```
-
-Canonical payloads make structural [`equals`](utilities.md#equals) match what equality means in your
-domain.
 
 ## Generate fields with `create`
 
@@ -103,9 +89,9 @@ User.create(fields); // Result<User>
 `create.nocopy(...args)` reuses the registered create function and seal, but does not copy the
 payload. It carries the same caller contract as `seal.nocopy`.
 
-**A seal must be idempotent.** Both `create` and `patch` pass their payloads through your seal.
-Sealing a value's own payload must return that value. **Generate an id or timestamp in `create`, not
-in `seal`**.
+**A seal must not change the payload.** Both `create` and `patch` pass their payloads through your
+seal. Sealing a value's own payload must return that value. **Generate an id or timestamp in
+`create`, not in `seal`**.
 
 ## Bypass the seal in `create`
 
@@ -130,10 +116,10 @@ SessionId.seal(input); // SessionId | undefined
 ```
 
 `.implCreate.noseal` takes no arguments. A payload that depends on arguments should pass through the
-seal to be normalized. The function passed to `.noseal` must always return a canonical payload. In
-production, `create` skips the custom seal. It still copies the payload, skipping anything already
-inside a Val, as [`seal`](immutability.md#vals-are-immutable) does. In development, it runs the seal
-and throws if the seal rejects or normalizes the payload.
+seal to be checked. The function passed to `.noseal` must always return a payload that the seal
+accepts. In production, `create` skips the custom seal. It still copies the payload, skipping
+anything already inside a Val, as [`seal`](immutability.md#vals-are-immutable) does. In development,
+it runs the seal and throws if the seal rejects or changes the payload.
 
 ## Define other constructors with `implAssoc`
 
@@ -171,6 +157,39 @@ Yen.sum(yens); // Result<Yen>
 Keep an invariant in the seal, and let a member only convert its input into a payload. `parse`
 checks the string's format, and the seal checks the amount. A check written in a member does not run
 when another path builds the value, such as `patch` on an object payload.
+
+## Normalize in a `from*` member
+
+A seal checks and brands a payload, and does not change it. Normalizing builds a different payload,
+so normalize in an `.implAssoc` member named `from*`. Let the seal reject a payload that is not
+normalized:
+
+```ts
+import { Val } from "valof";
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+declare function ok<T>(value: T): Result<T>;
+declare function err(message: string): Result<never>;
+// ---cut---
+type Email = Val<"Email", string>;
+
+const normalize = (text: string) => text.trim().toLowerCase();
+
+const Email = Val.companion<Email>()
+  .implSeal((value, seal): Result<Email> =>
+    value === normalize(value) ? ok(seal(value)) : err("email must be trimmed and lowercase"),
+  )
+  .implAssoc(({ seal }) => ({
+    fromText: (text: string): Result<Email> => seal(normalize(text)),
+  }))
+  .build();
+
+Email.fromText(" Alice@Example.com "); // Ok("alice@example.com")
+Email.seal(" Alice@Example.com "); // Err("email must be trimmed and lowercase")
+```
+
+Equivalent inputs then give the same payload, so structural [`equals`](utilities.md#equals) matches
+what equality means in your domain.
 
 ## Restrict the companion with options
 
@@ -229,8 +248,8 @@ wire format into a Val takes two steps:
 
 1. **Decode** the wire format into the payload's shape: `"1..10"` into `{ min: 1, max: 10 }`. An
    `.implAssoc` member does this.
-2. **Seal** the payload into the Val: check the invariants, normalize, and brand. Only the seal does
-   this, because `create`, `patch` and the `.implAssoc` members pass their payloads to it.
+2. **Seal** the payload into the Val: check the invariants and brand. Only the seal does this,
+   because `create`, `patch` and the `.implAssoc` members pass their payloads to it.
 
 `Interval.parse` takes both steps, and `create` and `patch` pass their payloads to the same seal:
 
@@ -272,9 +291,8 @@ Once a value has been successfully sealed as an `Interval`, its type guarantees 
 wherever it is passed, so downstream code does not need to check it again. The seals on this page
 put
 [**“parse, don't validate”**](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/)
-into practice. They return a validated, canonical Val instead of returning facts about the input.
-Parsing includes validation, but preserves its result in a more precise type. In Takuto Wada's
-words,
+into practice. They return a validated Val instead of returning facts about the input. Parsing
+includes validation, but preserves its result in a more precise type. In Takuto Wada's words,
 [parse, don't **(just)** validate](https://speakerdeck.com/twada/growing-reliable-code-php-conference-fukuoka-2025?slide=101).
 The `Interval` type can now represent only valid intervals.
 

@@ -103,7 +103,7 @@ User.greeting(User.seal({ name: "alice" }));
 Valof makes parsing a convention, in two steps. An `.implAssoc` member decodes a wire format into
 the payload, and the seal turns the payload into a Val. A companion has one `seal`, and `create`,
 `patch` and the `.implAssoc` members pass their payloads to it.[^noseal] A custom seal returns a
-validated, normalized Val or its failure, so the result type records that parsing succeeded.
+validated Val or its failure, so the result type records that parsing succeeded.
 
 Start with `Val.companion<V>()` and register the checks with `.implSeal`.
 [Custom Constructors and Invariants](custom-constructors.md) explains schemas, normalization,
