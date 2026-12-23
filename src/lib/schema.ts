@@ -20,7 +20,8 @@ export interface Schema<T> {
     readonly version: 1;
     readonly vendor: string;
     readonly validate: (value: unknown) => SchemaResult<unknown> | Promise<SchemaResult<unknown>>;
-    // Inferred as both the input and the output, so a schema that changes a type is rejected.
+    // Inferred as both the input and the output, so a schema that changes a type to an unrelated one is
+    // rejected.
     readonly types?: { readonly input: T; readonly output: T } | undefined;
   };
 }
@@ -55,8 +56,8 @@ type Widened<T> = T extends string
  *
  * The second argument converts that result into your own type, which `seal` and `patch` then return.
  *
- * The output is ignored, so a transform does not change the value. Normalize before sealing. A
- * schema that changes a type is a type error. The schema must be synchronous. The seal throws a
+ * The output is ignored, so a transform does not change the value. Normalize before sealing. A transform
+ * such as `string.numeric.parse`, from one type to an unrelated one, is a type error. The schema must be synchronous. The seal throws a
  * `TypeError` where the schema returns a promise.
  */
 export function withSchema<T>(

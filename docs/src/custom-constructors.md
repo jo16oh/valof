@@ -37,30 +37,23 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library can check a wider input before calling the default seal:[^input]
+A seal can take a wider input than the payload, so that a schema library can check that
+input.[^input] `withSchema` builds such a seal:
 
 ```ts
 import { type } from "arktype";
-import { Val } from "valof";
+import { Val, withSchema } from "valof";
 
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
-const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal) => {
-    const result = UserSchema["~standard"].validate(input);
-    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ?? seal(input as typeof UserSchema.infer);
-  })
-  .build();
+const User = Val.companion<User>().implSeal(withSchema(UserSchema)).build();
 
-User.seal({ name: "alice", age: 20 }); // User | readonly StandardSchemaV1.Issue[]
+User.seal({ name: "alice", age: 20 }); // { value: User } | { issues: readonly SchemaIssue[] }
 ```
 
-`~standard` is the [Standard Schema](https://standardschema.dev) interface, which validation
-libraries implement.
-
-The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,
-write a helper like the one in [Patterns](patterns.md#schema-libraries).
+`withSchema` takes any [Standard Schema](https://standardschema.dev), an interface that validation
+libraries implement. The schema runs on every `patch`, not just the first `seal`.
+[Patterns](patterns.md#schema-libraries) shows how to return your own `Result`.
 
 ## Generate fields with `create`
 
@@ -297,10 +290,10 @@ includes validation, but preserves its result in a more precise type. In Takuto 
 The `Interval` type can now represent only valid intervals.
 
 [^input]:
-    Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the
-    seal checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor
-    can it be `object`, because `Object.entries` and `Object.values` type each of its values as
-    `any`.
+    In a seal you write yourself, type the parameter `Record<string, unknown>`, so each value read
+    from it is `unknown` until the seal checks it. It cannot be `unknown`, because a seal takes the
+    payload, not a wire format. Nor can it be `object`, because `Object.entries` and `Object.values`
+    type each of its values as `any`.
 
 [^revalidate]:
     When the member also validates the payload, as with a schema that normalizes, the seal validates

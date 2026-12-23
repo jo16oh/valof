@@ -1,6 +1,6 @@
 # 8. Idioms
 
-These need no extra implementation in the library. The docs only show them.
+Except for `withSchema` (§8.3), these need no extra implementation in the library. The docs only show them.
 
 ## 8.1 Map / Set
 
@@ -49,17 +49,43 @@ This demonstrates the core feature, a brand plus a smart constructor. The README
 
 With validation in the seal, both the update path (`patch`) and the creation path (`create`) go through it (§6.2 / §6.8). The seal may take anything up to `Record<string, unknown>`. `SealImpl<V>` only requires that the seal **can accept** the payload. `unknown` fails, because it also accepts `string` (§6.7).
 
+### `withSchema`, 2026-12-23 (user)
+
 ```ts
-export const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal): Result<User, readonly StandardSchemaV1.Issue[]> => {
-    const result = UserSchema["~standard"].validate(input);
-    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(seal(input as SeedOf<User>));
-  })
-  .impl({ greet(u) { … } });
+export const User = Val.companion<User>().implSeal(withSchema(UserSchema)).build();
+User.seal(input); // { value: User } | { issues }
+
+export const User = Val.companion<User>().implSeal(withSchema(UserSchema, toResult)).build();
+User.seal(input); // what `toResult` returns
 ```
 
-A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. `patterns.md` has the helper, and §6.7 has the types that let its seal return the Val (2026-12-23).
+`withSchema` is a function that `"valof"` exports on its own, so a bundle that does not import it leaves it out. It only checks and brands. It seals `input`, not the schema's output, because sealing the output would lose the identity of the subtrees `patch` did not touch.
+
+- A failure comes in the Standard Schema result, because valof has no `Result` type (§6.3). The second argument converts the whole result
+- An async schema throws `TypeError`, because a seal is synchronous (§6.7). The check reads `"then" in`, not `instanceof Promise`, which misses a thenable. A thenable has no `issues`, so the input would pass unchecked
+- The Standard Schema type is copied into valof, so valof has no dependency
+- The seal's parameter follows the schema's output type: `readonly unknown[]` for an array, the primitive for a primitive, and
+  `Record<string, unknown>` otherwise. A fixed `Record<string, unknown>` fits neither an array nor a primitive payload
+- The name is `withSchema`, not `bySchema`, because the second argument reads naturally after it (user). `bySchema` reads as complete
+  without it
+- The declaration budget went up to 132 kB (user) for this function's declarations and JSDoc (§18.3)
+
+The reasons below for rejecting an API that builds a companion or a type from a schema do not apply to `withSchema`. It depends only on `validate` of Standard Schema,
+so it follows no library's releases. A hand-written helper is short, but it is easy to seal the schema's output by mistake. `withSchema` derives no type from the companion.
+
+Where `to` is passed, a type error of the seal and a `.d.ts` show the Val expanded instead of its name. Three other
+signatures were tried, and none changed that. A schema that does not fit the declaration fails with `CheckedSeal`'s message about "one
+function taking the payload", as a hand-written seal does, and the mismatched property is further down the message.
+
+- **Rejected: `.implSeal.bySchema(schema)` and `.implSeal.bySchema.map(schema, toResult)`.** They read best, but a builder method
+  costs size to those who do not use it: `Val.companion` went from 1.27 to 1.38 kB, over its 1.30 kB budget, and `index.d.ts`
+  from 127.65 to 128.88 kB (measured with types for `Val` only, not yet for `Enum`)
+- **Rejected: `withSchema.map` / `withSchema.with`.** The second argument is enough
+- **Rejected: export the function type `implSeal` requires.** Annotating a helper's return with it makes `seal` return `unknown`,
+  with no error. `satisfies` or a parameter type works, but saves little
+- **Rejected: `schemaSeal`, `sealBySchema`, `fromSchema`.** `implSeal(schemaSeal(…))` repeats "seal", `sealBySchema` reads as
+  sealing on the spot, and `fromSchema` does not say what it builds and collides with the `from*` members recommended for
+  normalizing
 
 **The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
 Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, so a dependency array detects a change where nothing changed
@@ -67,26 +93,26 @@ Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, 
 input itself. But they return no errors, and the calls of Valibot and Zod take as long as a parse, unless the Zod schema goes through `z.compile`.
 ArkType and Typia validate the input without copying it, unless an ArkType schema transforms it. TypeBox's `Check` keeps the
 input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patterns.md` no longer has a table of each library's validation call, because the point is to pass the input itself to the seal (user).
-The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The helper's parameter type, `StandardSchemaV1<T, T>`, rejects a schema whose transform changes a type. An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
+The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The parameter type of `withSchema`, whose input and output are one `T`, rejects a schema whose transform changes a type to an unrelated one (§9). An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
 Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
 
-**The helper only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it happens before the seal (§6.7), as in an `.implAssoc` member that runs a schema with
+**The seal only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it happens before the seal (§6.7), as in an `.implAssoc` member that runs a schema with
 ArkType's `"+": "delete"`. Such a schema rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns
-its output changes the identity of the subtrees a patch did not touch. The helper ignores the schema's output, so under `"+": "delete"` the seal keeps
+its output changes the identity of the subtrees a patch did not touch. `withSchema` ignores the schema's output, so under `"+": "delete"` the seal keeps
 undeclared keys. The schema's definition decides whether an undeclared key is an error.
 
 **Rejected: brand the output of Zod or Valibot with `Val.of.nocopy` in the seal, 2026-12-23** (user). It removes the copy that the default seal
 makes of the schema's output, but the subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects,
-such as `z.unknown()`. `no-bypassed-companion` reports the `Val.of.nocopy` call. The use is too narrow for the book. A Valibot or Zod user passes the schema to the helper, and accepts the cost of the copy that the check makes.
+such as `z.unknown()`. `no-bypassed-companion` reports the `Val.of.nocopy` call. The use is too narrow for the book. A Valibot or Zod user passes the schema to `withSchema`, and accepts the cost of the copy that the check makes.
 
-**Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. It would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
+**Rejected: an API that builds a companion or a Val's type from a schema, 2026-12-23** (user). It would have to follow the releases of each library. An API that derives the type from the companion also makes a member circular where it writes that type. An API that builds only the seal was rejected with it, and adopted the same day as `withSchema`.
 
 Validation in the seal is where valof differs from zod's `.brand()`. zod checks once, at parse time, and a value derived from the result, such as `{ ...user, name: "" }`, keeps the branded type without being checked again. valof's `patch` goes through the seal again. **The README does not spell out this comparison.** It goes too far into detail, so the README gets one line ("the schema runs on every derived value"), and the comparison goes to a promotional article.
 
 **Decoding the wire format does not go in the seal.** `CheckedSeal` rejects `seal(json: string)` (§6.7). Parse the format in a separate function before the seal.
 
 ```ts
-export function parseUser(json: string): Result<User, readonly StandardSchemaV1.Issue[]> {
+export function parseUser(json: string): SchemaResult<User> {
   return User.seal(JSON.parse(json));
 }
 ```

@@ -83,6 +83,8 @@ path (§15.3) would force a raise anyway.
   disappear. Squeezing only whitespace makes the declarations unreadable when go-to-definition opens
   them
 
+**132 kB, 2026-12-23** (user), from 128 kB. `withSchema` takes `index.d.ts` from 127.65 to 129.73 kB (§8.3).
+
 ## 18.4 The `internal/*` that users' declaration output references, 2026-10-25
 
 **With `declaration: true`, exporting a companion was enough to make a user's declaration output

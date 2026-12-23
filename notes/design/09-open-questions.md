@@ -1,5 +1,20 @@
 # 9. Open questions / to confirm
 
+- [ ] **`withSchema`, left open by the type hunt of 2026-12-23 (§8.3).**
+  - **A record payload accepts a schema that leaves entries unchecked.** With `Val.Record<"Dict", string, number>`,
+    `withSchema(type({ a: "number" }))` passes, and `fromEntries([["b", "x"]])` succeeds. A check in `CheckedSeal`, which would
+    also apply to hand-written seals, took 54 of the 63 instantiations left in the core budget
+  - **A schema that changes a type to a related one is accepted,** as from `string` to `"a"`, because TypeScript infers the
+    common supertype. No unsound case was found, since the output is ignored. Inferring the two apart and comparing them
+    rejects it, for 0.2 kB of declarations
+  - **A `string` schema on a `string | number` payload is rejected,** though a seal may validate more than the payload
+  - **A schema that does not fit the payload fails with the message about "one function taking the payload",** as a
+    hand-written seal does. A message of its own put the core budget 25 instantiations over
+
+- [ ] **A check in development, in `withSchema`, that the schema changes no value (§8.3).** It would compare the schema's output with
+      the input, and tell the author to normalize before sealing. The user removed it from the design once, because a deep comparison is costly. The check's false
+      positives and speed are not measured
+
 - [ ] **Seals that `implSeal` accepts, found by the type hunt of 2026-12-23 (§6.7).**
   - **An optional `seal` parameter stays on the public `seal`.** With `(u, seal?) => …`, `User.seal(raw, other)` passes, and
     `other` is ignored at run time. `WithoutDefaultSeal` removes the parameter only where the seal

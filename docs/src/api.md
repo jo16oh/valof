@@ -2,12 +2,13 @@
 
 ## Functions
 
-| API                       | Description                                         |
-| ------------------------- | --------------------------------------------------- |
-| `equals(a, b)`            | deeply compares two Vals of the same type           |
-| `Val.of<V>(value)`        | applies the default seal, branding the value as `V` |
-| `Val.of.nocopy<V>(value)` | the same, without copying the payload               |
-| `Val.unwrap(value)`       | returns a mutable copy of the payload               |
+| API                       | Description                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------- |
+| `equals(a, b)`            | deeply compares two Vals of the same type                                                     |
+| `Val.of<V>(value)`        | applies the default seal, branding the value as `V`                                           |
+| `Val.of.nocopy<V>(value)` | the same, without copying the payload                                                         |
+| `Val.unwrap(value)`       | returns a mutable copy of the payload                                                         |
+| `withSchema(schema, to?)` | builds a seal that checks the input with a Standard Schema, and converts the result with `to` |
 
 ## Val Companion Builder
 
@@ -93,6 +94,8 @@ registered one. `Prices` stands for a `Val.Record`'s companion. It has these mem
 | `Payload<T>`            | marks a type as meant for a payload, and checks it against the allowed-type rules |
 | `Rec<V>`                | a Val's reference to itself, in its own payload                                   |
 | `Val.Record<K, Key, V>` | a Val holding a value `V` under each key `Key`, as a plain object                 |
+| `SchemaResult<T>`       | what a seal from `withSchema` returns without `to`                                |
+| `SchemaIssue`           | a problem a schema reports                                                        |
 
 ## Enum Companion Builder
 

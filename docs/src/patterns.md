@@ -54,37 +54,47 @@ to your seal, so the schema also validates the subtrees of the payload that the 
 Sealing a deep copy that the schema returns breaks the structural sharing that `patch` ensures, so a
 dependency array detects a change where nothing changed.
 
-Check the input with the schema, and ignore the schema's output. This helper takes a schema from any
-library that implements [Standard Schema](https://standardschema.dev):
+`withSchema(schema)` builds a seal that checks the input with the schema, seals the input, and
+ignores the schema's output. It takes a schema from any library that implements
+[Standard Schema](https://standardschema.dev):
 
 ```ts
-import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { type } from "arktype";
-import { Val } from "valof";
+import { Val, withSchema } from "valof";
+
+const UserSchema = type({ "+": "reject", name: "string", age: "number.integer >= 0" });
+type User = Val<"User", typeof UserSchema.infer>;
+const User = Val.companion<User>().implSeal(withSchema(UserSchema)).build();
+
+User.seal({ name: "alice", age: 20 }); // { value: User }
+User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // { issues }, "must be removed"
+User.seal({ name: "alice", age: -1 }); // { issues }, "must be non-negative"
+```
+
+`seal` and `patch` return a Standard Schema result. To return your own `Result`, pass a second
+argument that converts it:
+
+```ts
+import { type } from "arktype";
+import { Val, withSchema, type SchemaIssue, type SchemaResult } from "valof";
 
 type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 declare function ok<T>(value: T): Result<T, never>;
 declare function err<E>(error: E): Result<never, E>;
-// ---cut---
-function bySchema<T>(schema: StandardSchemaV1<T, T>) {
-  return <V>(
-    input: Record<string, unknown>,
-    seal: (payload: T) => V,
-  ): Result<V, readonly StandardSchemaV1.Issue[]> => {
-    const result = schema["~standard"].validate(input);
-    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(seal(input as T));
-  };
-}
-
-const UserSchema = type({ "+": "reject", name: "string", age: "number.integer >= 0" });
+const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
-const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
+// ---cut---
+const toResult = <T>(result: SchemaResult<T>): Result<T, readonly SchemaIssue[]> =>
+  result.issues ? err(result.issues) : ok(result.value);
 
-User.seal({ name: "alice", age: 20 }); // Ok(…)
-User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // Err(…), "must be removed"
-User.seal({ name: "alice", age: -1 }); // Err(…), "must be non-negative"
+const User = Val.companion<User>().implSeal(withSchema(UserSchema, toResult)).build();
+
+User.seal({ name: "alice", age: 20 }); // Result<User, readonly SchemaIssue[]>
 ```
+
+The schema must be synchronous. Its output is ignored, so a transform such as `string.trim` does not
+change the value. A transform that changes the type, such as `string.numeric.parse`, is a type
+error.
 
 We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io), because both validate the
 input without copying it.
