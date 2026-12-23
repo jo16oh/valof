@@ -158,11 +158,11 @@ Keep an invariant in the seal, and let a member only convert its input into a pa
 checks the string's format, and the seal checks the amount. A check written in a member does not run
 when another path builds the value, such as `patch` on an object payload.
 
-## Normalize in a `from*` member
+## Normalize before sealing
 
 A seal checks and brands a payload, and does not change it. Normalizing builds a different payload,
-so normalize in an `.implAssoc` member named `from*`. Let the seal reject a payload that is not
-normalized:
+so normalize before you call the seal. We recommend an `.implAssoc` member for this, with a name
+such as `fromText`. Let the seal reject a payload that is not normalized:
 
 ```ts
 import { Val } from "valof";

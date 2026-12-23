@@ -27,8 +27,8 @@ The comparison:
 The two arguments must be Vals of the same type.
 
 `equals` always compares the stored structure. When different inputs mean the same value, normalize
-them in a [`from*` member](custom-constructors.md#normalize-in-a-from-member). When the comparison
-means something other than value equality, give it a name in the companion.
+them [before sealing](custom-constructors.md#normalize-before-sealing). When the comparison means
+something other than value equality, give it a name in the companion.
 
 ## `Val.of`
 

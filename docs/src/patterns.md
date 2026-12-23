@@ -89,11 +89,11 @@ User.seal({ name: "alice", age: -1 }); // Err(…), "must be non-negative"
 We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io), because both validate the
 input without copying it.
 
-Dropping undeclared keys is normalization, so do it in a
-[`from*` member](custom-constructors.md#normalize-in-a-from-member). The member runs an ArkType
-schema that declares `"+": "delete"`, then passes the schema's output to `seal`. The seal that
-`bySchema` builds keeps undeclared keys where its schema declares `"+": "delete"`, because it
-ignores the schema's output.
+Dropping undeclared keys is normalization, so do it
+[before sealing](custom-constructors.md#normalize-before-sealing). For example, an `.implAssoc`
+member can run an ArkType schema that declares `"+": "delete"`, then pass the schema's output to
+`seal`. The seal that `bySchema` builds keeps undeclared keys where its schema declares
+`"+": "delete"`, because it ignores the schema's output.
 
 ## Return payloads across serialization boundaries
 
