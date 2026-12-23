@@ -9,6 +9,7 @@ import {
   type SchemaResult,
   type VariantOf,
 } from "./index.ts";
+import type { Schema } from "./schema.ts";
 
 const Name = type({ name: "string", address: { city: "string" } });
 type User = Val<"User", typeof Name.infer>;
@@ -45,13 +46,13 @@ describe("withSchema", () => {
   });
 
   test("`patch` goes through the schema and shares the untouched subtrees", () => {
-    const user = User.seal(INPUT).issues === undefined ? Val.of<User>(INPUT) : undefined;
-    const patched = User.patch(user!, (draft) => {
+    const user = Val.of<User>(INPUT);
+    const patched = User.patch(user, (draft) => {
       draft.name = "bob";
     });
 
     expect(patched.issues).toBeUndefined();
-    expect(patched.issues === undefined && patched.value.address).toBe(user!.address);
+    expect(patched.issues === undefined && patched.value.address).toBe(user.address);
     expectTypeOf(patched).toEqualTypeOf<SchemaResult<User>>();
   });
 
@@ -124,5 +125,55 @@ describe("withSchema", () => {
     Val.companion<User>().implSeal(withSchema(Wrong));
     // @ts-expect-error -- the schema changes the type
     withSchema(type("string.numeric.parse"));
+  });
+
+  test("copies on `seal`, and adopts on `seal.nocopy`", () => {
+    const input = structuredClone(INPUT);
+    const sealed = User.seal(input);
+    expect(sealed.issues === undefined && sealed.value).not.toBe(input);
+    expect(sealed.issues === undefined && Object.isFrozen(sealed.value)).toBe(true);
+
+    const adopted = User.seal.nocopy(input);
+    expect(adopted.issues === undefined && adopted.value).toBe(input);
+  });
+
+  test("leaves a rejected input untouched", () => {
+    const input = { ...structuredClone(INPUT), name: 1 };
+    User.seal.nocopy(input);
+    expect(Object.isFrozen(input)).toBe(false);
+  });
+
+  test("types the parameter by the payload's kind", () => {
+    type Count = Val<"Count", number>;
+    const Count = Val.companion<Count>()
+      .implSeal(withSchema(type("number")))
+      .build();
+    type Big = Val<"Big", bigint>;
+    const Big = Val.companion<Big>()
+      .implSeal(withSchema(type("bigint")))
+      .build();
+    type Flag = Val<"Flag", boolean>;
+    const Flag = Val.companion<Flag>()
+      .implSeal(withSchema(type("boolean")))
+      .build();
+
+    expectTypeOf(Count.seal).parameter(0).toEqualTypeOf<number>();
+    expectTypeOf(Big.seal).parameter(0).toEqualTypeOf<bigint>();
+    expectTypeOf(Flag.seal).parameter(0).toEqualTypeOf<boolean>();
+  });
+
+  test("seals a payload of mixed primitives", () => {
+    const Scalar = type("string | number");
+    type Key = Val<"Key", typeof Scalar.infer>;
+    const Key = Val.companion<Key>().implSeal(withSchema(Scalar)).build();
+
+    expect(Key.seal(1)).toEqual({ value: 1 });
+    expectTypeOf(Key.seal).parameter(0).toEqualTypeOf<string | number>();
+  });
+
+  test("types the parameter of a schema typed `any` as a record", () => {
+    // oxlint-disable-next-line typescript/no-explicit-any -- an untyped schema
+    const seal = withSchema(null as unknown as Schema<any>);
+    expectTypeOf(seal).parameter(0).toEqualTypeOf<Record<string, unknown>>();
   });
 });
