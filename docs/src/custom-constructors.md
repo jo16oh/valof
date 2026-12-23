@@ -2,9 +2,7 @@
 
 Without `.implSeal`, a companion's `seal` accepts every payload allowed by the type. When
 construction has rules of its own, replace it with `.implSeal`. Every other constructor passes its
-payload to that seal, except a `create` registered with
-[`.implCreate.noseal`](#bypass-the-seal-in-create). So the seal checks every other Val the companion
-builds.
+payload to that seal, so the seal checks every Val the companion builds.
 
 ## Validate in the seal
 
