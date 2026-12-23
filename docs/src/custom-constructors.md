@@ -44,7 +44,6 @@ import { type } from "arktype";
 import { Val } from "valof";
 
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
-
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>()
   .implSeal((input: Record<string, unknown>, seal) => {

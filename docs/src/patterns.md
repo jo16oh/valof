@@ -73,7 +73,6 @@ function bySchema<T>(schema: (input: unknown) => T | type.errors) {
 }
 
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
-
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
 
@@ -81,17 +80,17 @@ User.seal({ name: "alice", age: 20 }); // Ok(…)
 User.seal({ name: "alice", age: -1 }); // Err("age must be non-negative")
 ```
 
-These schema libraries each have a call that keeps the input:
+Validate with the call in this table, then seal `input`:
 
-| library            | version | call that keeps the input   | its parse returns |
-| ------------------ | ------- | --------------------------- | ----------------- |
-| ArkType            | 3.0.11  | `schema(input)`             | the input         |
-| Typia              | 15.7.0  | `validate(input)`           | the input         |
-| TypeBox, `Compile` | 1.4.12  | `schema.Check(input)`       | the input         |
-| Valibot            | 1.6.0   | `v.is(schema, input)`       | a copy            |
-| Zod                | 4.6.7   | `schema.validate(input)`    | a copy            |
-| Zod Mini           | 4.6.7   | `z.validate(schema, input)` | a copy            |
-| Effect Schema      | 4.2.1   | `Schema.is(schema)(input)`  | a copy            |
+| library            | version | validation call             |
+| ------------------ | ------- | --------------------------- |
+| ArkType            | 3.0.11  | `schema(input)`             |
+| Typia              | 15.7.0  | `validate(input)`           |
+| TypeBox, `Compile` | 1.4.12  | `schema.Check(input)`       |
+| Valibot            | 1.6.0   | `v.is(schema, input)`       |
+| Zod                | 4.6.7   | `schema.validate(input)`    |
+| Zod Mini           | 4.6.7   | `z.validate(schema, input)` |
+| Effect Schema      | 4.2.1   | `Schema.is(schema)(input)`  |
 
 ## Return payloads across serialization boundaries
 
