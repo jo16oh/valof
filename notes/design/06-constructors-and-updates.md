@@ -447,9 +447,12 @@ A derivation with different rules **gets its own name**. Write it in `.impl`, an
 
 ```ts
 const Money = Val.companion<Money>()
-  .implSeal((m, seal) => seal({ ...m, amount: Math.round(m.amount) }))
+  .implSeal((m, seal) => {
+    if (!Number.isInteger(m.amount)) throw new RangeError("amount must be an integer");
+    return seal(m);
+  })
   .impl({
-    scale: (m, by: number): Money => Money.seal({ ...m, amount: m.amount * by }),
+    scale: (m, by: number): Money => Money.seal({ ...m, amount: Math.round(m.amount * by) }),
   });
 ```
 
@@ -514,6 +517,25 @@ The subset form (`seal(f: { name: string })`) still passes the `SealImpl<V>` con
 
 **The name is `create`.** `new` is a legal property name (`User.new(...)` works), but writing `{ new(x: number): Y }` in a type literal parses as a construct signature, which is a trap, and `new` is a reserved word too.
 
+### A seal does not normalize, 2026-12-23 (user)
+
+Normalizing drops or creates values, so it builds a new payload, as `create` does. A seal passes the payload through and adds the brand. The two roles are
+different, so every normalization happens before the seal, and the book no longer recommends normalizing in the seal.
+
+The book recommends an `.implAssoc` member named `from*` for it. That is a recommendation, not a convention (user): neither the place nor the name is required.
+
+- The seal rejects a payload that is not canonical. Without that check, `seal` and `patch` could build two Vals that mean the same value and are not
+  `equals`
+- A `patch` that breaks the canonical form returns the seal's failure, where a normalizing seal would have corrected it
+- A seal that does not rebuild the payload keeps the identity of the subtrees a patch did not touch (§8.3)
+- The types cannot reject a seal that changes the payload. The runtime is unchanged, and development still throws where the seal under
+  `.implCreate.noseal` changes the payload
+
+**`Val.of` or `Val.of.nocopy` in the member avoids the second validation** (user). A schema that normalizes has already validated its output, and the seal validates it
+again. The book describes this in a footnote and does not recommend it (user). The author must ensure that the member's checks cover every check in the seal,
+and `no-bypassed-companion` reports both calls. §8.3 rejects a different use, `Val.of.nocopy` in the seal. `patch` calls the seal, so the subtrees a patch did
+not touch would lose their identity.
+
 ### Upper bound on the seal's argument: it must not accept `string`
 
 `SealImpl<V>` sets only the lower bound (it must accept `SeedOf<V>`). `CheckedSeal<V, A, R>` applies that bound, then checks the upper one and makes it **a type error when the parameter accepts `string`**.
@@ -569,7 +591,7 @@ An empty payload is the same. `SeedOf` narrows an empty payload to an object tha
 
 **Rejected: in development, throw when the default seal is called after the custom seal has returned.** It catches lazy
 evaluation that passes the types (`(r, seal) => () => seal(r)`) and an async seal whose return type is `any`. It was added once and
-removed as overly defensive. Anyone who knows that a seal checks and normalizes writes neither. Modification of the input during
+removed as overly defensive. Anyone who knows that a seal only checks and brands writes neither. Modification of the input during
 an await is still detected in development by `changedDuringSeal`.
 
 The production bundle does not change (852 B gzip). Type instantiations: core 5,665 → 5,781, enum
@@ -588,6 +610,8 @@ function bySchema<O>(schema: StandardSchemaV1<unknown, O>) {
 const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
 User.seal(input); // Result<User, …>. Before, Result<unknown, …>
 ```
+
+This helper seals the schema's output. The one in `patterns.md` seals the input (§8.3).
 
 `implSeal` used to infer the whole function as one type argument, `G extends SealImpl<V>`. A generic function stayed generic in
 `G`, and reading its return with `infer R` gave `unknown` for `V`. Only a helper declared with the Val as its own type argument avoided this, called as `bySchema<User>(…)`. Now the

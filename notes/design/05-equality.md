@@ -7,7 +7,7 @@ The current form:
 
 - `equals(a, b)` is a named export and compares structure only. Tree shaking drops it when unused
 - The first argument decides the Val type of the second. Comparing two different brands is a type error
-- Where different inputs mean the same value, the seal normalizes them. Only the "construct in canonical form" principle below survived
+- Where different inputs mean the same value, the author normalizes them before the seal, and the seal rejects a payload that is not canonical (2026-12-23, §6.7). Only the "construct in canonical form" principle below survived
 - A comparison that is not value equality (comparing by id alone, for example) goes on the companion under another name. Its author is responsible when its result differs from `equals`
 
 Two reasons:
@@ -72,6 +72,8 @@ No implementation trick avoids this. In principle, the runtime has only three wa
 1 and 2 conflict with the premise that the brand is a phantom, and TypeScript has no means for 3. This is a structural fact, **the trade-off between "a value is plain data at run time" and "runtime polymorphism"**, not a design mistake.
 
 ## Solution: construct in canonical form
+
+**Changed 2026-12-23.** The normalization moved out of the seal (§6.7).
 
 A type that needs a custom equals **becomes correct under structural equality once its seal normalizes it**.
 

@@ -29,75 +29,38 @@ const Age = Val.companion<Age>()
 The custom seal receives the default seal as its second argument, and brands and copies the payload
 through it.
 
-`Age.seal.nocopy(value)` runs the same validation and normalization as `Age.seal`, but does not copy
-the payload passed to the default `seal` inside the custom seal. It carries the caller contract
-described in [Immutability](immutability.md#avoid-a-copy-with-nocopy).
+`Age.seal.nocopy(value)` runs the same validation as `Age.seal`, but does not copy the payload
+passed to the default `seal` inside the custom seal. It carries the caller contract described in
+[Immutability](immutability.md#avoid-a-copy-with-nocopy).
 
 Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library can check a wider input before calling the default seal:[^seedof]
+A schema library can check a wider input before calling the default seal:[^input]
 
 ```ts
-import { Val, type SeedOf } from "valof";
-
-type User = Val<"User", { id: string; name: string; email: string }>;
-type Result<T> = { ok: true; value: T } | { ok: false; error: string };
-declare function ok<T>(value: T): Result<T>;
-declare function err(message: string): Result<never>;
-
-type UserSchema = { kind: "UserSchema" };
-declare const v: {
-  strictObject(entries: Record<string, unknown>): UserSchema;
-  pipe(...items: unknown[]): unknown;
-  string(): unknown;
-  uuid(): unknown;
-  minLength(length: number): unknown;
-  email(): unknown;
-  is(schema: UserSchema, input: unknown): input is SeedOf<User>;
-};
-// ---cut---
-const schema = v.strictObject({
-  id: v.pipe(v.string(), v.uuid()),
-  name: v.pipe(v.string(), v.minLength(1)),
-  email: v.pipe(v.string(), v.email()),
-});
-
-const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal): Result<User> =>
-    v.is(schema, input) ? ok(seal(input)) : err("invalid user"),
-  )
-  .build();
-```
-
-Seal `input` itself, not a copy that a schema returns.[^valibot] The seal copies its payload, so
-sealing that copy would copy the input twice. The schema's normalization then does not apply, so
-normalize in the seal, as the next section shows.
-
-Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the seal
-checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor can it
-be `object`, because `Object.entries` and `Object.values` type each of its values as `any`.
-
-The schema runs on every `patch`, not just the first `seal`. A patch is merged as given, so an
-undeclared key survives unless the seal rejects it.[^strict]
-
-## Normalize in the seal
-
-Normalize in the seal so equivalent inputs have the same canonical form:
-
-```ts
+import { type } from "arktype";
 import { Val } from "valof";
-// ---cut---
-type Email = Val<"Email", string>;
 
-const Email = Val.companion<Email>()
-  .implSeal((value, seal) => seal(value.trim().toLowerCase()))
+const UserSchema = type({ name: "string", age: "number.integer >= 0" });
+type User = Val<"User", typeof UserSchema.infer>;
+const User = Val.companion<User>()
+  .implSeal((input: Record<string, unknown>, seal) => {
+    const result = UserSchema["~standard"].validate(input);
+    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
+    return result.issues ?? seal(input as typeof UserSchema.infer);
+  })
   .build();
+
+User.seal({ name: "alice", age: 20 }); // User | readonly StandardSchemaV1.Issue[]
 ```
 
-Canonical payloads make structural [`equals`](utilities.md#equals) match what equality means in your
-domain.
+`~standard` is the [Standard Schema](https://standardschema.dev) interface, which validation
+libraries implement.
+
+The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,
+write a helper like the one in [Patterns](patterns.md#schema-libraries).
 
 ## Generate fields with `create`
 
@@ -126,9 +89,9 @@ User.create(fields); // Result<User>
 `create.nocopy(...args)` reuses the registered create function and seal, but does not copy the
 payload. It carries the same caller contract as `seal.nocopy`.
 
-**A seal must be idempotent.** Both `create` and `patch` pass their payloads through your seal.
-Sealing a value's own payload must return that value. **Generate an id or timestamp in `create`, not
-in `seal`**.
+**A seal must not change the payload.** Both `create` and `patch` pass their payloads through your
+seal. Sealing a value's own payload must return that value. **Generate an id or timestamp in
+`create`, not in `seal`**.
 
 ## Bypass the seal in `create`
 
@@ -153,10 +116,10 @@ SessionId.seal(input); // SessionId | undefined
 ```
 
 `.implCreate.noseal` takes no arguments. A payload that depends on arguments should pass through the
-seal to be normalized. The function passed to `.noseal` must always return a canonical payload. In
-production, `create` skips the custom seal. It still copies the payload, skipping anything already
-inside a Val, as [`seal`](immutability.md#vals-are-immutable) does. In development, it runs the seal
-and throws if the seal rejects or normalizes the payload.
+seal to be checked. The function passed to `.noseal` must always return a payload that the seal
+accepts. In production, `create` skips the custom seal. It still copies the payload, skipping
+anything already inside a Val, as [`seal`](immutability.md#vals-are-immutable) does. In development,
+it runs the seal and throws if the seal rejects or changes the payload.
 
 ## Define other constructors with `implAssoc`
 
@@ -195,14 +158,47 @@ Keep an invariant in the seal, and let a member only convert its input into a pa
 checks the string's format, and the seal checks the amount. A check written in a member does not run
 when another path builds the value, such as `patch` on an object payload.
 
+## Normalize before sealing
+
+A seal checks and brands a payload, and does not change it. Normalizing builds a different payload,
+so normalize before you call the seal. We recommend an `.implAssoc` member for this, with a name
+such as `fromText`. Let the seal reject a payload that is not normalized:[^revalidate]
+
+```ts
+import { Val } from "valof";
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+declare function ok<T>(value: T): Result<T>;
+declare function err(message: string): Result<never>;
+// ---cut---
+type Email = Val<"Email", string>;
+
+const normalize = (text: string) => text.trim().toLowerCase();
+
+const Email = Val.companion<Email>()
+  .implSeal((value, seal): Result<Email> =>
+    value === normalize(value) ? ok(seal(value)) : err("email must be trimmed and lowercase"),
+  )
+  .implAssoc(({ seal }) => ({
+    fromText: (text: string): Result<Email> => seal(normalize(text)),
+  }))
+  .build();
+
+Email.fromText(" Alice@Example.com "); // Ok("alice@example.com")
+Email.seal(" Alice@Example.com "); // Err("email must be trimmed and lowercase")
+```
+
+Equivalent inputs then give the same payload, so structural [`equals`](utilities.md#equals) matches
+what equality means in your domain.
+
 ## Restrict the companion with options
 
 Options in the second type argument of `Val.companion` restrict what the companion offers callers.
 Any of them can be combined.
 
 `create` can generate an id. `PrivateSeal` removes `seal` from the companion, so a caller cannot
-pass an id of their own. `Unpatchable` makes keys read-only in the draft that `patch` passes, so an
-id keeps the value `create` generated:
+pass an id of their own. `Unpatchable` makes keys read-only in the draft that `patch` passes to its
+callback, so an id keeps the value `create` generated:
 
 ```ts
 // @errors: 2339 2540
@@ -252,8 +248,8 @@ wire format into a Val takes two steps:
 
 1. **Decode** the wire format into the payload's shape: `"1..10"` into `{ min: 1, max: 10 }`. An
    `.implAssoc` member does this.
-2. **Seal** the payload into the Val: check the invariants, normalize, and brand. Only the seal does
-   this, because `create`, `patch` and the `.implAssoc` members pass their payloads to it.
+2. **Seal** the payload into the Val: check the invariants and brand. Only the seal does this,
+   because `create`, `patch` and the `.implAssoc` members pass their payloads to it.
 
 `Interval.parse` takes both steps, and `create` and `patch` pass their payloads to the same seal:
 
@@ -292,19 +288,24 @@ Interval.patch(interval, (i) => {
 ```
 
 Once a value has been successfully sealed as an `Interval`, its type guarantees that it is validated
-and normalized wherever it is passed, so downstream code does not need to repeat either step. The
-seals on this page put
+wherever it is passed, so downstream code does not need to check it again. The seals on this page
+put
 [**“parse, don't validate”**](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/)
-into practice. They return a validated, canonical Val instead of returning facts about the input.
-Parsing includes validation, but preserves its result in a more precise type. In Takuto Wada's
-words,
+into practice. They return a validated Val instead of returning facts about the input. Parsing
+includes validation, but preserves its result in a more precise type. In Takuto Wada's words,
 [parse, don't **(just)** validate](https://speakerdeck.com/twada/growing-reliable-code-php-conference-fukuoka-2025?slide=101).
 The `Interval` type can now represent only valid intervals.
 
-[^seedof]: `SeedOf<V>` is the payload type that `V`'s seal accepts.
+[^input]:
+    Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the
+    seal checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor
+    can it be `object`, because `Object.entries` and `Object.values` type each of its values as
+    `any`.
 
-[^valibot]:
-    `v.is` from [Valibot](https://valibot.dev) narrows `input` to the payload type, so the seal
-    accepts `input` itself.
-
-[^strict]: `v.strictObject` rejects an undeclared key, while `v.object` accepts it.
+[^revalidate]:
+    When the member also validates the payload, as with a schema that normalizes, the seal validates
+    it a second time. To validate it once, the member can brand it with
+    [`Val.of`](utilities.md#valof) or `Val.of.nocopy`, which skip the seal's checks, so you must
+    ensure that the payload passes all of them. `Val.of.nocopy` also skips the copy, so you must
+    also ensure that nothing else mutates the payload or anything inside it (see
+    [Avoid a copy with `.nocopy`](immutability.md#avoid-a-copy-with-nocopy)).

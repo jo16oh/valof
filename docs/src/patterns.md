@@ -47,6 +47,51 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 | Svelte 5  | `$state.raw`, **not** `$state`        |
 | Vue       | `shallowRef`, **not** `ref`           |
 
+## Schema libraries
+
+**Seal the input itself, not a new object that a schema returns.** `patch` passes the whole payload
+to your seal, so the schema also validates the subtrees of the payload that the patch did not touch.
+Sealing a deep copy that the schema returns breaks the structural sharing that `patch` ensures, so a
+dependency array detects a change where nothing changed.
+
+Check the input with the schema, and ignore the schema's output. This helper takes a schema from any
+library that implements [Standard Schema](https://standardschema.dev):
+
+```ts
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import { type } from "arktype";
+import { Val } from "valof";
+
+type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
+declare function ok<T>(value: T): Result<T, never>;
+declare function err<E>(error: E): Result<never, E>;
+// ---cut---
+function bySchema<T>(schema: StandardSchemaV1<T, T>) {
+  return <V>(
+    input: Record<string, unknown>,
+    seal: (payload: T) => V,
+  ): Result<V, readonly StandardSchemaV1.Issue[]> => {
+    const result = schema["~standard"].validate(input);
+    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
+    return result.issues ? err(result.issues) : ok(seal(input as T));
+  };
+}
+
+const UserSchema = type({ "+": "reject", name: "string", age: "number.integer >= 0" });
+type User = Val<"User", typeof UserSchema.infer>;
+const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
+
+User.seal({ name: "alice", age: 20 }); // Ok(…)
+User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // Err(…), "must be removed"
+User.seal({ name: "alice", age: -1 }); // Err(…), "must be non-negative"
+```
+
+We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io), because both validate the
+input without copying it.
+
+`"+": "reject"` makes undeclared keys an error. To drop them, normalize the input
+[before sealing](custom-constructors.md#normalize-before-sealing).
+
 ## Return payloads across serialization boundaries
 
 **Return the payload, not the value.** A generated client derives its response type from the

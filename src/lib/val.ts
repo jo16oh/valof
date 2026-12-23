@@ -1090,7 +1090,7 @@ type Constructed<V extends AnyVal, F> = F extends (...args: never[]) => infer R 
 type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown;
 
 /**
- * The seal's parameter may be wider than the payload, so a schema library can parse into it,
+ * The seal's parameter may be wider than the payload, so a schema library can validate it,
  * but not so wide that it accepts a wire format. `patch` hands a payload back to the seal, so one
  * written to decode a JSON string breaks as soon as a value is derived from another.
  *
@@ -1494,8 +1494,9 @@ export interface CallBuildFirst {
  * Each comes once. The second half registers members, in any order: `impl` once, `implTrait` for
  * each trait, and `implAssoc` any number of times. Its first step ends the first half.
  *
- * `implSeal` and `implCreate` are separate steps because a seal must be idempotent. Generating
- * ids, timestamps and the like belongs in `create`, whose payload is then sealed like any other.
+ * `implSeal` and `implCreate` are separate steps because a seal must not change the payload.
+ * Generating ids, timestamps and the like belongs in `create`, whose payload is then sealed like any
+ * other.
  */
 export type CompanionBuilder<
   V extends AnyVal,
@@ -1617,7 +1618,7 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
           /**
            * A `create` that bypasses the seal and returns the Val, for a payload the seal always
            * accepts, such as a random id. Takes no arguments. Development still runs the seal, and
-           * throws if it rejects the payload or if normalization changes it.
+           * throws if it rejects the payload or changes it.
            */
           noseal: <G extends AnyFn>(
             create: Argumentless<SourceOf<V>, G>,

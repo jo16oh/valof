@@ -51,15 +51,33 @@ With validation in the seal, both the update path (`patch`) and the creation pat
 
 ```ts
 export const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal): Result<User> => {
-    const r = schema.safeParse(input);
-    return r.success ? ok(seal(r.data)) : err(r.error.message);
+  .implSeal((input: Record<string, unknown>, seal): Result<User, readonly StandardSchemaV1.Issue[]> => {
+    const result = UserSchema["~standard"].validate(input);
+    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
+    return result.issues ? err(result.issues) : ok(seal(input as SeedOf<User>));
   })
   .impl({ greet(u) { … } });
 ```
 
-A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. §6.7 has the helper and the types that let
-its seal return the Val (2026-12-23).
+A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. `patterns.md` has the helper, and §6.7 has the types that let its seal return the Val (2026-12-23).
+
+**The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
+Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, so a dependency array detects a change where nothing changed
+(§8.5). Their check-only calls, such as `v.is` and Zod's `validate`, avoid that, because the seal then keeps the
+input itself. But they return no errors, and the calls of Valibot and Zod take as long as a parse, unless the Zod schema goes through `z.compile`.
+ArkType and Typia validate the input without copying it, unless an ArkType schema transforms it. TypeBox's `Check` keeps the
+input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patterns.md` no longer has a table of each library's validation call, because the point is to pass the input itself to the seal (user).
+The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The helper's parameter type, `StandardSchemaV1<T, T>`, rejects a schema whose transform changes a type. An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
+Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
+
+**The helper only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it happens before the seal (§6.7), as in an `.implAssoc` member that runs a schema with
+ArkType's `"+": "delete"`. Such a schema rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns
+its output changes the identity of the subtrees a patch did not touch. The helper ignores the schema's output, so under `"+": "delete"` the seal keeps
+undeclared keys. The schema's definition decides whether an undeclared key is an error.
+
+**Rejected: brand the output of Zod or Valibot with `Val.of.nocopy` in the seal, 2026-12-23** (user). It removes the copy that the default seal
+makes of the schema's output, but the subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects,
+such as `z.unknown()`. `no-bypassed-companion` reports the `Val.of.nocopy` call. The use is too narrow for the book. A Valibot or Zod user passes the schema to the helper, and accepts the cost of the copy that the check makes.
 
 **Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. It would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
 
@@ -68,7 +86,7 @@ Validation in the seal is where valof differs from zod's `.brand()`. zod checks 
 **Decoding the wire format does not go in the seal.** `CheckedSeal` rejects `seal(json: string)` (§6.7). Parse the format in a separate function before the seal.
 
 ```ts
-export function parseUser(json: string): Result<User> {
+export function parseUser(json: string): Result<User, readonly StandardSchemaV1.Issue[]> {
   return User.seal(JSON.parse(json));
 }
 ```
@@ -87,7 +105,7 @@ An ID generated in the constructor, `createdAt`, a version number. `create` gene
 type Fields = Omit<SeedOf<User>, "id">;
 
 export const User = Val.companion<User, [Unpatchable<"id">]>()
-  .implSeal((u, seal) => seal(normalize(u)))
+  .implSeal((u, seal): User | undefined => (isValid(u) ? seal(u) : undefined))
   .implCreate((f: Fields): SeedOf<User> => ({ id: crypto.randomUUID(), ...f }));
 
 User.patch(user, { name: "sue" }); // OK
@@ -139,14 +157,14 @@ Since 2026-11-18, a payload may hold a `bigint` (§7.8), and a JSON route conver
 export type BigInteger = Val<"BigInteger", string>;
 
 export const BigInteger = Val.companion<BigInteger>()
-  .implSeal((n: string | bigint, seal) => {
-    const s = String(n);
+  .implSeal((s, seal) => {
     if (!/^(0|-?[1-9]\d*)$/.test(s)) throw new RangeError(`not an integer: ${s}`);
     return seal(s);
   })
+  .implAssoc(({ seal }) => ({ fromBigint: (n: bigint): BigInteger => seal(String(n)) }))
   .impl(() => ({
     add(a, b: BigInteger): BigInteger {
-      return BigInteger.seal(BigInt(a) + BigInt(b));
+      return BigInteger.fromBigint(BigInt(a) + BigInt(b));
     },
     compare(a, b: BigInteger): -1 | 0 | 1 {
       const x = BigInt(a);
@@ -156,9 +174,9 @@ export const BigInteger = Val.companion<BigInteger>()
   }))
   .build();
 
-BigInteger.add(BigInteger.seal(1n), BigInteger.seal("9007199254740993"));
+BigInteger.add(BigInteger.fromBigint(1n), BigInteger.seal("9007199254740993"));
 ```
 
 - A regular expression checks the canonical form. `BigInt("010")` returns 10, so passing the string to `BigInt()` cannot reject `"010"`
 - Compare with `compare`. The string `<` makes `"10" < "9"` true
-- Widening the seal's argument to `string | bigint` lets a member pass the result of an operation straight to the seal. The payload is `string`, so the upper limit in §6.7 does not apply
+- `fromBigint` converts the result of an operation. The seal does not, because it must not change the payload (§6.7)
