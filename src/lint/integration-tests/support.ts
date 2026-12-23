@@ -31,7 +31,6 @@ export const DataTypeOutsideValof = registered(Rules.DataTypeOutsideValof);
 export const HiddenOptional = registered(Rules.HiddenOptional);
 export const DetachedVariant = registered(Rules.DetachedVariant);
 export const UnnecessaryAlias = registered(Rules.UnnecessaryAlias);
-export const UnimplementedTrait = registered(Rules.UnimplementedTrait);
 export const BrandMismatch = registered(Rules.BrandMismatch);
 export const BypassedCompanion = registered(Rules.BypassedCompanion);
 export const CompanionMismatch = registered(Rules.CompanionMismatch);

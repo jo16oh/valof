@@ -54,6 +54,13 @@ test("does not use a same-named companion from another module", async () => {
   expect(await lint("identity")).toEqual([]);
 });
 
+test("resolves a `.js` specifier and a directory import", async () => {
+  expect(await messages("specifiers")).toEqual([
+    "Val.of<O> bypasses Order.seal, which checks the payload",
+    "Val.of<U> bypasses User.seal, which checks the payload",
+  ]);
+});
+
 test("follows a renamed re-export to the companion", async () => {
   expect(await lint("re-export")).toEqual([
     { rule: BypassedCompanion, at: "re-export/consumer.ts:4:8" },
