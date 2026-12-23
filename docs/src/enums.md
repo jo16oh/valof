@@ -232,11 +232,11 @@ const ShapeSchema = type({ _tag: "'Circle'", r: "number" }).or({
 const Shape = Enum.companion<Shape>()
   .implSeal((input: Record<string, unknown>, seal) => {
     const shape = ShapeSchema(input);
-    return shape instanceof type.errors ? new Error(shape.summary) : seal(shape);
+    return shape instanceof type.errors ? shape.issues : seal(shape);
   })
   .build();
 
-Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // Error
+Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // readonly ArkError[]
 ```
 
 The `seal` that the enum's `.implSeal` receives selects the variant and runs that variant's seal. A
