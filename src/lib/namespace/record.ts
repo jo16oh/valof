@@ -39,9 +39,7 @@ type CheckedRecord<R> = [R] extends [infer X]
 // is not a pattern.
 type HasIndexAlone<X> = string extends keyof X
   ? [keyof KnownKeys<X>] extends [never]
-    ? symbol extends keyof X
-      ? false
-      : true
+    ? true
     : false
   : [keyof X] extends [never]
     ? false
@@ -51,7 +49,7 @@ type HasIndexAlone<X> = string extends keyof X
         : true
       : false;
 
-// The keys of `X` but its `string` and `number` index signatures.
+// The keys of `X` but its `string` and `number` index signatures. A `symbol` one stays.
 type KnownKeys<X> = {
   [K in keyof X as string extends K ? never : number extends K ? never : K]: X[K];
 };
