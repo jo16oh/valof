@@ -74,10 +74,8 @@ type Schema<T> = {
 
 function bySchema<T>(schema: Schema<T>) {
   const exact = schema.onDeepUndeclaredKey("reject");
-
   return <V>(input: Record<string, unknown>, seal: (payload: T) => V): Result<V, type.errors> => {
     if (exact.allows(input)) return ok(seal(input));
-
     const output = schema(input);
     return output instanceof type.errors ? err(output) : ok(seal(output));
   };
