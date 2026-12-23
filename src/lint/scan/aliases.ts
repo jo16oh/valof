@@ -175,7 +175,10 @@ function valAliases(program: Node, file: FilePath, bound: Bindings, lines: Lines
     if (kind === "Val") {
       // `Val.Record`'s value type is its third argument, and `From`'s record type its second.
       const record = Bindings.recordValOf(bound, typeName) !== undefined;
-      const from = typeName.type === "TSQualifiedName" && typeName.left.type === "TSQualifiedName";
+      const from =
+        typeName.type === "TSQualifiedName" &&
+        typeName.right.type === "Identifier" &&
+        typeName.right.name === "From";
       readonlyWritten.push(...readonlyIn(params[record && !from ? 2 : 1], lines));
       aliases.push(
         Alias.seal({
