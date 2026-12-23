@@ -243,6 +243,9 @@ Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // readonly StandardSchemaV1.I
 The `seal` that the enum's `.implSeal` receives selects the variant and runs that variant's seal. A
 variant's own `seal`, `create` and `patch` do not run the enum's `.implSeal`.
 
+[`schema`](patterns.md#schema-libraries) applies to a variant, not to the enum, as in
+`.Circle.use(schema(CircleSchema))`. The variant's schema must include the tag field.
+
 ## Create a payload
 
 Unlike its variants, the enum has no default `create`.
@@ -294,10 +297,10 @@ const Order = Enum.companion<
 `VariantOptions<"Shipped", […]>` applies the options in its list to `Shipped` alone.
 `VariantOptions` accepts `Unpatchable` and `PrivateCreate`, but not `PrivateSeal`.
 
-`PrivateSeal` removes `Order.seal` and every variant's `seal`, because `Order.seal` can build any
-variant from its tag. `PrivateCreate` removes `create`, whether it is the default one or one
-registered with `.implCreate`. On the enum, it removes `Order.create` and every variant's `create`.
-In `VariantOptions`, it removes that variant's `create`.
+`PrivateSeal` removes `Order.seal`, and every variant's `seal` and `fromRaw`, because `Order.seal`
+can build any variant from its tag. `PrivateCreate` removes `create`, whether it is the default one
+or one registered with `.implCreate`. On the enum, it removes `Order.create` and every variant's
+`create`. In `VariantOptions`, it removes that variant's `create`.
 
 Each variant's default `create` takes every field except the tag, `id` included, so `PrivateSeal`
 alone does not stop callers from choosing an `id`. Add `PrivateCreate` too, or register a `create`

@@ -2,12 +2,13 @@
 
 ## Functions
 
-| API                       | Description                                         |
-| ------------------------- | --------------------------------------------------- |
-| `equals(a, b)`            | deeply compares two Vals of the same type           |
-| `Val.of<V>(value)`        | applies the default seal, branding the value as `V` |
-| `Val.of.nocopy<V>(value)` | the same, without copying the payload               |
-| `Val.unwrap(value)`       | returns a mutable copy of the payload               |
+| API                       | Description                                                                                                                         |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `equals(a, b)`            | deeply compares two Vals of the same type                                                                                           |
+| `Val.of<V>(value)`        | applies the default seal, branding the value as `V`                                                                                 |
+| `Val.of.nocopy<V>(value)` | the same, without copying the payload                                                                                               |
+| `Val.unwrap(value)`       | returns a mutable copy of the payload                                                                                               |
+| `schema(UserSchema, to?)` | a [plugin](plugins.md) that adds a seal and `fromRaw` from a [schema](patterns.md#schema-libraries). `to` converts what they return |
 
 ## Val Companion Builder
 
@@ -38,11 +39,11 @@ only where `implCreate` registered one, and `patch` only for a Val that holds an
 
 `Val.companion` accepts any of these options in its second type argument.
 
-| Option           | Description                         |
-| ---------------- | ----------------------------------- |
-| `PrivateSeal`    | removes `seal` from the companion   |
-| `PrivateCreate`  | removes `create` from the companion |
-| `Unpatchable<K>` | makes keys `K` read-only in `patch` |
+| Option           | Description                                     |
+| ---------------- | ----------------------------------------------- |
+| `PrivateSeal`    | removes `seal` and `fromRaw` from the companion |
+| `PrivateCreate`  | removes `create` from the companion             |
+| `Unpatchable<K>` | makes keys `K` read-only in `patch`             |
 
 ## Val Companion
 
@@ -52,6 +53,8 @@ only where `implCreate` registered one, and `patch` only for a Val that holds an
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `User.seal(value)`              | applies the seal registered with `.implSeal(f)`, or the default one. Removed by `PrivateSeal`                                      |
 | `User.seal.nocopy(value)`       | the same, without copying the payload                                                                                              |
+| `User.fromRaw(input)`           | applies the schema registered with `.use(schema(UserSchema))`, and brands its output. Removed by `PrivateSeal`                     |
+| `User.fromRaw.nocopy(input)`    | the same, without copying the schema's output                                                                                      |
 | `User.create(...args)`          | creates a payload with the function registered with `.implCreate(f)`, then passes it to the seal. Removed by `PrivateCreate`       |
 | `User.create.nocopy(...args)`   | the same, without copying the payload                                                                                              |
 | `User.dyn<Tr>(user)`            | boxes `user` with this companion's implementation of `Tr`. The box's `value` returns `user`. Only for a type that declares a trait |
@@ -72,6 +75,8 @@ registered one. `Prices` stands for a `Val.Record`'s companion. It has these mem
 | API                               | Description                                                                                                                                           |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Prices.fromEntries(entries)`     | folds the entries into an object, then passes it to the seal                                                                                          |
+| `Prices.fromRaw(input)`           | applies the schema registered with `.use(schema(PricesSchema))`, and brands its output                                                                |
+| `Prices.fromRaw.nocopy(input)`    | the same, without copying the schema's output                                                                                                         |
 | `Prices.create(...args)`          | creates entries with the function registered with `.implCreate(f)`, folds them into an object, then passes it to the seal. Removed by `PrivateCreate` |
 | `Prices.create.nocopy(...args)`   | the same, without copying the payload                                                                                                                 |
 | `Prices.set(record, key, value)`  | returns the record with the value under the key, through the seal                                                                                     |
@@ -156,6 +161,8 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `E.[member](first, ...rest)`                          | runs a member registered for the union with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                              |
 | `E.[member](...rest)(first)`                          | the same, with the first argument last, for a member taking more than one argument                                                           |
 | `E.[VariantName].seal(payload)`                       | builds that variant from a payload including its tag. Removed by `PrivateSeal`                                                               |
+| `E.[VariantName].fromRaw(input)`                      | applies the schema registered with `.[VariantName].use(schema(VariantSchema))`, and brands its output. Removed by `PrivateSeal`              |
+| `E.[VariantName].fromRaw.nocopy(input)`               | the same, without copying the schema's output                                                                                                |
 | `E.[VariantName].seal.nocopy(payload)`                | the same, without copying the payload                                                                                                        |
 | `E.[VariantName].create(fields)`                      | writes the tag and passes the payload to that variant's seal. Removed by `PrivateCreate`                                                     |
 | `E.[VariantName].create(...args)`                     | the same, with the arguments of the function registered with `.[VariantName].implCreate(f)`                                                  |
@@ -204,6 +211,13 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `Self`               | the implementing Val, as a member's first parameter |
 | `Final<F>`           | marks a member no Val may replace                   |
 | `Dyn<Tr>`            | a boxed value, without its concrete type            |
+
+## Schema Types
+
+| Type              | Description                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `SchemaResult<T>` | `{ value: T }` or `{ issues: readonly SchemaIssue[] }`, which `seal` and `fromRaw` return where `schema` is called without `to` |
+| `SchemaIssue`     | a problem a schema reports: a `message` and an optional `path`                                                                  |
 
 ## Plugin Types
 
