@@ -5,10 +5,11 @@ import {
   Exports,
   KeySets,
   Keys,
+  TraitImplementation,
+  type DeclaredTrait,
   type Holder,
   type Scan,
   type SymbolRef,
-  type TraitImplementation,
 } from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
@@ -99,6 +100,17 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
       implementations.set(keyOf(implementation, implementation.trait), implementation);
     }
   }
+  const unwritten = (declared: TraitImplementation): boolean =>
+    !implementations.has(keyOf(declared, declared.trait));
+  // A variant can implement a trait its enum declares, and need not, so only a read through the
+  // variant shows that a plugin did.
+  const onVariants = scans.flatMap(enumTraitsOnVariants).filter(unwritten);
+  // `build` rejects a companion that leaves a declared trait unimplemented, so a plugin implements
+  // each one left here. The scan does not read which members the plugin overrides.
+  const byPlugin = scans.flatMap(declaredTraits).filter(unwritten);
+  for (const implementation of byPlugin) {
+    implementations.set(keyOf(implementation, implementation.trait), implementation);
+  }
   /** The implementations a box may dispatch to. */
   const selected = (holders: readonly Holder[], trait: SymbolRef): TraitImplementation[] =>
     holders.flatMap((holder) => implementations.get(keyOf(holder, trait)) ?? []);
@@ -149,18 +161,20 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
   // A Val reads a trait's default unless that Val supplied the same key to implTrait.  Unknown
   // object expressions are intentionally conservative: they might override any key, so they
   // keep every default alive rather than issuing a false positive.
-  for (const scan of scans) {
-    for (const implementation of scan.traitImplementations) {
-      const used = read.get(ownerOf(implementation));
-      if (!used) continue;
-      const traitReads = read.get(implementation.trait.name) ?? new Set<string>();
-      for (const key of used) {
-        if (!implementation.overrides.some((override) => override.member === key)) {
-          traitReads.add(key);
-        }
+  for (const implementation of [
+    ...scans.flatMap((scan) => scan.traitImplementations),
+    ...byPlugin,
+    ...onVariants,
+  ]) {
+    const used = read.get(ownerOf(implementation));
+    if (!used) continue;
+    const traitReads = read.get(implementation.trait.name) ?? new Set<string>();
+    for (const key of used) {
+      if (!implementation.overrides.some((override) => override.member === key)) {
+        traitReads.add(key);
       }
-      read.set(implementation.trait.name, traitReads);
     }
+    read.set(implementation.trait.name, traitReads);
   }
 
   /** The variants each enum declared, where its declaration settled them. */
@@ -202,4 +216,32 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
 /** The name a member is declared and read under: `User`, or `Shape.Circle` for a variant's. */
 function ownerOf({ val, variant }: Pick<Holder, "val" | "variant">): string {
   return variant === null ? val.name : `${val.name}.${variant}`;
+}
+
+/** Each trait that `build` requires a file's companions to implement, with no member overridden. */
+function declaredTraits({ aliases, enumAliases }: Scan): TraitImplementation[] {
+  return [
+    ...[...aliases, ...enumAliases].flatMap(({ ref, traits }) => defaults(ref, null, traits)),
+    ...enumAliases.flatMap(({ ref, variantTraits }) =>
+      variantTraits.flatMap(({ variant, traits }) => defaults(ref, variant, traits)),
+    ),
+  ];
+}
+
+/** Each trait a file's enums declare, as each variant would implement it. */
+function enumTraitsOnVariants({ enumAliases }: Scan): TraitImplementation[] {
+  return enumAliases.flatMap(({ ref, traits, variants }) =>
+    (variants ?? []).flatMap((variant) => defaults(ref, variant, traits)),
+  );
+}
+
+/** An implementation of each trait that keeps every default. */
+function defaults(
+  val: SymbolRef,
+  variant: string | null,
+  traits: readonly DeclaredTrait[],
+): TraitImplementation[] {
+  return traits.map(({ ref: trait }) =>
+    TraitImplementation.seal({ val, variant, trait, overrides: [] }),
+  );
 }
