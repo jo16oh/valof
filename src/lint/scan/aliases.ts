@@ -173,10 +173,10 @@ function valAliases(program: Node, file: FilePath, bound: Bindings, lines: Lines
     const kind = Bindings.originalName(bound, named);
     const declared = { file, alias: id.name, ref: Bindings.refOf(bound, file, id.name, undefined) };
     if (kind === "Val") {
-      // A record's value type is its third argument.
-      readonlyWritten.push(
-        ...readonlyIn(params[Bindings.recordValOf(bound, typeName) !== undefined ? 2 : 1], lines),
-      );
+      // `Val.Record`'s value type is its third argument, and `From`'s record type its second.
+      const record = Bindings.recordValOf(bound, typeName) !== undefined;
+      const from = typeName.type === "TSQualifiedName" && typeName.left.type === "TSQualifiedName";
+      readonlyWritten.push(...readonlyIn(params[record && !from ? 2 : 1], lines));
       aliases.push(
         Alias.seal({
           ...declared,
@@ -400,7 +400,10 @@ function readonlyIn(payload: Node | undefined, lines: Lines): ReadonlyWritten[] 
     if (!inside) return;
     if (inside.type === "TSTypeLiteral") {
       for (const member of inside.members) {
-        if (member.type === "TSPropertySignature" && member.readonly) {
+        if (
+          (member.type === "TSPropertySignature" || member.type === "TSIndexSignature") &&
+          member.readonly
+        ) {
           report(member.start, "readonly");
         }
         visit(annotationOf(member) ?? undefined);

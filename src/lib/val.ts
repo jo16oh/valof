@@ -606,7 +606,7 @@ type Keyed<K extends string, X> = [Extract<Patterns<K>, false>] extends [never]
 type Patterns<K extends string> = K extends unknown ? Pattern<K> : never;
 
 /** Whether `K` is a key such as `string`, so that `{}` fits a `Record` keyed by it. */
-type Pattern<K extends string> = {} extends Record<K, 1> ? true : false;
+export type Pattern<K extends string> = {} extends Record<K, 1> ? true : false;
 
 /** What a {@link ValRecord}'s `fromEntries` takes, and its `create` function returns: entries. */
 type Gathered<T> =
