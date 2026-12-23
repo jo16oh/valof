@@ -57,22 +57,21 @@ them and the seal keeps the rebuilt ones, a dependency array detects a change wh
 the input as is or the errors. With their build steps, their bundles are among the smallest here,
 and no other library validates faster:
 
-| library              | call that keeps the input   | bundle   | validation | build step                                       |
-| -------------------- | --------------------------- | -------- | ---------- | ------------------------------------------------ |
-| ArkType              | `schema(input)`             | 129.5 kB | 0.05 µs    | none                                             |
-| ArkType, precompiled | `schema(input)`             | 2.0 kB   | 0.05 µs    | [`@ark/aot`](https://arktype.io/docs/precompile) |
-| Typia                | `validate(input)`           | 1.8 kB   | 0.1 µs     | [`ttsc`](https://typia.io/docs/setup/)           |
-| TypeBox, `Compile`   | `schema.Check(input)`       | 42.2 kB  | 0.1 µs     | none                                             |
-| Valibot              | `v.is(schema, input)`       | 2.0 kB   | 1.0 µs     | none                                             |
-| Zod                  | `schema.validate(input)`    | 26.4 kB  | 0.5 µs     | none                                             |
-| Zod, `z.compile`     | `schema.validate(input)`    | 33.9 kB  | 0.1 µs     | none                                             |
-| Zod Mini             | `z.validate(schema, input)` | 7.0 kB   | 1.9 µs     | none                                             |
-| Effect Schema        | `Schema.is(schema)(input)`  | 27.9 kB  | 1.2 µs     | none                                             |
+| library              | version | call that keeps the input   | bundle   | validation | build step                                       |
+| -------------------- | ------- | --------------------------- | -------- | ---------- | ------------------------------------------------ |
+| ArkType              | 3.0.11  | `schema(input)`             | 129.5 kB | 0.05 µs    | none                                             |
+| ArkType, precompiled | 3.0.11  | `schema(input)`             | 2.0 kB   | 0.05 µs    | [`@ark/aot`](https://arktype.io/docs/precompile) |
+| Typia                | 15.7.0  | `validate(input)`           | 1.8 kB   | 0.1 µs     | [`ttsc`](https://typia.io/docs/setup/)           |
+| TypeBox, `Compile`   | 1.4.12  | `schema.Check(input)`       | 42.2 kB  | 0.1 µs     | none                                             |
+| Valibot              | 1.6.0   | `v.is(schema, input)`       | 2.0 kB   | 1.0 µs     | none                                             |
+| Zod                  | 4.6.7   | `schema.validate(input)`    | 26.4 kB  | 0.5 µs     | none                                             |
+| Zod, `z.compile`     | 4.6.7   | `schema.validate(input)`    | 33.9 kB  | 0.1 µs     | none                                             |
+| Zod Mini             | 4.6.7   | `z.validate(schema, input)` | 7.0 kB   | 1.9 µs     | none                                             |
+| Effect Schema        | 4.2.1   | `Schema.is(schema)(input)`  | 27.9 kB  | 1.2 µs     | none                                             |
 
 The bundle holds the library and one schema, minified and gzipped. The validation time is for the
 same schema, which has eight fields, with a nested object and an array of ten objects, on
-Node.js 26. The versions measured are ArkType 3.0.11, Typia 15.7.0, TypeBox 1.4.12, Valibot 1.6.0,
-Zod 4.6.7 and Effect 4.2.1.
+Node.js 26.
 
 - **ArkType** works without a build step. Its definitions read like TypeScript types. Add the
   precompiler where the bundle size matters.
