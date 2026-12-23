@@ -46,7 +46,8 @@ import type {
 export type Primitive = string | number | boolean | bigint | null;
 
 /** Type-only nominal identity. Private members disappear from `keyof` and object spreads. */
-declare class Phantom<K extends string, T> {
+// Exported, as `Nocopy` is, for the `.d.ts` of a Val inferred without its alias.
+export declare class Phantom<K extends string, T> {
   private readonly [PhantomBrand]: K;
   private readonly [PhantomPayload]: T;
   /** Declaration emit erases private field types; protected keeps the type arguments recoverable. */
@@ -86,7 +87,7 @@ export interface Rec<V> {
 }
 
 /** The payload of a {@link ValRecord}: a value `V` under each key `K`. */
-interface RecordOf<K extends string, V> {
+export interface RecordOf<K extends string, V> {
   readonly [RecordKey]: readonly [K, V];
 }
 
@@ -1094,25 +1095,36 @@ type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: (value: SeedOf<V>) =>
  * written to decode a JSON string breaks as soon as a value is derived from another.
  *
  * {@link SealImpl} fixes the lower bound at `SeedOf<V>`. This is the upper one: the parameter
- * must not accept a string. That rules out `unknown` and `{}`, leaving `object` and
- * `Record<string, unknown>` alone. The types cannot tell a payload with a string member from a
- * wire format, so its seal is exempt.
+ * must not accept a string. That rules out `unknown` and `{}`. {@link ReadsAny} rules out
+ * `object`, leaving `Record<string, unknown>`. The types cannot tell a payload with a string
+ * member from a wire format, so its seal is exempt.
+ *
+ * Resolves to `unknown` where the seal passes, because `implSeal` intersects this with the seal's
+ * own type.
  */
-type CheckedSeal<V extends AnyVal, G extends SealImpl<V>> = Synchronous<
-  G,
-  [Extract<SeedOf<V>, string>] extends [never]
-    ? [string] extends [Parameters<G>[0]]
-      ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
-      : ReadsAny<Parameters<G>[0]> extends true
-        ? // Each message recommends a parameter type the payload fits. An empty payload has no value to read, so its seal passes.
-          [SeedOf<V>] extends [Record<string, unknown>]
-          ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
-          : [SeedOf<V>] extends [readonly unknown[]]
-            ? Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
-            : G
-        : G
-    : G
->;
+type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
+  ((...args: A) => R) extends SealImpl<V>
+    ? Synchronous<
+        R,
+        [Extract<SeedOf<V>, string>] extends [never]
+          ? [string] extends [A[0]]
+            ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
+            : ReadsAny<A[0]> extends true
+              ? // Each message recommends a parameter type the payload fits. An empty payload has no value to read, so its seal passes.
+                [SeedOf<V>] extends [Record<string, unknown>]
+                ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
+                : [SeedOf<V>] extends [readonly unknown[]]
+                  ? Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
+                  : unknown
+              : unknown
+          : unknown
+      >
+    : // Not `SealImpl<V>`. An overload with one fitting signature is assignable to it, and so is
+      // a seal whose second parameter has only optional keys.
+      (
+        value: SeedOf<V>,
+        seal: (value: SeedOf<V>) => V,
+      ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
 
 /**
  * Whether a seal's parameter accepts every `object` and reads each of its values as `any`, as
@@ -1127,11 +1139,11 @@ export type ReadsAny<P> = [object] extends [P]
     : true
   : false;
 
-export type Synchronous<G extends (...args: never[]) => unknown, Checked> =
+export type Synchronous<R, Checked> =
   // `any` is exempt. It matches a promise as it matches everything, so it shows nothing.
-  0 extends 1 & ReturnType<G>
+  0 extends 1 & R
     ? Checked
-    : [Extract<ReturnType<G>, PromiseLike<unknown>>] extends [never]
+    : [Extract<R, PromiseLike<unknown>>] extends [never]
       ? Checked
       : Invalid<"a seal is synchronous; await before sealing">;
 
@@ -1579,13 +1591,21 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
        * validate it. It may not accept a string unless the payload is one. Decode a wire format
        * before sealing.
        */
+      // `A` and `R` are separate, so that TypeScript infers a generic helper's type parameters here.
+      // Inferred as one function type, the helper stays generic, and its return is read as
+      // `unknown`. `A` is the whole parameter list, because inferring the first parameter alone
+      // gives the payload in place of the helper's own parameter type. `NoInfer` is for the type
+      // cost.
       implSeal: "implCreate" extends D
         ? (
             seal: "write `implSeal` before `implCreate`",
           ) => CompanionBuilder<V, N, F, O, Record<never, never>, D>
-        : <G extends SealImpl<V>>(
-            seal: CheckedSeal<V, G>,
-          ) => CompanionBuilder<V, N, G, O, Record<never, never>, D | "implSeal">;
+        : <
+            A extends readonly unknown[] = [value: SeedOf<V>, seal: (value: SeedOf<V>) => V],
+            R = unknown,
+          >(
+            seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
+          ) => CompanionBuilder<V, N, (...args: A) => R, O, Record<never, never>, D | "implSeal">;
     }) &
   ("implCreate" extends D
     ? unknown
