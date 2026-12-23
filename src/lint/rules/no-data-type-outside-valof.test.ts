@@ -43,6 +43,13 @@ test("reports a named data or primitive type outside Valof, and spares Valof typ
   ]);
 });
 
+test("takes a `Val.Record.From`'s argument as a data type, and reads into an index signature", async () => {
+  expect(await reported({}, "record-from")).toEqual([
+    "7:51 Keyed nests an object that is not a Val; nest a Val instead",
+    "16:52 Shape is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
+  ]);
+});
+
 test("reports classes, constraints and types taken out of values, each only when asked", async () => {
   const added = async (settings: Parameters<typeof reported>[0]): Promise<string[]> => {
     const always = new Set(await reported({}));

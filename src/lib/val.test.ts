@@ -23,6 +23,7 @@ import type {
   BrandOf,
   CallBuildFirst,
   CompanionMembers,
+  CheckedRecord,
   Invalid,
   RecordValue,
   Refused,
@@ -2339,6 +2340,85 @@ describe("Val.Record", () => {
     expect(Prices.set("fig", fig)(prices)).toEqual(more);
     // @ts-expect-error the value must be a Money
     Prices.set(prices, "fig", { amount: 2 });
+  });
+
+  test("`From` declares a record from a record type with an index signature", () => {
+    type Stock = Val.Record.From<"Stock", { [key: string]: number }>;
+    expectTypeOf<Stock>().toEqualTypeOf<Val.Record<"Stock", string, number>>();
+
+    // A number index adds nothing to a string one: every key is a string at run time.
+    type Both = Val.Record.From<"Both", { [key: number]: number; [key: string]: number }>;
+    expectTypeOf<Both>().toEqualTypeOf<Val.Record<"Both", string, number>>();
+
+    type Headers = Val.Record.From<"Headers", { [key: `x-${string}`]: Money }>;
+    expectTypeOf<Headers>().toEqualTypeOf<Val.Record<"Headers", `x-${string}`, Money>>();
+
+    type Sku = Val<"RecordSku", string>;
+    type BySku = Val.Record.From<"BySku", Record<Sku, number | null>>;
+    expectTypeOf<BySku>().toEqualTypeOf<Val.Record<"BySku", Sku, number | null>>();
+
+    interface Counts {
+      [key: string]: number;
+    }
+    type Tally = Val.Record.From<"Tally", Counts>;
+    expectTypeOf<Tally>().toEqualTypeOf<Val.Record<"Tally", string, number>>();
+  });
+
+  test("`From` rejects a record type that does not say what every entry holds", () => {
+    // @ts-expect-error listed keys are no index signature
+    type Sizes = Val.Record.From<"Sizes", { s: number; l: number }>;
+    // @ts-expect-error nor are they beside one
+    type Mixed = Val.Record.From<"Mixed", { id: number; [key: `x-${string}`]: number }>;
+    // @ts-expect-error nor beside a `string` index, which would drop them
+    type Beside = Val.Record.From<"Beside", { id: number; [key: string]: number }>;
+    // @ts-expect-error a symbol index would widen the value
+    type Symbols = Val.Record.From<"Symbols", { [key: string]: number; [key: symbol]: string }>;
+    // @ts-expect-error no index signature
+    type Empty = Val.Record.From<"Empty", Record<never, never>>;
+    // @ts-expect-error a union loses the keys that one member lacks
+    type Either = Val.Record.From<"Either", Record<string, number> | Record<string, string>>;
+    // @ts-expect-error a record's keys are strings
+    type Numbered = Val.Record.From<"Numbered", Record<number, number>>;
+    // @ts-expect-error a primitive cannot be intersected with an object type
+    type Tagged = Val.Record.From<"Tagged", Record<string & { __b: 1 }, number>>;
+    // @ts-expect-error a record's value cannot be undefined
+    type Holes = Val.Record.From<"Holes", { [key: string]: number | undefined }>;
+    // @ts-expect-error an array is no record
+    type Listed = Val.Record.From<"Listed", number[]>;
+    // @ts-expect-error a primitive is no record
+    type Scalar = Val.Record.From<"Scalar", string>;
+    // @ts-expect-error the value is checked as `Val.Record`'s is
+    type Methods = Val.Record.From<"Methods", { [key: string]: () => void }>;
+    // @ts-expect-error the brand is one string literal
+    type Branded = Val.Record.From<string, { [key: string]: number }>;
+    expectTypeOf<
+      [
+        Sizes,
+        Mixed,
+        Empty,
+        Beside,
+        Symbols,
+        Either,
+        Numbered,
+        Tagged,
+        Holes,
+        Listed,
+        Scalar,
+        Methods,
+        Branded,
+      ]
+    >().not.toBeNever();
+  });
+
+  // TypeScript has dropped the value's type by the time `From` reads such a record.
+  test("`From` names the key where a Val holding literals is one", () => {
+    type Mode = Val<"RecordMode", "on" | "off">;
+    expectTypeOf<CheckedRecord<Record<Mode, number>>>().toEqualTypeOf<
+      Invalid<"a record type loses a key Val that holds literals; write `Val.Record`">
+    >();
+    // @ts-expect-error such a record is declared with `Val.Record`
+    type Modes = Val.Record.From<"Modes", Record<Mode, number>>;
+    expectTypeOf<Modes>().not.toBeNever();
   });
 
   test("holds any payload type as a value", () => {
