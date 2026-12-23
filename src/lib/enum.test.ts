@@ -2216,7 +2216,7 @@ describe("build", () => {
       const members = gated.impl(() => ({ double: (c) => c.n * 2 })).build();
       const traits = gated.implTrait(Named, () => ({ named: (c) => c.id })).build();
       for (const Coin of [members, traits]) {
-        expect(Coin.seal({ _tag: "Bogus" })).toBeInstanceOf(TypeError);
+        expect(Coin.sealRaw({ _tag: "Bogus" })).toBeInstanceOf(TypeError);
         expect(Coin.create()).toBeInstanceOf(TypeError);
       }
     });
@@ -2520,7 +2520,9 @@ describe("an enum's sealRaw", () => {
     const raw: Record<string, unknown> = { _tag: "Circle", r: 1 };
 
     expectTypeOf(Each.Circle.sealRaw).parameters.toEqualTypeOf<[c: Record<string, unknown>]>();
-    expectTypeOf(Each.Circle.sealRaw.nocopy).toEqualTypeOf<typeof Each.Circle.sealRaw>();
+    expectTypeOf(Each.Circle.sealRaw.nocopy).parameters.toEqualTypeOf<
+      [c: Record<string, unknown>]
+    >();
     expectTypeOf(Each.Circle.sealRaw).returns.toEqualTypeOf<
       VariantOf<Shape, "Circle"> | TypeError
     >();

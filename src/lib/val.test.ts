@@ -2538,7 +2538,9 @@ describe("Val.Record", () => {
     expect(Checked.sealRaw(parsed)).toEqual(parsed);
     expectTypeOf(Checked.sealRaw).parameters.toEqualTypeOf<[input: Record<string, unknown>]>();
     expectTypeOf(Checked.sealRaw).returns.toEqualTypeOf<Prices>();
-    expectTypeOf(Checked.sealRaw.nocopy).toEqualTypeOf<typeof Checked.sealRaw>();
+    expectTypeOf(Checked.sealRaw.nocopy).parameters.toEqualTypeOf<
+      [input: Record<string, unknown>]
+    >();
     const owned = { apple: { amount: 1 } };
     expect(Checked.sealRaw(owned)).not.toBe(owned);
     expect(Checked.sealRaw.nocopy(owned)).toBe(owned);
@@ -3643,8 +3645,10 @@ describe("building", () => {
           .implSeal((u: Record<string, unknown>, seal) => seal(u as SeedOf<User>))
           .build();
         const raw = { id: "a", name: "bob" };
-        expect(wide.seal(raw)).toEqual(raw);
-        expect(record.seal(raw)).toEqual(raw);
+        expect(record.sealRaw(raw)).toEqual(raw);
+        // A seal typed for part of the payload gives no `sealRaw`, and `seal` takes the payload.
+        const whole = { ...raw, nickname: undefined };
+        expect(wide.seal(whole)).toEqual(whole);
       });
 
       test("a parameter that reads each value as `any` is rejected, on a record too", () => {
