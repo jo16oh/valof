@@ -47,16 +47,16 @@ This demonstrates the core feature, a brand plus a smart constructor. The README
 
 ## 8.3 Using a schema library alongside
 
-With validation in the seal, both the update path (`patch`) and the creation path (`create`) go through it (§6.2 / §6.8). The seal may take anything up to `Record<string, unknown>`. `SealImpl<V>` only requires that the seal **can accept** the payload. `unknown` fails, because it also accepts `string` (§6.7).
+With validation in the seal, both the update path (`patch`) and the creation path (`create`) go through it (§6.2 / §6.8). The seal may take anything up to `Record<string, unknown>`, and `sealRaw` then takes it (§6.7). `SealImpl<V>` only requires that the seal **can accept** the payload. `unknown` fails, because it also accepts `string` (§6.7).
 
 ### `withSchema`, 2026-12-23 (user)
 
 ```ts
 export const User = Val.companion<User>().implSeal(withSchema(UserSchema)).build();
-User.seal(input); // { value: User } | { issues }
+User.sealRaw(input); // { value: User } | { issues }
 
 export const User = Val.companion<User>().implSeal(withSchema(UserSchema, toResult)).build();
-User.seal(input); // what `toResult` returns
+User.sealRaw(input); // what `toResult` returns
 ```
 
 `withSchema` is a function that `"valof"` exports on its own, so a bundle that does not import it leaves it out. It only checks and brands. It seals `input`, not the schema's output, because sealing the output would lose the identity of the subtrees `patch` did not touch.
@@ -137,7 +137,7 @@ Validation in the seal is where valof differs from zod's `.brand()`. zod checks 
 
 ```ts
 export function parseUser(json: string): SchemaResult<User> {
-  return User.seal(JSON.parse(json));
+  return User.sealRaw(JSON.parse(json));
 }
 ```
 

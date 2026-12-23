@@ -67,12 +67,13 @@ type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>().implSeal(withSchema(UserSchema)).build();
 
 User.seal({ name: "alice", age: 20 }); // { value: User }
-User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // { issues }, "must be removed"
 User.seal({ name: "alice", age: -1 }); // { issues }, "must be non-negative"
+User.sealRaw(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // { issues }, "must be removed"
 ```
 
-`seal` and `patch` return a Standard Schema result. To return your own `Result`, pass a second
-argument that converts it:
+`seal` takes the payload, and `sealRaw` takes any object, for data from outside. Both return a
+Standard Schema result, and so does `patch`. To return your own `Result`, pass a second argument
+that converts it:
 
 ```ts
 import { type } from "arktype";
@@ -98,8 +99,8 @@ error.
 
 We recommend [ArkType](https://arktype.io), because it validates the input without copying it.
 
-`"+": "reject"` makes undeclared keys an error. To drop them, normalize the input
-[before sealing](custom-constructors.md#normalize-before-sealing).
+`sealRaw` accepts whatever the schema accepts. `"+": "reject"` makes undeclared keys an error. To
+drop them, normalize the input [before sealing](custom-constructors.md#normalize-before-sealing).
 
 ## Return payloads across serialization boundaries
 
@@ -216,9 +217,10 @@ const more = Tags.set(tags, "rare", true);
 > entry of external data, such as parsed JSON.
 
 To take data from outside, register a seal that takes a `Record<string, unknown>`, as on a Val
-([Validate in the seal](custom-constructors.md#validate-in-the-seal)). `fromEntries` then takes
-entries with any string key and any value, and the seal has to check each value. Where the record's
-key type is narrower than `string`, the seal has to check each key too.
+([Validate in the seal](custom-constructors.md#validate-in-the-seal)). The companion then has
+`sealRaw`, which takes an object, and the seal has to check each value. Where the record's key type
+is narrower than `string`, the seal has to check each key too. `fromEntries` still takes only
+entries of the record's types.
 
 A record cannot reference itself with `Rec`. Put the record in a Val's field, and reference that
 Val:
@@ -245,14 +247,15 @@ type Prices = Val.Record.From<"Prices", typeof PricesSchema.infer>;
 const Prices = Val.Record.companion<Prices>().implSeal(withSchema(PricesSchema)).build();
 
 Prices.fromEntries([["apple", 120]]); // { value: Prices }
+Prices.sealRaw(JSON.parse('{ "apple": "free" }')); // { issues }
 ```
 
 `From` takes a record type with an index signature, such as `Record<string, number>`. A type with
 listed keys, such as `{ apple: number }`, is a type error, because an object schema does not check
 the entries under keys it does not list. For a record with listed keys, write `Val.Record`.
 
-An ArkType schema that constrains the keys checks only the keys that match. To reject the others,
-add `"+": "reject"`:
+An ArkType schema that constrains the keys checks only the keys that match, so `sealRaw` accepts the
+other entries unchecked. To reject them, add `"+": "reject"`:
 
 ```ts
 import { type } from "arktype";

@@ -336,18 +336,19 @@ erased, and at run time a record's input looks like an array Val's.
     plain object, and `Object.entries` of a type with an index signature is sound
 - **The companion has no `seal`, and builds a record through `fromEntries`** (user, 2026-11-18). A seal checks a payload and
   brands it, and returns the value itself for its own payload (§6.7). A seal that took entries changed its argument, and
-  `seal(the payload of v)` was rejected. A public seal that took the object would reopen the hole above
+  `seal(the payload of v)` was rejected. A public seal that took the object would reopen the hole above. `sealRaw` takes the object only where the seal's parameter takes any object, so the seal checks every value (2026-12-23, §6.7)
   - `.implSeal` stays. The function it registers receives the object the entries fold into, so a check counts a repeated key
     once. `fromEntries`, `create`, `set` and `delete` go through it
-  - **`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object** (user, 2026-11-18).
+  - ~~**`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object** (user, 2026-11-18).
     A seal registered as `(input: Record<string, unknown>, seal) => …` or `(input: object, …)` has to check every value at run time, so `fromEntries` takes `Iterable<readonly [string, unknown]>`, and data from outside reaches that seal with
     no cast. A Val's public `seal` widens with its registered seal the same way. With the default seal, or one that
-    takes the record's own object, `fromEntries` takes the record's typed entries alone. Keys are typed `string` rather than `K`, because the entries come from outside and the seal checks a branded `K` at run time
+    takes the record's own object, `fromEntries` takes the record's typed entries alone. Keys are typed `string` rather than `K`, because the entries come from outside and the seal checks a branded `K` at run time~~ Withdrawn 2026-12-23
+    (user). `fromEntries` takes the record's typed entries, and data from outside goes to `sealRaw` as an object (§6.7)
   - `.implCreate`'s function returns entries, and `create` folds them. Returning an object would reopen the hole
   - `fromEntries` and `create` coexist. `create` runs the function the type's author registers, and `fromEntries` is a fixed
     conversion. Both pass their result to the seal
-  - The only option is `PrivateCreate`. A record has no `seal` for `PrivateSeal` to hide, and no `patch` for `Unpatchable`
-    to restrict. Hiding `fromEntries` is open in §9
+  - The options are `PrivateCreate`, and since 2026-12-23 `PrivateSeal`, which removes `sealRaw` (§6.7). A record has no
+    `patch` for `Unpatchable` to restrict. Hiding `fromEntries` is open in §9
   - The steps' functions receive `fromEntries`, `set`, `delete`, `has`, `keys`, `values` and `entries` in place of
     `seal` and `patch` (user, 2026-11-18). `attach` puts them on the companion before it calls the steps' functions, so destructuring
     them works. A member that reads the record through them references no companion, so it needs no return type

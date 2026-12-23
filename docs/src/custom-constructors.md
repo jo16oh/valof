@@ -38,7 +38,9 @@ Valof provides no `Result` type. Use one from a library such as
 type without inspecting it.
 
 A seal can take a wider input than the payload, so that a schema library can check that
-input.[^input] `withSchema` builds such a seal:
+input.[^input] `withSchema` builds such a seal. `seal` still takes the payload, so a mistake in a
+payload you write is a type error. Pass data from outside to `sealRaw`, which takes what your seal
+takes:
 
 ```ts
 import { type } from "arktype";
@@ -48,7 +50,10 @@ const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>().implSeal(withSchema(UserSchema)).build();
 
+declare const text: string;
+// ---cut---
 User.seal({ name: "alice", age: 20 }); // { value: User } | { issues: readonly SchemaIssue[] }
+User.sealRaw(JSON.parse(text)); // the same, for an object that is not typed yet
 ```
 
 `withSchema` takes any [Standard Schema](https://standardschema.dev), an interface that validation
@@ -189,9 +194,9 @@ what equality means in your domain.
 Options in the second type argument of `Val.companion` restrict what the companion offers callers.
 Any of them can be combined.
 
-`create` can generate an id. `PrivateSeal` removes `seal` from the companion, so a caller cannot
-pass an id of their own. `Unpatchable` makes keys read-only in the draft that `patch` passes to its
-callback, so an id keeps the value `create` generated:
+`create` can generate an id. `PrivateSeal` removes `seal` and `sealRaw` from the companion, so a
+caller cannot pass an id of their own. `Unpatchable` makes keys read-only in the draft that `patch`
+passes to its callback, so an id keeps the value `create` generated:
 
 ```ts
 // @errors: 2339 2540
@@ -293,7 +298,9 @@ The `Interval` type can now represent only valid intervals.
     In a seal you write yourself, type the parameter `Record<string, unknown>`, so each value read
     from it is `unknown` until the seal checks it. It cannot be `unknown`, because a seal takes the
     payload, not a wire format. Nor can it be `object`, because `Object.entries` and `Object.values`
-    type each of its values as `any`.
+    type each of its values as `any`. For an array payload, type it `readonly unknown[]`. The
+    companion has `sealRaw` where the parameter takes every `Record<string, unknown>`, or every
+    `readonly unknown[]` for an array payload.
 
 [^revalidate]:
     When the member also validates the payload, as with a schema that normalizes, the seal validates

@@ -548,7 +548,7 @@ not touch would lose their identity.
 
 `patch` passes the payload back to the seal (§6.8), so a wire-format decoder in the seal breaks the moment a value is derived from another value. The check rejects `unknown` and `{}`. `Record<string, unknown>` is wide enough for a schema library.
 
-**`object` is rejected too, 2026-11-18** (user). `Object.entries` of an `object` resolves to lib's overload `entries(o: {}): [string, any][]`, so a value the seal reads is `any` and needs no check to use. From a `Record<string, unknown>` it is `unknown`. `CheckedSeal` in both `val.ts` and `enum.ts` rejects a parameter that accepts every `object` and reads each value as `any` (`ReadsAny`). That covers `Record<string, any>` as well. The message recommends `Record<string, unknown>`. The check is guidance, not a guarantee (user, 2026-11-18). `any` written as a type is outside the guarantees, and so are the types Valof does not declare, such as lib's `Object.entries` (§1). The check closes neither hole. A seal that takes `Record<string, unknown>` can still cast a value to `any`, and the check reads only the parameter's type. It steers a seal toward `Record<string, unknown>` because the check is cheap, as §1 has the types reject `any` written as a type where that is cheap. A `Val.Record`'s payload accepts every `object` too, but reads each value as the record's value type, so a seal typed by that payload passes. A type-literal parameter whose keys are all optional passes as well, the subset form this section advises against. An interface parameter whose keys are all optional is rejected, because an interface has no implicit index signature. Its message recommends `Record<string, unknown>` too. No use needs that form, so the check stays as it is (user, 2026-11-18). Accepting every `object` alone was the first version of the check, with an exemption for a payload that every `object` fits. The exemption applied to a `Val.Record`, so its seal could take `object`. It never applied to an empty payload, whose seed is `EmptyField | AnyVal`. The cost is that a Val's public `seal` rejects a value typed by an interface. A value from `JSON.parse` is `any`, which `seal` accepts, so the cost affects only a caller that holds an interface-typed value. The fallback was a lint rule, in case the types could not distinguish `object` from `Record<string, unknown>` (user). `[object] extends [P]` distinguishes them, so no rule is needed.
+**`object` is rejected too, 2026-11-18** (user). `Object.entries` of an `object` resolves to lib's overload `entries(o: {}): [string, any][]`, so a value the seal reads is `any` and needs no check to use. From a `Record<string, unknown>` it is `unknown`. `CheckedSeal` in both `val.ts` and `enum.ts` rejects a parameter that accepts every `object` and reads each value as `any` (`ReadsAny`). That covers `Record<string, any>` as well. The message recommends `Record<string, unknown>`. The check is guidance, not a guarantee (user, 2026-11-18). `any` written as a type is outside the guarantees, and so are the types Valof does not declare, such as lib's `Object.entries` (§1). The check closes neither hole. A seal that takes `Record<string, unknown>` can still cast a value to `any`, and the check reads only the parameter's type. It steers a seal toward `Record<string, unknown>` because the check is cheap, as §1 has the types reject `any` written as a type where that is cheap. A `Val.Record`'s payload accepts every `object` too, but reads each value as the record's value type, so a seal typed by that payload passes. A type-literal parameter whose keys are all optional passes as well, the subset form this section advises against. An interface parameter whose keys are all optional is rejected, because an interface has no implicit index signature. Its message recommends `Record<string, unknown>` too. No use needs that form, so the check stays as it is (user, 2026-11-18). Accepting every `object` alone was the first version of the check, with an exemption for a payload that every `object` fits. The exemption applied to a `Val.Record`, so its seal could take `object`. It never applied to an empty payload, whose seed is `EmptyField | AnyVal`. The cost is that a Val's public `sealRaw`, which was `seal` until 2026-12-23, rejects a value typed by an interface. A value from `JSON.parse` is `any`, which `seal` accepts, so the cost affects only a caller that holds an interface-typed value. The fallback was a lint rule, in case the types could not distinguish `object` from `Record<string, unknown>` (user). `[object] extends [P]` distinguishes them, so no rule is needed.
 
 A Val whose payload is itself a `string` (`Val<"Email", string>`) is exempt. The types have no way to tell the payload from the wire format.
 
@@ -597,6 +597,49 @@ an await is still detected in development by `changedDuringSeal`.
 The production bundle does not change (852 B gzip). Type instantiations: core 5,665 → 5,781, enum
 33,264 → 33,537.
 
+### `sealRaw`, split from `seal`, takes outside data, 2026-12-23 (user)
+
+```ts
+const User = Val.companion<User>().implSeal(withSchema(UserSchema)).build();
+User.seal({ name: "alice", age: 20 }); // takes the payload
+User.sealRaw(JSON.parse(text)); // takes what the registered seal takes
+```
+
+The public `seal` took the registered seal's parameter, and a record's `fromEntries` took any entry where the seal took
+any object. With the schema of a record declared by `Val.Record.From`, an entry whose key matches no ArkType pattern
+is still unchecked, so `fromEntries` accepted an entry of the wrong type. With the two apart, `fromEntries` is
+checked by the types, and a typo in a `seal` argument is a compile error. `sealRaw` relies on the schema alone, so the
+book says to add `"+": "reject"`.
+
+- `seal`, `seal.nocopy` and `fromEntries` always take the payload type
+- `sealRaw` and `sealRaw.nocopy` exist where the registered seal's parameter is wider than the payload, and takes
+  every value of the payload's kind (`RawInput`):
+  - `Record<string, unknown>` for an object
+  - `readonly unknown[]` for an array
+  - the widened primitive, such as `string`, for a literal or a template literal type. A `string` payload has none,
+    because `seal` takes every `string` already
+- **Enum and variant follow the same rule** (user). `E.sealRaw` follows the enum's `implSeal`, and
+  `E.[Variant].sealRaw` the variant's. The enum's `seal` has no `nocopy`, so its `sealRaw` has none
+- `sealRaw` is a reserved name on every Val, because a name that depended on the seal would collide once a seal is added
+- `PrivateSeal` removes `sealRaw` too. A record accepts `PrivateSeal`, which has only `sealRaw` to remove there
+- A record has no `seal`, and its `sealRaw` takes the object, not entries
+- At run time `sealRaw` is the function `seal` is. Only the types differ
+
+`RawMethod` first compares the parameter with the payload, so a seal written for the payload stops there, at little
+cost.
+The core budget went from 13,600 to 14,000 (13,620 measured) and `index.d.ts` from 132 to 134 kB (user).
+
+This is a breaking change. Code that passes outside data to a wide `seal` calls `sealRaw`.
+
+- **Rejected: grow `sealRaw` wherever `.implSeal` is registered.** A seal that checks an invariant alone would brand a
+  value of the wrong type. "Wider than the payload" is not enough either, because a seal may declare part of the payload
+- **Rejected: `fromRaw`.** It is not a verb, Rust's `from_raw` is an unsafe function that skips checks, and `from*` is the
+  users' conversion member
+- **Rejected: `seal.raw`.** A record has no `seal`, and `seal.raw.nocopy` reads badly
+- **Rejected: `parse`, `sealUnknown`.** `parse` collides with users' names
+- **Rejected: every Val writes it in `.implAssoc`.** It is work on each Val
+- **Rejected: keep `seal` wide, and type only the record's `fromEntries`**
+
 ### `implSeal` infers the parameters and the return separately, 2026-12-23
 
 A helper that builds a seal from a schema is generic in the Val, because it takes the Val's type from the `seal` it receives:
@@ -608,7 +651,7 @@ function bySchema<O>(schema: StandardSchemaV1<unknown, O>) {
 }
 
 const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
-User.seal(input); // Result<User, …>. Before, Result<unknown, …>
+User.sealRaw(input); // Result<User, …>. Before, Result<unknown, …>
 ```
 
 This helper seals the schema's output. `withSchema` seals the input (§8.3).
@@ -717,7 +760,7 @@ With the argument back to `SeedOf<V>`, **the copy at the entry is not needed at 
 
 What is lost: passing the payload as is to someone else's function that requires a mutable payload. Put `Val.unwrap` or a spread in between (§4).
 
-The type of the public `seal` is the registered function itself. The zod form (`seal(u: object)`) still accepts wide input.
+Since 2026-12-23 the public `seal` takes the payload, and `sealRaw` takes what the registered seal takes (above).
 
 ### Paths and copy counts
 
@@ -767,7 +810,7 @@ Creating a value inside a custom seal used to require writing `Val.of<Age>(n)` w
 .implSeal((n, seal) => (n >= 0 ? ok(seal(n)) : err("negative")))
 ```
 
-This mirrors how `equals` passes `deepEquals`. What it receives is **the default** seal, not itself, so there is no recursion. A seal written with one parameter is registered as is. The public side drops the second parameter with `WithoutDefaultSeal<F>`.
+This mirrors how `equals` passes `deepEquals`. What it receives is **the default** seal, not itself, so there is no recursion. A seal written with one parameter is registered as is. The public side takes the first parameter alone (above).
 
 **`Val.of` stays public anyway.** Removing it would stop `.impl` methods from creating values of their own type, would make a companion without a seal (§6.5) impossible, and would force revalidation through the seal when lifting an already validated value (a JSON round trip, a test fixture). And `payload as Age` remains, so **this is not a hole that can be closed**. `Val.of<Age>(x)` is an escape hatch that grep can find, because the type argument is explicit.
 

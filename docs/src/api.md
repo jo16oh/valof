@@ -28,48 +28,54 @@ Write `implSeal` first, then `implCreate`. `impl`, `implTrait` and `implAssoc` c
 order. `implSeal`, `implCreate` and `impl` are written once, `implTrait` once per trait, and
 `implAssoc` any number of times.
 
-The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create` and `patch`,
-including the ones `PrivateSeal` and `PrivateCreate` remove from the companion. It receives `create`
-only where `implCreate` registered one, and `patch` only for a Val that holds an object payload.
+The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `sealRaw`, `create` and
+`patch`, including the ones `PrivateSeal` and `PrivateCreate` remove from the companion. It receives
+`create` only where `implCreate` registered one, `patch` only for a Val that holds an object
+payload, and `sealRaw` only where the companion has one.
 
 ## Val Companion Options
 
 `Val.companion` accepts any of these options in its second type argument.
 
-| Option           | Description                         |
-| ---------------- | ----------------------------------- |
-| `PrivateSeal`    | removes `seal` from the companion   |
-| `PrivateCreate`  | removes `create` from the companion |
-| `Unpatchable<K>` | makes keys `K` read-only in `patch` |
+| Option           | Description                                     |
+| ---------------- | ----------------------------------------------- |
+| `PrivateSeal`    | removes `seal` and `sealRaw` from the companion |
+| `PrivateCreate`  | removes `create` from the companion             |
+| `Unpatchable<K>` | makes keys `K` read-only in `patch`             |
 
 ## Val Companion
 
 `User` stands for the companion that belongs to the `User` type.
 
-| API                             | Description                                                                                                                        |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `User.seal(value)`              | applies the seal registered with `.implSeal(f)`, or the default one. Removed by `PrivateSeal`                                      |
-| `User.seal.nocopy(value)`       | the same, without copying the payload                                                                                              |
-| `User.create(...args)`          | creates a payload with the function registered with `.implCreate(f)`, then passes it to the seal. Removed by `PrivateCreate`       |
-| `User.create.nocopy(...args)`   | the same, without copying the payload                                                                                              |
-| `User.dyn<Tr>(user)`            | boxes `user` with this companion's implementation of `Tr`. The box's `value` returns `user`. Only for a type that declares a trait |
-| `User.patch(user, recipe)`      | runs the recipe on a draft of the payload, then seals the result. Only for an object payload                                       |
-| `User.patch(recipe)(user)`      | the same, with the Val last                                                                                                        |
-| `User.[member](first, ...rest)` | runs a member registered with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                                  |
-| `User.[member](...rest)(first)` | the same, with the first argument last, for a member taking more than one argument                                                 |
+| API                             | Description                                                                                                                                                                                                                         |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `User.seal(value)`              | applies the seal registered with `.implSeal(f)`, or the default one. Removed by `PrivateSeal`                                                                                                                                       |
+| `User.seal.nocopy(value)`       | the same, without copying the payload                                                                                                                                                                                               |
+| `User.sealRaw(input)`           | passes a value from outside to the seal registered with `.implSeal(f)`. Only where its parameter is wider than the payload, and takes any object, any array, or any value of the payload's primitive type. Removed by `PrivateSeal` |
+| `User.sealRaw.nocopy(input)`    | the same, without copying the payload                                                                                                                                                                                               |
+| `User.create(...args)`          | creates a payload with the function registered with `.implCreate(f)`, then passes it to the seal. Removed by `PrivateCreate`                                                                                                        |
+| `User.create.nocopy(...args)`   | the same, without copying the payload                                                                                                                                                                                               |
+| `User.dyn<Tr>(user)`            | boxes `user` with this companion's implementation of `Tr`. The box's `value` returns `user`. Only for a type that declares a trait                                                                                                  |
+| `User.patch(user, recipe)`      | runs the recipe on a draft of the payload, then seals the result. Only for an object payload                                                                                                                                        |
+| `User.patch(recipe)(user)`      | the same, with the Val last                                                                                                                                                                                                         |
+| `User.[member](first, ...rest)` | runs a member registered with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                                                                                                                                   |
+| `User.[member](...rest)(first)` | the same, with the first argument last, for a member taking more than one argument                                                                                                                                                  |
 
 ### `Val.Record`
 
 A `Val.Record`'s builder takes every step of `Val.companion` except `.implTrait`, because a record
 declares no trait. Its companion has no `seal` and no `patch`. The seal registered with `.implSeal`
 receives the object the entries fold into, and the function passed to `.implCreate` returns entries.
-`Val.Record.companion` accepts only `PrivateCreate`, in its second type argument. The function
-passed to `impl` and `implAssoc` receives the members below, and `create` where `implCreate`
-registered one. `Prices` stands for a `Val.Record`'s companion. It has these members:
+`Val.Record.companion` accepts `PrivateSeal`, which removes `sealRaw`, and `PrivateCreate`, in its
+second type argument. The function passed to `impl` and `implAssoc` receives the members below, and
+`create` where `implCreate` registered one. `Prices` stands for a `Val.Record`'s companion. It has
+these members:
 
 | API                               | Description                                                                                                                                           |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Prices.fromEntries(entries)`     | folds the entries into an object, then passes it to the seal                                                                                          |
+| `Prices.sealRaw(input)`           | passes an object from outside to the seal. Only where the seal takes any object. Removed by `PrivateSeal`                                             |
+| `Prices.sealRaw.nocopy(input)`    | the same, without copying the payload                                                                                                                 |
 | `Prices.create(...args)`          | creates entries with the function registered with `.implCreate(f)`, folds them into an object, then passes it to the seal. Removed by `PrivateCreate` |
 | `Prices.create.nocopy(...args)`   | the same, without copying the payload                                                                                                                 |
 | `Prices.set(record, key, value)`  | returns the record with the value under the key, through the seal                                                                                     |
@@ -123,9 +129,10 @@ the same order as `Val.companion`'s. The enum's steps come after them, in that o
 variant's step removes the steps of the variant before it, and the first enum step removes every
 variant's steps.
 
-The function passed to the enum's `impl`, `implTrait` and `implAssoc` receives `E.seal`, and
-`E.create` where the enum's `implCreate` registered one. The function passed to a variant's `impl`,
-`implTrait` and `implAssoc` receives that variant's `seal`, `create` and `patch`.
+The function passed to the enum's `impl`, `implTrait` and `implAssoc` receives `E.seal`,
+`E.sealRaw`, and `E.create` where the enum's `implCreate` registered one. The function passed to a
+variant's `impl`, `implTrait` and `implAssoc` receives that variant's `seal`, `sealRaw`, `create`
+and `patch`. `sealRaw` is there only where the seal takes any object.
 
 ## Enum Companion Options
 
@@ -150,11 +157,14 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `E[Tag].match(handlers)(tag)`                         | the same, with the tag last                                                                                                                  |
 | `E[Tag].key`                                          | the tag field's name                                                                                                                         |
 | `E.seal(payload)`                                     | builds the variant that the payload's tag selects. Removed by `PrivateSeal`                                                                  |
+| `E.sealRaw(input)`                                    | passes a value from outside to the enum's `.implSeal`. Only where it takes any object. Removed by `PrivateSeal`                              |
 | `E.create(...args)`                                   | creates a payload with the function registered with `.implCreate(f)`, then passes it to `E.seal`                                             |
 | `E.[member](first, ...rest)`                          | runs a member registered for the union with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                              |
 | `E.[member](...rest)(first)`                          | the same, with the first argument last, for a member taking more than one argument                                                           |
 | `E.[VariantName].seal(payload)`                       | builds that variant from a payload including its tag. Removed by `PrivateSeal`                                                               |
 | `E.[VariantName].seal.nocopy(payload)`                | the same, without copying the payload                                                                                                        |
+| `E.[VariantName].sealRaw(input)`                      | passes a value from outside to the variant's `.implSeal`. Only where it takes any object. Removed by `PrivateSeal`                           |
+| `E.[VariantName].sealRaw.nocopy(input)`               | the same, without copying the payload                                                                                                        |
 | `E.[VariantName].create(fields)`                      | writes the tag and passes the payload to that variant's seal. Removed by `PrivateCreate`                                                     |
 | `E.[VariantName].create(...args)`                     | the same, with the arguments of the function registered with `.[VariantName].implCreate(f)`                                                  |
 | `E.[VariantName].create.nocopy(...args)`              | either `create`, without copying the payload                                                                                                 |

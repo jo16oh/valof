@@ -2,7 +2,7 @@
 
 - [ ] **`withSchema`, left open by the type hunt of 2026-12-23 (§8.3).**
   - **A record payload accepts a schema that leaves entries unchecked.** With `Val.Record<"Dict", string, number>`,
-    `withSchema(type({ a: "number" }))` passes, and `fromEntries([["b", "x"]])` succeeds. A record declared by `Val.Record.From` from a record schema's type, and sealed with that schema, avoids it (§8.3).
+    `withSchema(type({ a: "number" }))` passes, and `sealRaw({ a: 1, b: "x" })` succeeds. A record declared by `Val.Record.From` from a record schema's type, and sealed with that schema, avoids it (§8.3).
     A check in `CheckedSeal`, which would also apply to hand-written seals, took 54 of the 63 instantiations left in the core budget
   - **A schema that changes a type to a related one is accepted,** as from `string` to `"a"`, because TypeScript infers the
     common supertype. No unsound case was found, since the output is ignored. Inferring the two apart and comparing them
@@ -15,9 +15,8 @@
       positives and speed are not measured
 
 - [ ] **Seals that `implSeal` accepts, found by the type hunt of 2026-12-23 (§6.7).**
-  - **An optional `seal` parameter stays on the public `seal`.** With `(u, seal?) => …`, `User.seal(raw, other)` passes, and
-    `other` is ignored at run time. `WithoutDefaultSeal` removes the parameter only where the seal
-    takes exactly two, both required. With an optional third parameter, as in `(u, seal, x?) => …`, `User.seal(raw)` is a type error
+  - ~~**An optional `seal` parameter stays on the public `seal`.**~~ Closed, 2026-12-23. `seal` and `sealRaw` take one
+    parameter, whatever the registered seal declares (§6.7)
   - **A seal that declares `this` is accepted.** `this` is `undefined` at run time. `this: void` in `SealImpl` might reject it
 
 - [ ] **Tagged primitives that the check of 2026-12-22 misjudges (§3 "A primitive cannot be intersected with an object type").**
@@ -222,8 +221,7 @@
     `pipe` is not tracked, since it is this repository's helper and no user writes it (user, 2026-11-18)
 
 - [ ] **A way to hide a record's `fromEntries`.** `PrivateSeal` removes the path that takes a payload directly, and a
-      record's `fromEntries` is that path (§3). No record has needed `create` to generate a key a caller must not pass, so
-      `Val.Record.companion` accepts only `PrivateCreate` until one does (2026-11-18)
+      record's `fromEntries` is that path (§3). No record has needed `create` to generate a key a caller must not pass, so no option hides `fromEntries`. `PrivateSeal`, which a record accepts since 2026-12-23, removes only `sealRaw` (§6.7)
 
 - [x] ~~**The hole in a patch passed as a variable (investigated in #125).**~~ Closed, 2026-11-05. Items 1-3 of `hunt-findings.md`. A non-literal
       argument gets no excess property check, and the patch type was an intersection (`{…} & {…}`), so it got no weak type check either

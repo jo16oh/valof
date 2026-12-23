@@ -215,8 +215,9 @@ Shape.Square.create({ side: 1 }); // VariantOf<Shape, "Square">
 ```
 
 Register the enum's `.implSeal` to check a payload that has not been validated, such as an object
-from `JSON.parse`. It runs in `Shape.seal` before the tag selects a variant, so it can also reject a
-tag that selects no variant:
+from `JSON.parse`. Where the seal's parameter takes any object, pass such a payload to
+`Shape.sealRaw`. The enum's seal runs in `Shape.seal` and `Shape.sealRaw` before the tag selects a
+variant, so it can also reject a tag that selects no variant:
 
 ```ts
 import { type } from "arktype";
@@ -231,11 +232,12 @@ const ShapeSchema = type({ _tag: "'Circle'", r: "number" }).or({
 
 const Shape = Enum.companion<Shape>().implSeal(withSchema(ShapeSchema)).build();
 
-Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // { issues }
+Shape.sealRaw(JSON.parse('{ "_tag": "Triangle" }')); // { issues }
 ```
 
 The `seal` that the enum's `.implSeal` receives selects the variant and runs that variant's seal. A
-variant's own `seal`, `create` and `patch` do not run the enum's `.implSeal`.
+variant's own `seal`, `sealRaw`, `create` and `patch` do not run the enum's `.implSeal`. A variant
+has `sealRaw` where its own `.implSeal` takes any object.
 
 ## Create a payload
 
@@ -288,10 +290,10 @@ const Order = Enum.companion<
 `VariantOptions<"Shipped", […]>` applies the options in its list to `Shipped` alone.
 `VariantOptions` accepts `Unpatchable` and `PrivateCreate`, but not `PrivateSeal`.
 
-`PrivateSeal` removes `Order.seal` and every variant's `seal`, because `Order.seal` can build any
-variant from its tag. `PrivateCreate` removes `create`, whether it is the default one or one
-registered with `.implCreate`. On the enum, it removes `Order.create` and every variant's `create`.
-In `VariantOptions`, it removes that variant's `create`.
+`PrivateSeal` removes `seal` and `sealRaw` from `Order` and every variant, because `Order.seal` can
+build any variant from its tag. `PrivateCreate` removes `create`, whether it is the default one or
+one registered with `.implCreate`. On the enum, it removes `Order.create` and every variant's
+`create`. In `VariantOptions`, it removes that variant's `create`.
 
 Each variant's default `create` takes every field except the tag, `id` included, so `PrivateSeal`
 alone does not stop callers from choosing an `id`. Add `PrivateCreate` too, or register a `create`
