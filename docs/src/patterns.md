@@ -49,10 +49,10 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 
 ## Schema libraries
 
-**Pass the input itself to the default seal, not a new object that a schema returns.** `patch`
-passes the whole payload to your seal, so the schema also runs on the subtrees the patch did not
-touch. If your seal returns subtrees that the schema rebuilt, a dependency array detects a change
-where nothing changed.
+**Seal the input itself, not a new object that a schema returns.** `patch` passes the whole payload
+to your seal, so the schema also validates the subtrees of the payload that the patch did not touch.
+Sealing a deep copy that the schema returns breaks the structural sharing that `patch` ensures, so a
+dependency array detects a change where nothing changed.
 
 Check the input with the schema, and ignore the schema's output. This helper takes a schema from any
 library that implements [Standard Schema](https://standardschema.dev):
