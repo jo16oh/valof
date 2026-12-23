@@ -68,9 +68,9 @@ input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patter
 The helper in `patterns.md` calls the schema's type guard, so `seal(input)` needs no cast, and a schema whose transform changes a type is rejected. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
 Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
 
-**Dropping undeclared keys in the seal, 2026-12-23.** The helper in `patterns.md` derives two schemas from one ArkType schema with `onDeepUndeclaredKey`. It seals the input where the `"reject"` schema allows it, and otherwise seals the output of the `"delete"` schema. The `"delete"` schema rebuilds every object, even with no undeclared key, so it runs only where the `"reject"` schema does not allow the input.
+**Dropping undeclared keys in the seal, 2026-12-23.** The helper in `patterns.md` takes one ArkType schema, and the schema's definition decides whether undeclared keys are dropped (user). The helper derives a `"reject"` schema with `onDeepUndeclaredKey`, and seals the input where that schema allows it. Otherwise it seals the output of the schema it was given. A `"delete"` schema, defined with `"+": "delete"`, drops the undeclared keys. A given schema that keeps them returns the input itself, and a given `"reject"` schema returns errors, so the helper does not inspect the schema. A `"delete"` schema rebuilds every object, even with no undeclared key, so the helper runs the given schema only where the derived one does not allow the input.
 
-Zod and Valibot cannot derive the two schemas from one. For them, a version of `bySchema` can take one strict schema, which reports an undeclared key as an issue. Where the check reports undeclared keys, this version drops them and checks again. It works with ArkType too:
+Zod and Valibot cannot derive a `"reject"` schema from the given schema. For them, a version of `bySchema` can take one strict schema, which reports an undeclared key as an issue. Where the check reports undeclared keys, this version always drops them and checks again. It works with ArkType too:
 
 ```ts
 type Path = readonly PropertyKey[]; // from the root to the undeclared key, that key included
