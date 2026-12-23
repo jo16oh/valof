@@ -1859,9 +1859,21 @@ describe("equals", () => {
   });
 
   test("tells an own `__proto__` key from a different key", () => {
-    const Tags = Val.Record.companion<Tags>().build();
-    const proto = Tags.fromEntries([["__proto__", true]]);
-    expect(equals(proto, Tags.fromEntries([["a", true]]))).toBe(false);
+    type Empties = Val.Record<"Empties", string, Record<never, never>>;
+    const Empties = Val.Record.companion<Empties>().build();
+    const proto = Empties.fromEntries([["__proto__", {}]]);
+    expect(equals(proto, Empties.fromEntries([["a", {}]]))).toBe(false);
+  });
+
+  // Compared as payloads, because the types keep most of these pairs apart.
+  test.each<[string, unknown, unknown]>([
+    ["an object and an array", {}, []],
+    ["a number and NaN", 1, Number.NaN],
+    ["null and an object", { v: null }, { v: {} }],
+    ["an object and one with a further key", { a: 1 }, { a: 1, b: 2 }],
+  ])("tells %s apart in either order", (_, a, b) => {
+    expect(equals(a as never, b as never)).toBe(false);
+    expect(equals(b as never, a as never)).toBe(false);
   });
 
   test("treats NaN as equal to NaN, and -0 as equal to 0", () => {

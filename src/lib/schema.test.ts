@@ -1,0 +1,448 @@
+import { type } from "arktype";
+import { describe, expect, expectTypeOf, test } from "vite-plus/test";
+
+import {
+  Enum,
+  Val,
+  schema,
+  type PrivateSeal,
+  type Rec,
+  type SchemaIssue,
+  type SchemaResult,
+  type SeedOf,
+  type Self,
+  type Trait,
+  type VariantOf,
+} from "./index.ts";
+import type { StandardSchema } from "./schema.ts";
+
+const Name = type({ name: "string.trim", tags: "string[]", address: { city: "string" } });
+type User = Val<"User", typeof Name.infer>;
+const User = Val.companion<User>().use(schema(Name)).build();
+
+const INPUT = { name: "alice", tags: ["a"], address: { city: "Tokyo" } };
+const PADDED = { ...INPUT, name: " alice " };
+
+type Outcome<T> = { ok: true; value: T } | { ok: false; issues: readonly SchemaIssue[] };
+const toOutcome = <T>(result: SchemaResult<T>): Outcome<T> =>
+  result.issues ? { ok: false, issues: result.issues } : { ok: true, value: result.value };
+
+class Result<T> {
+  readonly result: SchemaResult<T>;
+  constructor(result: SchemaResult<T>) {
+    this.result = result;
+  }
+}
+
+/** A schema that hands back `output` for any input. */
+const outputs = <T>(output: unknown): StandardSchema<T, T> => ({
+  "~standard": { version: 1, vendor: "test", validate: () => ({ value: output }) },
+});
+
+describe("schema's seal", () => {
+  test("seals an input the schema returns unchanged", () => {
+    const sealed = User.seal(INPUT);
+
+    expect(sealed).toEqual({ value: INPUT });
+    expectTypeOf(sealed).toEqualTypeOf<SchemaResult<User>>();
+    expectTypeOf(User.seal).parameter(0).toEqualTypeOf<SeedOf<User>>();
+  });
+
+  test.each([
+    ["changes a value", { name: " alice " }],
+    ["drops a key", { name: "alice", extra: 1 }],
+  ])("reports an issue where the schema %s", (_, input) => {
+    const Strict = type({ "+": "delete", name: "string.trim" });
+    type Named = Val<"Named", typeof Strict.infer>;
+    const Named = Val.companion<Named>().use(schema(Strict)).build();
+    const sealed = Named.seal(input);
+
+    expect(sealed.issues).toHaveLength(1);
+    expect(sealed).not.toHaveProperty("value");
+  });
+
+  test("reports an issue where the schema adds a key", () => {
+    const Adding = Val.companion<User>()
+      .use(schema(outputs<typeof INPUT>({ ...INPUT, extra: 1 })))
+      .build();
+
+    expect(Adding.seal(INPUT).issues).toHaveLength(1);
+  });
+
+  test("copies the input, not the schema's output", () => {
+    const input = structuredClone(INPUT);
+    const Cloning = Val.companion<User>()
+      .use(schema(outputs<typeof INPUT>(structuredClone(INPUT))))
+      .build();
+    const sealed = Cloning.seal(input);
+
+    expect(sealed.issues === undefined && sealed.value).not.toBe(input);
+    expect(sealed.issues === undefined && Object.isFrozen(sealed.value)).toBe(true);
+    expect(Object.isFrozen(input)).toBe(false);
+    const adopted = Cloning.seal.nocopy(input);
+    expect(adopted.issues === undefined && adopted.value).toBe(input);
+  });
+
+  test("returns the schema's issues, with no value, as `fromRaw` does", () => {
+    const invalid = { ...INPUT, name: 1 as never };
+
+    for (const result of [User.seal(invalid), User.fromRaw(invalid)]) {
+      expect(result.issues?.map((issue) => issue.path)).toEqual([["name"]]);
+      expect(result).not.toHaveProperty("value");
+    }
+  });
+
+  test("`patch` goes through the schema and shares the untouched subtrees", () => {
+    const user = Val.of<User>(INPUT);
+    const patched = User.patch(user, (draft) => {
+      draft.name = "bob";
+    });
+
+    expect(patched.issues === undefined && patched.value.address).toBe(user.address);
+    expect(
+      User.patch(user, (draft) => {
+        draft.name = " bob ";
+      }).issues,
+    ).toHaveLength(1);
+    expectTypeOf(patched).toEqualTypeOf<SchemaResult<User>>();
+  });
+
+  test("`implCreate` goes through the schema", () => {
+    const Made = Val.companion<User>()
+      .use(schema(Name))
+      .implCreate((name: string) => ({ ...INPUT, name }))
+      .build();
+
+    expect(Made.create(" x ").issues).toHaveLength(1);
+    expectTypeOf(Made.create("x")).toEqualTypeOf<SchemaResult<User>>();
+    expectTypeOf(Made.fromRaw).returns.toEqualTypeOf<SchemaResult<User>>();
+  });
+
+  test("keeps `fromRaw` across an `implCreate` that takes a generic function", () => {
+    const made = <F extends (name: string) => SeedOf<User>>(create: F) =>
+      Val.companion<User>().use(schema(Name)).implCreate(create).build();
+
+    expect(made((name) => ({ ...INPUT, name })).fromRaw(PADDED)).toEqual({ value: INPUT });
+  });
+
+  test("keeps `fromRaw` across `implCreate.noseal`", () => {
+    const Made = Val.companion<User>()
+      .use(schema(Name))
+      .implCreate.noseal(() => INPUT)
+      .build();
+
+    expect(Made.fromRaw(PADDED)).toEqual({ value: INPUT });
+  });
+
+  test.each([
+    ["a promise", async () => ({ value: "x" })],
+    // oxlint-disable-next-line unicorn/no-thenable -- a promise of another implementation
+    ["a thenable", () => ({ then: () => undefined })],
+  ])("throws where the schema returns %s", (_, validate) => {
+    const Async: StandardSchema<string, string> = {
+      "~standard": { version: 1, vendor: "test", validate: validate as never },
+    };
+    type Id = Val<"AsyncId", string>;
+    const Id = Val.companion<Id>().use(schema(Async)).build();
+
+    expect(() => Id.seal("x")).toThrow(new TypeError("the schema must be synchronous"));
+    expect(() => Id.fromRaw("x")).toThrow(new TypeError("the schema must be synchronous"));
+  });
+});
+
+describe("schema's fromRaw", () => {
+  test("seals the schema's output", () => {
+    const made = User.fromRaw(PADDED);
+
+    expect(made).toEqual({ value: INPUT });
+    expectTypeOf(made).toEqualTypeOf<SchemaResult<User>>();
+    expectTypeOf(User.fromRaw).parameter(0).toEqualTypeOf<typeof Name.inferIn>();
+    expectTypeOf(User.fromRaw.nocopy).parameter(0).toEqualTypeOf<typeof Name.inferIn>();
+  });
+
+  test("does not check the output again", () => {
+    type Count = Val<"Count", number>;
+    const Count = Val.companion<Count>()
+      .use(schema(outputs<number>("not a number")))
+      .build();
+
+    expect(Count.fromRaw(1)).toEqual({ value: "not a number" });
+  });
+
+  test("copies on `fromRaw`, and adopts on `fromRaw.nocopy`", () => {
+    const output = structuredClone(INPUT);
+    const Fixed = Val.companion<User>()
+      .use(schema(outputs<typeof INPUT>(output)))
+      .build();
+
+    const adopted = Fixed.fromRaw.nocopy(output);
+    expect(adopted.issues === undefined && adopted.value).toBe(output);
+
+    const other = structuredClone(INPUT);
+    const Other = Val.companion<User>()
+      .use(schema(outputs<typeof INPUT>(other)))
+      .build();
+    const copied = Other.fromRaw(other);
+    expect(copied.issues === undefined && copied.value).not.toBe(other);
+    expect(copied.issues === undefined && Object.isFrozen(copied.value)).toBe(true);
+    expect(Object.isFrozen(other)).toBe(false);
+  });
+
+  test("goes through the second argument", () => {
+    const Converted = Val.companion<User>().use(schema(Name, toOutcome)).build();
+
+    expect(Converted.fromRaw(PADDED)).toEqual({ ok: true, value: INPUT });
+    expect(Converted.seal(PADDED)).toMatchObject({ ok: false });
+    expect(Converted.fromRaw({ ...PADDED, name: 1 as never })).toMatchObject({ ok: false });
+    expectTypeOf(Converted.fromRaw(PADDED)).toEqualTypeOf<Outcome<User>>();
+    expectTypeOf(Converted.fromRaw.nocopy(PADDED)).toEqualTypeOf<Outcome<User>>();
+    expectTypeOf(Converted.seal(INPUT)).toEqualTypeOf<Outcome<User>>();
+  });
+
+  test("keeps the type of a class and of a conversion written in place", () => {
+    const Classed = Val.companion<User>()
+      .use(schema(Name, <T>(result: SchemaResult<T>) => new Result(result)))
+      .build();
+    const Loose = Val.companion<User>()
+      .use(schema(Name, (result) => (result.issues ? undefined : result.value)))
+      .build();
+
+    expectTypeOf(Classed.seal(INPUT)).toEqualTypeOf<Result<User>>();
+    expectTypeOf(Classed.fromRaw(INPUT)).toEqualTypeOf<Result<User>>();
+    expectTypeOf(Loose.fromRaw(INPUT)).toEqualTypeOf<User | undefined>();
+  });
+
+  test("is hidden by `PrivateSeal`", () => {
+    const Hidden = Val.companion<User, [PrivateSeal]>().use(schema(Name)).build();
+
+    expectTypeOf(Hidden).not.toHaveProperty("fromRaw");
+  });
+
+  test("cannot be taken by a member", () => {
+    Val.companion<User>()
+      .use(schema(Name))
+      // @ts-expect-error -- the name is taken
+      .implAssoc(() => ({ fromRaw: () => 0 }));
+  });
+});
+
+describe("use with a schema that does not fit", () => {
+  test("is a type error", () => {
+    type Count = Val<"Count", number>;
+    // @ts-expect-error -- the input does not take the payload, though the output fits
+    Val.companion<Count>().use(schema(type("string.numeric.parse")));
+    // @ts-expect-error -- the same with a second argument
+    Val.companion<Count>().use(schema(type("string.numeric.parse"), toOutcome));
+    // @ts-expect-error -- the output is not the payload
+    Val.companion<Count>().use(schema(type("string | number").pipe(String)));
+    const untyped = {
+      "~standard": { version: 1 as const, vendor: "test", validate: () => ({ value: 1 }) },
+    };
+    // @ts-expect-error -- the schema declares no type
+    Val.companion<User>().use(schema(untyped));
+    // @ts-expect-error -- a seal is synchronous
+    Val.companion<User>().use(schema(Name, async (result) => result));
+    Val.companion<User>()
+      .implSeal((payload, seal) => seal(payload))
+      // @ts-expect-error -- the seal is taken
+      .use(schema(Name));
+    Val.companion<User>()
+      .use(schema(Name))
+      // @ts-expect-error -- the seal is taken
+      .implSeal((payload, seal) => seal(payload));
+    Val.companion<User>()
+      .implCreate(() => INPUT)
+      // @ts-expect-error -- `use` goes before `implCreate`
+      .use(schema(Name));
+  });
+});
+
+describe("a payload the schema's input takes", () => {
+  test("may have readonly arrays, though a schema declares mutable ones", () => {
+    type Written = Val<
+      "Written",
+      { name: string; tags: readonly string[]; address: { readonly city: string } }
+    >;
+    const Written = Val.companion<Written>().use(schema(Name)).build();
+    type Pair = Val<"Pair", { at: readonly [number, readonly string[]] }>;
+    const Pair = Val.companion<Pair>()
+      .use(schema(type({ at: ["number", "string[]"] })))
+      .build();
+
+    type Rows = Val<"Rows", { rows: readonly { readonly tags: readonly string[] }[] }>;
+    const Rows = Val.companion<Rows>()
+      .use(schema(type({ rows: type({ tags: "string[]" }).array() })))
+      .build();
+
+    expectTypeOf(Written.seal(INPUT)).toEqualTypeOf<SchemaResult<Written>>();
+    expectTypeOf(Rows.seal({ rows: [{ tags: ["a"] }] })).toEqualTypeOf<SchemaResult<Rows>>();
+    expectTypeOf(Pair.seal({ at: [1, ["a"]] })).toEqualTypeOf<SchemaResult<Pair>>();
+  });
+
+  test("may hold a Val, which the schema takes as the Val or as its payload", () => {
+    type Money = Val<"Money", { amount: number; tags: string[] }>;
+    type Shop = Val<"Shop", { price: Money }>;
+    type Plain = { price: { amount: number; tags: string[] } };
+    const price = Val.of<Money>({ amount: 1, tags: [] });
+    const output = { price };
+    const typed = <I, O>() => outputs(output) as StandardSchema<I, O>;
+
+    const Whole = Val.companion<Shop>()
+      .use(schema(typed<{ price: Money }, { price: Money }>()))
+      .build();
+    const Built = Val.companion<Shop>().use(schema(typed<Plain, { price: Money }>())).build();
+    // @ts-expect-error -- the output holds a plain object where the payload holds a `Money`
+    Val.companion<Shop>().use(schema(typed<Plain, Plain>()));
+
+    expect(Whole.seal(output)).toEqual({ value: output });
+    expect(Built.fromRaw({ price: { amount: 1, tags: [] } })).toEqual({ value: output });
+  });
+});
+
+test("a payload holding a record, or an array of itself, fits a schema of the same shape", () => {
+  type Stock = Val.Record<"Stock", string, number>;
+  type Store = Val<"Store", { stock: Stock }>;
+  type Chain = Val<"Chain", Rec<Chain>[]>;
+  const stock = Val.Record.companion<Stock>()
+    .build()
+    .fromEntries([["a", 1]]);
+  const raw = outputs({ stock }) as StandardSchema<
+    { stock: Record<string, number> },
+    { stock: Stock }
+  >;
+  const Store = Val.companion<Store>().use(schema(raw)).build();
+  const Chain = Val.companion<Chain>()
+    .use(schema(outputs<Chain[]>([])))
+    .build();
+
+  expect(Store.fromRaw({ stock: { a: 1 } })).toEqual({ value: { stock: { a: 1 } } });
+  expectTypeOf(Chain.seal([])).toEqualTypeOf<SchemaResult<Chain>>();
+});
+
+test("a trait's member named `fromRaw` is a type error at `use`", () => {
+  type Raw = Trait<"Raw", { name: string }, { fromRaw: (self: Self) => string }>;
+  type Pet = Val<"Pet", { age: number }, Raw>;
+  type Animal = Enum<"Animal", { Dog: Raw; Cat: { lives: number } }>;
+
+  // @ts-expect-error -- the trait takes the name
+  Val.companion<Pet>().use(schema(type({ name: "string", age: "number" })));
+  // @ts-expect-error -- the same on a variant
+  Enum.companion<Animal>().Dog.use(schema(type({ _tag: "'Dog'", name: "string" })));
+});
+
+describe("schema on a record", () => {
+  const Prices = type("Record<string, number>").pipe((prices) =>
+    Object.fromEntries(Object.entries(prices).map(([key, value]) => [key, Math.round(value)])),
+  );
+  type Prices = Val.Record<"Prices", string, number>;
+  const Table = Val.Record.companion<Prices>().use(schema(Prices)).build();
+
+  test("checks the entries and normalizes on `fromRaw`", () => {
+    expect(Table.fromEntries([["a", 1.5]]).issues).toHaveLength(1);
+    expect(Table.fromRaw({ a: 1.5 })).toEqual({ value: { a: 2 } });
+    expectTypeOf(Table.fromRaw({})).toEqualTypeOf<SchemaResult<Prices>>();
+    expectTypeOf(Table.fromEntries([])).toEqualTypeOf<SchemaResult<Prices>>();
+  });
+});
+
+describe("schema inside a plugin", () => {
+  test("keeps `fromRaw`, and its name", () => {
+    const Wrapped = Val.companion<User>()
+      .use((b) => b.use(schema(Name)).implAssoc(() => ({ zero: () => 0 })))
+      .build();
+
+    expect(Wrapped.fromRaw.nocopy(PADDED)).toEqual({ value: INPUT });
+    expect(Wrapped.zero()).toBe(0);
+    const Nested = Val.companion<User>()
+      .use((b) => b.use(schema(Name)).use((c) => c.implAssoc(() => ({ zero: () => 0 }))))
+      .build();
+    expect(Nested.fromRaw(PADDED)).toEqual({ value: INPUT });
+    Val.companion<User>().use((b) =>
+      // @ts-expect-error -- the name is taken
+      b.use(schema(Name)).implAssoc(() => ({ fromRaw: () => 0 })),
+    );
+  });
+});
+
+test("a step after `schema` inside a plugin receives its seal", () => {
+  const Made = Val.companion<User>()
+    .use((b) => b.use(schema(Name)).implAssoc(({ seal }) => ({ make: () => seal(INPUT) })))
+    .build();
+
+  expect(Made.make()).toEqual({ value: INPUT });
+  expectTypeOf(Made.make()).toEqualTypeOf<SchemaResult<User>>();
+});
+
+describe("schema on a variant", () => {
+  const Circle = type({ _tag: "'Circle'", label: "string.trim" });
+  type Shape = Enum<"Shape", { Circle: { label: string }; Square: { side: number } }>;
+  const Shape = Enum.companion<Shape>().Circle.use(schema(Circle, toOutcome)).build();
+
+  test("takes the tag with the payload, on `seal` and on `fromRaw`", () => {
+    const input = { _tag: "Circle" as const, label: " a " };
+
+    expect(Shape.Circle.seal(input)).toMatchObject({ ok: false });
+    expect(Shape.Circle.fromRaw(input)).toEqual({ ok: true, value: { ...input, label: "a" } });
+    expect(Shape.Circle.create({ label: "a" })).toMatchObject({ ok: true });
+    expectTypeOf(Shape.Circle.fromRaw(input)).toEqualTypeOf<Outcome<VariantOf<Shape, "Circle">>>();
+    expectTypeOf(Shape.Circle.seal(input)).toEqualTypeOf<Outcome<VariantOf<Shape, "Circle">>>();
+  });
+
+  test("goes through the variant's schema from the enum's `seal`", () => {
+    const sealed = Shape.seal({ _tag: "Circle", label: "a" });
+
+    expect(sealed).toEqual({ ok: true, value: { _tag: "Circle", label: "a" } });
+    expect(Shape.seal({ _tag: "Circle", label: " a " })).toMatchObject({ ok: false });
+    expectTypeOf(sealed).toEqualTypeOf<
+      Outcome<VariantOf<Shape, "Circle">> | VariantOf<Shape, "Square">
+    >();
+  });
+
+  test("is a type error on the enum itself", () => {
+    // @ts-expect-error -- a schema applies to a Val, a record or a variant
+    Enum.companion<Shape>().use(schema(Circle.or({ _tag: "'Square'", side: "number" })));
+  });
+
+  test("rejects `use` once the variant's seal or `create` is registered", () => {
+    Enum.companion<Shape>()
+      .Circle.implSeal((payload, seal) => seal(payload))
+      // @ts-expect-error -- the seal is taken
+      .Circle.use(schema(Circle));
+    Enum.companion<Shape>()
+      .Circle.implCreate(() => ({ label: "made" }))
+      // @ts-expect-error -- `use` goes before `implCreate`
+      .Circle.use(schema(Circle));
+  });
+
+  test("is hidden by the enum's `PrivateSeal`", () => {
+    const Hidden = Enum.companion<Shape, [PrivateSeal]>().Circle.use(schema(Circle)).build();
+
+    expectTypeOf(Hidden.Circle).not.toHaveProperty("fromRaw");
+  });
+
+  test("cannot be taken by a variant's member", () => {
+    Enum.companion<Shape>()
+      .Circle.use(schema(Circle))
+      // @ts-expect-error -- the name is taken
+      .Circle.implAssoc(() => ({ fromRaw: () => 0 }));
+  });
+
+  test("gives the enum and the other variants no `fromRaw`", () => {
+    expect(Shape).not.toHaveProperty("fromRaw");
+    expect(Shape.Square).not.toHaveProperty("fromRaw");
+    expectTypeOf(Shape).not.toHaveProperty("fromRaw");
+    expectTypeOf(Shape.Square).not.toHaveProperty("fromRaw");
+  });
+
+  test("keeps the variant's later steps", () => {
+    const Made = Enum.companion<Shape>()
+      .Circle.use(schema(Circle))
+      .Circle.implCreate(() => ({ label: "made" }))
+      .Circle.implAssoc(() => ({ zero: () => 0 }))
+      .build();
+
+    expect(Made.Circle.create()).toMatchObject({ value: { label: "made" } });
+    expect(Made.Circle.fromRaw({ _tag: "Circle", label: "a" })).toHaveProperty("value");
+    expect(Made.Circle.zero()).toBe(0);
+  });
+});
