@@ -2441,6 +2441,20 @@ describe("Val.Record", () => {
     });
   });
 
+  test("`fromEntries` checks the entries unless the seal takes any object", () => {
+    type Axes = Val.Record<"EntryAxes", "x" | "y", number>;
+    const axes = Val.Record.companion<Axes>();
+    axes
+      .implSeal((value, seal) => seal(value))
+      .implAssoc(({ fromEntries }) => ({
+        // @ts-expect-error there is no key `z`
+        wrong: () => fromEntries([["z", 1]]),
+      }));
+    axes
+      .implSeal((value: Record<string, unknown> | undefined, seal) => seal(value as SeedOf<Axes>))
+      .implAssoc(({ fromEntries }) => ({ parse: () => fromEntries([["z", "1"]]) }));
+  });
+
   test("`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object", () => {
     const Checked = Val.Record.companion<Prices>()
       .implSeal((input: Record<string, unknown>, seal) => seal(input as SeedOf<Prices>))

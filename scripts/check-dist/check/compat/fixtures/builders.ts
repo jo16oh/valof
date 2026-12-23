@@ -71,3 +71,23 @@ export const variantTrait = Enum.companion<Animal>().Dog.implTrait(Plain, () => 
   hello: (d) => d.name,
 }));
 export const Animal = variantTrait.build();
+
+export const named = <
+  S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" },
+>(
+  b: Val.Steps<S>,
+) =>
+  b
+    .implSeal((value, seal) => ({ sealed: seal(value) }))
+    .impl(() => ({ upper: (self) => self.name.toUpperCase() }))
+    .implAssoc(({ seal }) => ({ again: (payload: S["payload"]) => seal(payload) }));
+export type Pet = Val<"Pet", { name: string }>;
+export const petUsed = Val.companion<Pet>().use(named);
+export const Pet = petUsed.build();
+export const variantUsed = enumStart.Circle.use(named);
+export const enumUsed = variantUsed.use((b) => b.implAssoc(() => ({ two: () => 2 })));
+export const Used = enumUsed.build();
+export const petNoseal = Val.companion<Pet>().use((b) =>
+  b.implCreate.noseal(() => ({ name: "Tama" })),
+);
+export const PetNoseal = petNoseal.build();
