@@ -2368,6 +2368,10 @@ describe("Val.Record", () => {
     type Beside = Val.Record.From<"Beside", { id: number; [key: string]: number }>;
     // @ts-expect-error a symbol index would widen the value
     type Symbols = Val.Record.From<"Symbols", { [key: string]: number; [key: symbol]: string }>;
+    // @ts-expect-error no index signature
+    type Empty = Val.Record.From<"Empty", Record<never, never>>;
+    // @ts-expect-error the same with the listed key written last
+    type After = Val.Record.From<"After", { [key: string]: number; a: number }>;
     // @ts-expect-error a union loses the keys that one member lacks
     type Either = Val.Record.From<"Either", Record<string, number> | Record<string, string>>;
     // @ts-expect-error a record's keys are strings
@@ -2390,6 +2394,8 @@ describe("Val.Record", () => {
       [
         Sizes,
         Mixed,
+        Empty,
+        After,
         Beside,
         Symbols,
         Either,
