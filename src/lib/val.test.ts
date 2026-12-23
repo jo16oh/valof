@@ -2345,6 +2345,10 @@ describe("Val.Record", () => {
     type Stock = Val.Record.From<"Stock", { [key: string]: number }>;
     expectTypeOf<Stock>().toEqualTypeOf<Val.Record<"Stock", string, number>>();
 
+    // A number index adds nothing to a string one: every key is a string at run time.
+    type Both = Val.Record.From<"Both", { [key: number]: number; [key: string]: number }>;
+    expectTypeOf<Both>().toEqualTypeOf<Val.Record<"Both", string, number>>();
+
     type Headers = Val.Record.From<"Headers", { [key: `x-${string}`]: Money }>;
     expectTypeOf<Headers>().toEqualTypeOf<Val.Record<"Headers", `x-${string}`, Money>>();
 
