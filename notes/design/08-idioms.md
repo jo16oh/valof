@@ -1,6 +1,6 @@
 # 8. Idioms
 
-These need no extra implementation in the library. The docs only show them.
+`Val.Record.From` is the only one of these that needs code in the library. The docs only show the others.
 
 ## 8.1 Map / Set
 
@@ -61,14 +61,34 @@ export const User = Val.companion<User>()
 
 A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. `patterns.md` has the helper, and §6.7 has the types that let its seal return the Val (2026-12-23).
 
-**The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
+**`Val.Record.From<K, R>`, 2026-12-23** (user). A schema library can describe a record, so declaring the key and value types
+again would be a second source of truth. `From` takes the record type the schema infers. It takes the type, not the schema, so it works with any library and with a hand-written type.
+
+`R` is a record type with an index signature, and not a union (user). Taking the keys and values out of any other type loses information. A union keeps only the keys every member has, a numeric key is dropped, listed keys of different types merge
+into one value type, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already lost the literals. The restriction also rejects the type of an object schema, which would leave other keys unchecked. It also rejects keys listed beside a `string` index signature. `keyof` does not show those keys. The keys go through `RecordKey`, and the values
+through `RecordValue`, which rejects `undefined`. `From` cannot go through `ValRecord`, because TypeScript cannot check
+`keyof R` against its key constraint. `R`'s constraint does `ValRecord`'s key and value checks instead.
+
+valof-lint reads `From` as a Val's declaration. It does not read `R` as a payload literal, but it reports a `readonly` in `R`.
+
+- **Rejected: take any record type.** Taking the keys and values out of it can lose information, as above
+- **Rejected: one type argument on `Val.Record` itself.** A record keyed by a Val that holds literals could not be declared that way
+- **Rejected: a function that takes a key schema and a value schema** and checks each entry. It would declare the record a
+  second time, and the record schema already checks each entry
+- **Rejected: the name `WithSchema`.** The argument is a type, not a schema
+
+**The book recommends ArkType, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
 Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, so a dependency array detects a change where nothing changed
 (§8.5). Their check-only calls, such as `v.is` and Zod's `validate`, avoid that, because the seal then keeps the
 input itself. But they return no errors, and the calls of Valibot and Zod take as long as a parse, unless the Zod schema goes through `z.compile`.
-ArkType and Typia validate the input without copying it, unless an ArkType schema transforms it. TypeBox's `Check` keeps the
+ArkType validates the input without copying it, unless the schema transforms it. TypeBox's `Check` keeps the
 input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patterns.md` no longer has a table of each library's validation call, because the point is to pass the input itself to the seal (user).
-The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The helper's parameter type, `StandardSchemaV1<T, T>`, rejects a schema whose transform changes a type. An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
-Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
+The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The helper's parameter type, `StandardSchemaV1<T, T>`, rejects a schema whose transform changes a type. An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
+
+**Rejected: recommend Typia too, 2026-12-23** (user). Typia generates the check from a type, so the output type of a Typia schema carries the
+brand of a child Val, and TypeScript accepts a seal that passes the input to the default seal. The check never runs the child's seal. With Typia
+15.7.0, the seal accepted a `User` holding a `Money` with a negative amount, although `Money.seal` rejects that amount. A schema that infers its type
+from its definition, such as ArkType's, has an unbranded output type for that child, so the same seal is a type error.
 
 **The helper only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it happens before the seal (§6.7), as in an `.implAssoc` member that runs a schema with
 ArkType's `"+": "delete"`. Such a schema rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns

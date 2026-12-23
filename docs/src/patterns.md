@@ -86,8 +86,7 @@ User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // Err(â
 User.seal({ name: "alice", age: -1 }); // Err(â€¦), "must be non-negative"
 ```
 
-We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io), because both validate the
-input without copying it.
+We recommend [ArkType](https://arktype.io), because it validates the input without copying it.
 
 `"+": "reject"` makes undeclared keys an error. To drop them, normalize the input
 [before sealing](custom-constructors.md#normalize-before-sealing).
@@ -220,6 +219,37 @@ import { Val, type Rec } from "valof";
 // ---cut---
 type Node = Val<"Node", { kids: Kids }>;
 type Kids = Val.Record<"Kids", string, Rec<Node>>;
+```
+
+### Declare a record from a schema
+
+`Val.Record.From` declares a record from the type a schema infers, so the key and value types are
+written once:
+
+```ts
+import { type } from "arktype";
+import { Val } from "valof";
+
+const PricesSchema = type("Record<string, number>");
+type Prices = Val.Record.From<"Prices", typeof PricesSchema.infer>;
+const Prices = Val.Record.companion<Prices>().build();
+
+Prices.fromEntries([["apple", 120]]); // Prices
+```
+
+`From` takes a record type with an index signature, such as `Record<string, number>`. `From` rejects
+a type with listed keys, such as `{ apple: number }`, because an object schema does not check the
+entries under keys it does not list. For a record with listed keys, write `Val.Record`.
+
+To check data from outside with the same schema, register a seal as
+[Schema libraries](#schema-libraries) shows. An ArkType schema that constrains the keys checks only
+the entries whose keys match. To reject the other keys, add `"+": "reject"`:
+
+```ts
+import { type } from "arktype";
+
+// ---cut---
+const HeadersSchema = type({ "+": "reject", "[/^x-/]": "string" });
 ```
 
 ## Dates
