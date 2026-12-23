@@ -1,6 +1,7 @@
 import { dirname, extname, normalize, resolve } from "node:path";
 
 import { Val } from "../../lib/index.ts";
+import type { Node } from "../parse/ast.ts";
 import type { FilePath } from "../shared/files.ts";
 
 /** What an import binds a local name to: the exporting module and the name it exports. */
@@ -76,6 +77,24 @@ export const Bindings = Val.companion<Bindings>()
     },
     /** Whether a local holds a record's builder. */
     holdsRecord: (bound, local: string) => own(bound.builders, local) === "Val.Record",
+    /**
+     * The local name of `Val` in a type name `Val.Record` or `Val.Record.From`, both of which declare
+     * a Val. `undefined` for any other type name.
+     */
+    recordValOf: (bound, typeName: Node): string | undefined => {
+      if (typeName.type !== "TSQualifiedName") return undefined;
+      const { left, right } = typeName;
+      const record =
+        left.type === "TSQualifiedName" && right.type === "Identifier" && right.name === "From"
+          ? left
+          : typeName;
+      return record.left.type === "Identifier" &&
+        record.right.type === "Identifier" &&
+        record.right.name === "Record" &&
+        ImportMap.nameOf(bound.imported, record.left.name) === "Val"
+        ? record.left.name
+        : undefined;
+    },
     /** The name the exporting module uses, or the local one when it was not imported. */
     originalName: (bound, local: string) => ImportMap.nameOf(bound.imported, local),
     /**
