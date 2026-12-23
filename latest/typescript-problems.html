@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-784acaf5.js";
+            window.path_to_searchindex_js = "searchindex-4fbc8c0b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f1210d80.js"></script>
@@ -256,7 +256,7 @@ The result exposes <code>seal</code> and the registered members:</p>
 <p>Valof makes parsing a convention, in two steps. An <code>.implAssoc</code> member decodes a wire format into
 the payload, and the seal turns the payload into a Val. A companion has one <code>seal</code>, and <code>create</code>,
 <code>patch</code> and the <code>.implAssoc</code> members pass their payloads to it.<sup class="footnote-reference" id="fr-noseal-1"><a href="#footnote-noseal">1</a></sup> A custom seal returns a
-validated, normalized Val or its failure, so the result type records that parsing succeeded.</p>
+validated Val or its failure, so the result type records that parsing succeeded.</p>
 <p>Start with <code>Val.companion&lt;V&gt;()</code> and register the checks with <code>.implSeal</code>.
 <a href="custom-constructors.html">Custom Constructors and Invariants</a> explains schemas, normalization,
 generated fields and <code>.implAssoc</code>:</p>
