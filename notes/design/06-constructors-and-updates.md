@@ -595,7 +595,7 @@ tagged.implSeal((v: { tags: Iterable<{ q?: string | undefined }> }) => v.tags);
 - **A Val intersected with an optional key.** The walk stops at a Val. Walking into Vals adds about 1,000 instantiations to core
 - **A generic seal.** TypeScript infers `T` as the payload, so the check does not read the constraint of `T`
 - **A key reached only through a method's return.** The walk does not read what a function returns
-- **The payload constraint of `createPlugin`.** §9 has the example and a fix
+- **The constraint of a plugin written without `createPlugin`.** §9 has the example. `createPlugin` rejects an optional key in its first type argument (§21)
 
 **Rejected: collect the optional keys through a mapped type indexed by its keys.** With an index signature, the lookup returns the signature's type and loses the named keys, so `{ name?: string; [key: string]: unknown }` would pass. On an interface that references itself, the mapped type is circular (TS2615), and `HidesKey` is not.
 

@@ -1101,20 +1101,19 @@
   - Each variable is declared with one type: `a` is an `Admin`, and `user` a `User`. No code reads one variable as both.
     A Val is immutable, so the object they share cannot change under either
 
-- [ ] **The payload constraint of `createPlugin` may have an optional key (2026-12-24, a type hunt).**
+- [ ] **The constraint of a plugin written without `createPlugin` may have an optional key (2026-12-24, §21).**
 
   ```ts
-  const guard = createPlugin<{ name: string; nick?: string }>()((b) =>
-    b.implSeal((v, seal) => (v.nick === "a" ? undefined : seal(v))),
-  );
+  const guard = <
+    S extends Val.BuilderState & { kind: "val"; payload: { name: string; nick?: string } },
+  >(
+    b: Val.Steps<S>,
+  ) => b.implSeal((v, seal) => (v.nick === "a" ? undefined : seal(v)));
   Val.companion<Val<"Name", { name: string }>>().use(guard); // accepted; `v.nick` can hold any value
   ```
 
-  - `.implSeal` rejects an optional key in a parameter the user annotates (§6.7). Here the parameter has no annotation, and the check reads the
-    payload of the Val, which has no `nick`
-  - Fix: type the argument `plugin: F & NoInfer<HidesKey<C, unknown>>` in `createPlugin`. Cost: plugin +129 instantiations,
-    `index.d.ts` +0.05 kB
-  - Not applied, because it also rejects the constraint of a plugin that does not call `.implSeal`
+  - `createPlugin` rejects an optional key in its first type argument. Here the constraint is on the user's own type parameter, and `use`
+    receives the plugin's result, not its constraint
 
 - [ ] **`Val.Record.From` rejects an interface whose index signature is keyed by a pattern or a Val (2026-12-24, a type hunt).**
 

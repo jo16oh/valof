@@ -19,7 +19,7 @@ The requirement (user): whatever can be written by hand in a chain can be writte
 
 - The function is typed through `F extends <S extends …>(steps: Steps<S>) => Plugged<unknown>`, so TypeScript makes the function generic over `S`. What its seal returns is inferred for each companion, with no annotation. Confirmed on TypeScript 5.9, 6.0 and 7.0
 - The first type argument constrains `val`, and the payload with the same fields, so that a seal can read them. An `Impl` or a Val constrains the payload to the same type without its brand
-- The second type argument is `BuilderState`'s `kind`, `"val"` by default. A union gives a plugin that applies to each kind it lists. With `"record"` in the union, the first type argument constrains `val` and `payload`, not the entries, so `use` rejects a record for `Record<string, number>`. One type cannot describe both a Val and a record's entries
+- The second type argument is `BuilderState`'s `kind`, `"val"` by default. A union gives a plugin that applies to each kind it lists. With `"record"` in the union, the first type argument constrains `val` and `payload`, not the entries, so `createPlugin` rejects `Record<string, number>` there. One type cannot describe both a Val and a record's entries
 - For `"record"`, the first type argument describes the entries, as `Record<string, number>`, and constrains `key` and `value`. A `Val.Record` as the argument constrains `val` too, so another record with the same entries is rejected. **Rejected: constrain `val` for every record.** What a record is assignable to depends on its keys: `number | undefined` under a string key, and a class instance for a key Val
 - There is no type argument for the draft (see "A generic plugin cannot write a field")
 - `Val.BuilderState` and `Val.Steps` stay public, for an annotation such as `S["sealed"]` and for a function that wraps `schema` (§22)
@@ -27,6 +27,48 @@ The requirement (user): whatever can be written by hand in a chain can be writte
 **Rejected: `Val.plugin`, `Val.Record.plugin` and `Enum.plugin`** (user). Most functions in the `Val` namespace work on a Val, and none works on a companion, as a plugin does. `schema` is a free function too.
 
 **Rejected: one call, `createPlugin(f)`.** TypeScript does not infer `F` where the caller gives the first type argument.
+
+## What a plugin requires follows the rules of a payload
+
+2026-12-24 (user). The first type argument of `createPlugin` is what the plugin requires of a Val. It is checked by the rules of a Val's payload (§3), with the same messages except for an index signature at the root (below):
+
+```ts
+// type error: a key cannot be optional; write `k: T | undefined`
+const guard = createPlugin<{ name: string; nick?: string }>()((b) =>
+  b.implSeal((v, seal) => (v.nick === "a" ? undefined : seal(v))),
+);
+```
+
+Before, `use` accepted this plugin on a `Val<"Name", { name: string }>`, and `v.nick` could hold any value. The optional key is rejected in a plugin that does not call `.implSeal` too, because rejecting it loses nothing (user).
+
+The check is the constraint of the type argument (`Requirable`), so the error is reported there. A requirement describes a part of a payload, so `Loose` first removes what a payload cannot declare and a Val can satisfy without hiding a value:
+
+- `unknown` at any depth, as in `{ id: unknown }` and `{ tags: readonly unknown[] }`
+- a nested index signature of `unknown`, as in `{ at: Record<string, unknown> }`
+- an `Impl`, at the root or in a field
+
+The other rules apply unchanged. Four results need a reason:
+
+- **An index signature at the root is rejected,** even with `unknown` values. No Val satisfies it, because a Val's brand has no index signature. The message says to pass `"record"`, for a user who left it out. Where its key is a `number` or a `symbol` and its value `unknown`, only `use` rejects it
+- **For `"record"`, the check reads each key and value** as `Val.Record` does (§3.5), and accepts a value of `unknown`. Listed keys are rejected, because no record satisfies them
+- **A type parameter is rejected,** as in `<C extends { name: string }>() => createPlugin<C>()`. `Payload` rejects one too. A type parameter as the kind is rejected too, unless the first type argument is `unknown`
+- **`SeedOf<User>` is rejected where the payload has a nested object,** with a message about symbol keys, because `SeedOf` adds a symbol key to that object. `Payload` rejects it too. Pass `User` itself
+
+**Rejected: accept a union of objects for an enum, and a union of Vals in a field** (type-hunt). If `createPlugin` accepted the union below, `use` would report no error either, and `size` would throw at run time on a Square:
+
+```ts
+type Two = Enum<"Two", { Circle: { r: number }; Square: { r: string } }>;
+const reads = createPlugin<{ _tag: "Circle"; r: number } | { _tag: "Square" }, "enum">()((b) =>
+  b.impl(() => ({ size: (self) => ("r" in self ? self.r.toFixed(1) : "none") })),
+);
+Enum.companion<Two>().use(reads);
+```
+
+A Square has an `r` that the requirement does not mention, and `"r" in self` narrows `self` to the Circle. A union of Vals narrows the same way. The first version accepted both, because an enum's value is one of its variants, and because a Val can satisfy `{ price: Dollar | Yen }`. To branch on the variants, pass the enum itself as the requirement.
+
+**Rejected: `plugin: F & NoInfer<HidesKey<C, unknown>>`.** It costs less (plugin +129 instantiations, `index.d.ts` +0.05 kB), but reports the error on the function, and checks optional keys alone.
+
+Cost: plugin 64,021 → 64,540 instantiations, `index.d.ts` 152.01 → 152.93 kB, within the budgets.
 
 ## A builder type without conditionals on the Val
 
