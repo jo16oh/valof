@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
 import { createPlugin, Enum, schema, Trait, Val } from "./index.ts";
-import type { Impl, PrivateCreate, PrivateSeal, Self, Unpatchable, VariantOf } from "./index.ts";
+import type { Impl, Private, Self, Unpatchable, VariantOf } from "./index.ts";
 import type { Invalid } from "./val.ts";
 
 type Ok<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
@@ -143,8 +143,8 @@ describe("a Val's `use`", () => {
     );
   });
 
-  test("`PrivateSeal` and `PrivateCreate` hide what a plugin registered", () => {
-    const User = Val.companion<User, [PrivateSeal, PrivateCreate]>()
+  test("`Private` hides what a plugin registered", () => {
+    const User = Val.companion<User, [Private<"seal" | "create">]>()
       .use((b) => b.implCreate(() => ada).implAssoc(({ create }) => ({ make: () => create() })))
       .build();
 

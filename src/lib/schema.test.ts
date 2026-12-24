@@ -5,7 +5,7 @@ import {
   Enum,
   Val,
   schema,
-  type PrivateSeal,
+  type Private,
   type Rec,
   type SchemaIssue,
   type SchemaResult,
@@ -13,6 +13,7 @@ import {
   type Self,
   type Trait,
   type VariantOf,
+  type VariantOptions,
 } from "./index.ts";
 import type { StandardSchema } from "./schema.ts";
 
@@ -212,10 +213,16 @@ describe("schema's fromRaw", () => {
     expectTypeOf(Loose.fromRaw(INPUT)).toEqualTypeOf<User | undefined>();
   });
 
-  test("is hidden by `PrivateSeal`", () => {
-    const Hidden = Val.companion<User, [PrivateSeal]>().use(schema(Name)).build();
+  test("is hidden by `Private` apart from `seal`", () => {
+    const Raw = Val.companion<User, [Private<"seal">]>().use(schema(Name)).build();
+    const Sealed = Val.companion<User, [Private<"fromRaw">]>().use(schema(Name)).build();
+    const Neither = Val.companion<User, [Private<"seal" | "fromRaw">]>().use(schema(Name)).build();
 
-    expectTypeOf(Hidden).not.toHaveProperty("fromRaw");
+    expectTypeOf(Raw).not.toHaveProperty("seal");
+    expect(Raw.fromRaw(PADDED)).toEqual({ value: INPUT });
+    expectTypeOf(Sealed).not.toHaveProperty("fromRaw");
+    expect(Sealed.seal(INPUT)).toEqual({ value: INPUT });
+    expectTypeOf(Neither).not.toHaveProperty("fromRaw");
   });
 
   test("cannot be taken by a member", () => {
@@ -342,6 +349,9 @@ describe("schema on a record", () => {
     expect(Table.fromRaw({ a: 1.5 })).toEqual({ value: { a: 2 } });
     expectTypeOf(Table.fromRaw({})).toEqualTypeOf<SchemaResult<Prices>>();
     expectTypeOf(Table.fromEntries([])).toEqualTypeOf<SchemaResult<Prices>>();
+
+    const Hidden = Val.Record.companion<Prices, [Private<"fromRaw">]>().use(schema(Prices)).build();
+    expectTypeOf(Hidden).not.toHaveProperty("fromRaw");
   });
 
   test("takes a schema whose output holds the key Val's keys, and no other", () => {
@@ -440,10 +450,22 @@ describe("schema on a variant", () => {
       .Circle.use(schema(Circle));
   });
 
-  test("is hidden by the enum's `PrivateSeal`", () => {
-    const Hidden = Enum.companion<Shape, [PrivateSeal]>().Circle.use(schema(Circle)).build();
+  test("is hidden by `Private`, on the enum or on the variant", () => {
+    const input = { _tag: "Circle" as const, label: "a" };
+    const Raw = Enum.companion<Shape, [Private<"seal">]>().Circle.use(schema(Circle)).build();
+    const Whole = Enum.companion<Shape, [Private<"fromRaw">]>().Circle.use(schema(Circle)).build();
+    const One = Enum.companion<Shape, [VariantOptions<"Circle", [Private<"fromRaw">]>]>()
+      .Circle.use(schema(Circle))
+      .build();
+    const Other = Enum.companion<Shape, [VariantOptions<"Square", [Private<"fromRaw">]>]>()
+      .Circle.use(schema(Circle))
+      .build();
 
-    expectTypeOf(Hidden.Circle).not.toHaveProperty("fromRaw");
+    expect(Raw.Circle.fromRaw(input)).toEqual({ value: input });
+    expectTypeOf(Whole.Circle).not.toHaveProperty("fromRaw");
+    expectTypeOf(One.Circle).not.toHaveProperty("fromRaw");
+    expect(One.Circle.seal(input)).toEqual({ value: input });
+    expect(Other.Circle.fromRaw(input)).toEqual({ value: input });
   });
 
   test("cannot be taken by a variant's member", () => {

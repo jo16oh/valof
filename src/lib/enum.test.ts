@@ -5,8 +5,7 @@ import {
   equals,
   Val,
   type PayloadOf,
-  type PrivateCreate,
-  type PrivateSeal,
+  type Private,
   type Rec,
   type Unpatchable,
   Enum,
@@ -521,9 +520,9 @@ describe("members", () => {
     ]);
   });
 
-  test("a step's function receives `create`, and the gates `PrivateSeal` and `PrivateCreate` hide", () => {
+  test("a step's function receives `create`, and the gates `Private` hides", () => {
     type Card = Enum<"Card", { A: { n: number }; B: { s: string } }, { id: string }>;
-    const Card = Enum.companion<Card, [PrivateSeal, PrivateCreate]>()
+    const Card = Enum.companion<Card, [Private<"seal" | "create">]>()
       .A.impl(({ seal, create }) => ({
         copy: (a) => create({ id: a.id, n: a.n }),
         next: (a) => seal({ _tag: "A", id: a.id, n: a.n + 1 }),
@@ -532,6 +531,10 @@ describe("members", () => {
       .impl(({ seal, create }) => ({ fresh: (c) => create(c.id), again: (c) => seal(c) }))
       .build();
     const a = Enum.companion<Card>().build().A.create({ id: "a", n: 1 });
+    expectTypeOf(Card).not.toHaveProperty("seal");
+    expectTypeOf(Card).not.toHaveProperty("create");
+    expectTypeOf(Card.A).not.toHaveProperty("seal");
+    expectTypeOf(Card.A).not.toHaveProperty("create");
     expect([Card.A.copy(a), Card.A.next(a), Card.fresh(a), Card.again(a)]).toEqual([
       a,
       { _tag: "A", id: "a", n: 2 },
@@ -1288,9 +1291,9 @@ describe("a variant may be named after the library's steps and functions", () =>
     expect([Named.seal.name(sealed), Named.seal.length(sealed)]).toEqual(["n3", 3]);
   });
 
-  test("`PrivateSeal` removes the enum's `seal` and keeps the variant's frame", () => {
+  test("a private `seal` removes the enum's `seal` and keeps the variant's frame", () => {
     type Hidden = Enum<"Hidden", { seal: { n: number }; Other: { n: number } }>;
-    const Hidden = Enum.companion<Hidden, [PrivateSeal]>().build();
+    const Hidden = Enum.companion<Hidden, [Private<"seal">]>().build();
     // @ts-expect-error This expression is not callable
     Hidden.seal({ _tag: "seal", n: 1 });
     expect(Hidden.seal.create({ n: 1 })).toEqual({ _tag: "seal", n: 1 });
@@ -1657,9 +1660,21 @@ describe("a broken declaration", () => {
 
   test("a companion accepts its options as one list, not a union of lists", () => {
     // @ts-expect-error the options cannot be a union of lists
-    Enum.companion<Shape, [PrivateSeal] | [PrivateCreate]>();
+    Enum.companion<Shape, [Private<"seal">] | [Private<"create">]>();
     // @ts-expect-error an option cannot be a union
-    Enum.companion<Shape, [PrivateSeal | PrivateCreate]>();
+    Enum.companion<Shape, [Private<"seal"> | Private<"create">]>();
+    // @ts-expect-error nor an intersection
+    Enum.companion<Shape, [Private<"seal"> & Private<"create">]>();
+    // @ts-expect-error nor one with a variant's options
+    Enum.companion<Shape, [VariantOptions<"Circle", [Private<"create">]> & Private<"seal">]>();
+    // @ts-expect-error nor one with `Unpatchable`
+    Enum.companion<Shape, [VariantOptions<"Circle", [Private<"create">]> & Unpatchable<"r">]>();
+    type Circle = VariantOptions<"Circle", [Private<"create">]>;
+    type Square = VariantOptions<"Square", [Private<"create">]>;
+    // @ts-expect-error nor one of two variants' options
+    Enum.companion<Shape, [Circle & Square]>();
+    // @ts-expect-error nor in a variant's own list
+    Enum.companion<Shape, [VariantOptions<"Circle", [Private<"create"> & Private<"fromRaw">]>]>();
   });
 
   test("a companion takes one enum, not a union of them", () => {
@@ -2163,8 +2178,8 @@ describe("the companion's options", () => {
     { id: string }
   >;
 
-  test("`PrivateSeal` takes `seal` off the enum and every variant", () => {
-    const Order = Enum.companion<Order, [PrivateSeal]>()
+  test("a private `seal` is off the enum and every variant", () => {
+    const Order = Enum.companion<Order, [Private<"seal">]>()
       .Pending.implCreate((note: string) => ({ id: "o", note }))
       .implCreate(() => ({ _tag: "Pending" as const, id: "p", note: "" }))
       .build();
@@ -2173,15 +2188,15 @@ describe("the companion's options", () => {
     expectTypeOf(Order.Pending).not.toHaveProperty("seal");
     expectTypeOf(Order.Shipped).not.toHaveProperty("seal");
     expect(Order.Pending.create("n")).toEqual({ id: "o", note: "n", _tag: "Pending" });
-    // `PrivateSeal` hides the seal alone: the default `create` mints the tag, and generates nothing
-    // else a caller could forge.
+    // `Private<"seal">` hides the seal alone: the default `create` mints the tag, and generates
+    // nothing else a caller could forge.
     expect(Order.Shipped.create({ id: "s", note: "n", shippedAt: 1 })).toMatchObject({
       _tag: "Shipped",
     });
   });
 
-  test("`PrivateCreate` takes `create` off the enum and every variant, the default or registered", () => {
-    const Order = Enum.companion<Order, [PrivateCreate]>()
+  test("a private `create` is off the enum and every variant, the default or registered", () => {
+    const Order = Enum.companion<Order, [Private<"create">]>()
       .Pending.implCreate((note: string) => ({ id: "o", note }))
       .implCreate(() => ({ _tag: "Pending" as const, id: "p", note: "" }))
       .build();
@@ -2194,7 +2209,7 @@ describe("the companion's options", () => {
   });
 
   test("`VariantOptions` takes `create` off one variant", () => {
-    const Order = Enum.companion<Order, [VariantOptions<"Shipped", [PrivateCreate]>]>().build();
+    const Order = Enum.companion<Order, [VariantOptions<"Shipped", [Private<"create">]>]>().build();
     expectTypeOf(Order.Shipped).not.toHaveProperty("create");
     expect(Order.Pending.create({ id: "o", note: "n" })).toMatchObject({ _tag: "Pending" });
   });
@@ -2248,7 +2263,7 @@ describe("the companion's options", () => {
     });
   });
 
-  test("a key no variant holds, a variant the enum lacks, and `PrivateSeal` per variant are rejected", () => {
+  test("a key no variant holds, a variant the enum lacks, and a private `seal` per variant are rejected", () => {
     // @ts-expect-error no variant holds `idd`
     Enum.companion<Order, [Unpatchable<"idd">]>();
     // @ts-expect-error the enum has no `Shiped`
@@ -2256,13 +2271,14 @@ describe("the companion's options", () => {
     // @ts-expect-error `Pending` holds no `shippedAt`
     Enum.companion<Order, [VariantOptions<"Pending", [Unpatchable<"shippedAt">]>]>();
     // @ts-expect-error `Order.seal` reaches every variant, so only the enum hides it
-    Enum.companion<Order, [VariantOptions<"Pending", [PrivateSeal]>]>();
+    Enum.companion<Order, [VariantOptions<"Pending", [Private<"seal">]>]>();
     // oxlint-disable-next-line no-explicit-any -- the case under test
     type Loose = any;
     // @ts-expect-error the options cannot be `any`, which the next step reports
     Enum.companion<Order, [VariantOptions<"Pending", Loose>]>().build();
+    const held = Enum.companion<Order, [VariantOptions<"Pending", [Loose]>]>();
     // @ts-expect-error nor hold `any`
-    Enum.companion<Order, [VariantOptions<"Pending", [Loose]>]>().build();
+    held.build();
     // @ts-expect-error the enum's options cannot be `any` either, which the next step reports
     Enum.companion<Order, Loose>().build();
   });

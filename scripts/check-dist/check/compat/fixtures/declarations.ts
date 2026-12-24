@@ -10,8 +10,7 @@ import {
   type Final,
   type Impl,
   type Payload,
-  type PrivateCreate,
-  type PrivateSeal,
+  type Private,
   type Rec,
   type SeedOf,
   type Self,
@@ -42,7 +41,7 @@ export const userNocopy = User.seal.nocopy;
 export const userPatch = User.patch;
 
 export type Session = Val<"Session", { id: string; token: string }>;
-export const Session = Val.companion<Session, [PrivateSeal, Unpatchable<"id">]>()
+export const Session = Val.companion<Session, [Private<"seal">, Unpatchable<"id">]>()
   .implCreate(() => ({ id: crypto.randomUUID(), token: "t" }))
   .build();
 export const Unsealed = Val.companion<Session>()
@@ -50,7 +49,10 @@ export const Unsealed = Val.companion<Session>()
   .build();
 
 export type Token = Val<"Token", { value: string }>;
-export const Token = Val.companion<Token, [PrivateCreate]>().build();
+export const Token = Val.companion<Token, [Private<"create">]>().build();
+// What each `Private` leaves. The published class keeps the names it was given.
+export const tokenSeal = Token.seal;
+export const sessionCreate = Session.create;
 
 export type Tree = Val<"Tree", { value: number; children: Rec<Tree>[] }>;
 export const Tree = Val.companion<Tree>().build();
