@@ -301,6 +301,11 @@ describe("`seal` seals a payload by its tag", () => {
     expectTypeOf<SealedPayload<VariantOf<Door, "Opened" | "Closed">>>().toEqualTypeOf<
       Opened | Closed
     >();
+    // `keyof` of a union of two declarations keeps only the names both have.
+    type Stop = Enum<"Stop", { Halted: { at: number }; Closed: {} }>;
+    expectTypeOf<
+      SealedPayload<VariantOf<Door, "Opened"> | VariantOf<Stop, "Halted">>
+    >().toEqualTypeOf<Opened | { readonly _tag: "Halted"; readonly at: number }>();
   });
 
   // TypeScript accepts a union tag wherever each of its values fits, so the payload below would
