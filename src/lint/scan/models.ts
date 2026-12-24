@@ -257,7 +257,16 @@ function nameOf(node: Node, bound: Bindings): string | undefined {
   const { typeName } = node;
   if (typeName.type === "Identifier") return Bindings.originalName(bound, typeName.name);
   // `Val.Record<…>` declares a Val.
-  return Bindings.recordValOf(bound, typeName) === undefined ? undefined : "Val";
+  if (Bindings.recordValOf(bound, typeName) !== undefined) return "Val";
+  if (typeName.type !== "TSQualifiedName") return undefined;
+  const { left, right } = typeName;
+  // `valof.Val<…>`. Another name in a namespace is not the built-in type of that name.
+  return left.type === "Identifier" &&
+    Bindings.hasNamespace(bound, left.name) &&
+    right.type === "Identifier" &&
+    VALOF.has(right.name)
+    ? right.name
+    : undefined;
 }
 
 /** The node itself, with parentheses and `readonly` unwrapped, which add no shape of their own. */
