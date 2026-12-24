@@ -16,7 +16,6 @@ import type {
   CallBuildFirst,
   CompanionMembers,
   CheckedRecord,
-  RecordKey,
   Invalid,
   RecordValue,
   Refused,
@@ -2406,6 +2405,12 @@ describe("Val.Record", () => {
     type Mixed = Val.Record.From<"Mixed", { id: number; [key: `x-${string}`]: number }>;
     // @ts-expect-error nor beside a `string` index, which would drop them
     type Beside = Val.Record.From<"Beside", { id: number; [key: string]: number }>;
+    // @ts-expect-error nor beside a pattern that matches it
+    type Matched = Val.Record.From<"Matched", { "x-a": number; [key: `x-${string}`]: number }>;
+    // @ts-expect-error a `string` index would drop the pattern's narrower value
+    type Narrowed = Val.Record.From<"Narrowed", { [key: string]: number; [key: `x-${string}`]: 1 }>;
+    // @ts-expect-error or a listed numeric key
+    type Indexed = Val.Record.From<"Indexed", { 1: number; [key: string]: number }>;
     // @ts-expect-error a symbol index would widen the value
     type Symbols = Val.Record.From<"Symbols", { [key: string]: number; [key: symbol]: string }>;
     // @ts-expect-error no index signature
@@ -2430,6 +2435,9 @@ describe("Val.Record", () => {
         Mixed,
         Empty,
         Beside,
+        Matched,
+        Narrowed,
+        Indexed,
         Symbols,
         Either,
         Numbered,
@@ -2440,6 +2448,12 @@ describe("Val.Record", () => {
         Branded,
       ]
     >().not.toBeNever();
+  });
+
+  test("`From` names the fault where the keys are listed", () => {
+    expectTypeOf<CheckedRecord<{ s: number; l: number }>>().toEqualTypeOf<
+      Invalid<"declare `From` with a record type whose string keys are an index signature; for listed keys, declare a Val">
+    >();
   });
 
   test("`From` names the key where a Val holding literals is one", () => {
@@ -2470,9 +2484,6 @@ describe("Val.Record", () => {
     // @ts-expect-error or that stands beside a key Val
     type BesideVal = Val.Record<"RecordBesideValKey", ArticleId | "all", number>;
     expectTypeOf<[One, Beside, Held, HeldBeside, BesideVal]>().not.toBeNever();
-    expectTypeOf<RecordKey<"x" | "y">>().toEqualTypeOf<
-      Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">
-    >();
   });
 
   test("holds any payload type as a value", () => {
@@ -2567,20 +2578,6 @@ describe("Val.Record", () => {
     });
   });
 
-  test("`fromEntries` checks the entries unless the seal takes any object", () => {
-    type Counts = Val.Record<"EntryCounts", string, number>;
-    const counts = Val.Record.companion<Counts>();
-    counts
-      .implSeal((value: Record<string, number>, seal) => seal(value))
-      .implAssoc(({ fromEntries }) => ({
-        // @ts-expect-error the seal reads each value as a number
-        wrong: () => fromEntries([["x", "1"]]),
-      }));
-    counts
-      .implSeal((value: Record<string, unknown> | undefined, seal) => seal(value as SeedOf<Counts>))
-      .implAssoc(({ fromEntries }) => ({ parse: () => fromEntries([["z", "1"]]) }));
-  });
-
   test("`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object", () => {
     const Checked = Val.Record.companion<Prices>()
       .implSeal((input: Record<string, unknown>, seal) => seal(input as SeedOf<Prices>))
@@ -2589,6 +2586,10 @@ describe("Val.Record", () => {
     expectTypeOf(Checked.fromEntries)
       .parameter(0)
       .toEqualTypeOf<Iterable<readonly [string, unknown]>>();
+    const Optional = Val.Record.companion<Prices>()
+      .implSeal((input: Record<string, unknown> | undefined, seal) => seal(input as SeedOf<Prices>))
+      .build();
+    expect(Optional.fromEntries(Object.entries(parsed))).toEqual(parsed);
 
     // A seal that takes the record's own object keeps the entries typed.
     const Typed = Val.Record.companion<Prices>()
@@ -2810,6 +2811,19 @@ describe("Val.Record", () => {
       seal({ ...received, a: 1 });
       // @ts-expect-error `Email.seal` did not run on the entry's key
       seal([["a", 1]]);
+      return seal(received);
+    });
+  });
+
+  test("a seal of a record keyed by a Val beside a pattern takes entries, or what it received", () => {
+    type Pair = Val.Record<"RecordSealedPair", `x-${string}` | ArticleId, number>;
+    Val.Record.companion<Pair>().implSeal((received, seal) => {
+      // @ts-expect-error a plain object may hold keys the Val did not seal
+      seal({ "x-a": 1 });
+      seal([
+        ["x-a", 1],
+        [Val.of<ArticleId>("a"), 1],
+      ]);
       return seal(received);
     });
   });

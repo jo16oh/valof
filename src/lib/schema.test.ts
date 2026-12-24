@@ -381,6 +381,8 @@ describe("schema on a record", () => {
 
     expect(Ranks.fromRaw({ a: 1 })).toEqual({ value: { a: 1 } });
     expect(Ranks.fromEntries([[Val.of<Id>("a"), 1]])).toEqual({ value: { a: 1 } });
+    // The output may be the record itself.
+    ranks.use(schema(typed<Ranks>()));
     // @ts-expect-error -- the output's keys are plain strings
     ranks.use(schema(typed<Record<string, number>>()));
     // @ts-expect-error -- `b` is not a key
