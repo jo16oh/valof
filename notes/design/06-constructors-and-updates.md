@@ -613,7 +613,7 @@ const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
 User.seal(input); // Result<User, …>. Before, Result<unknown, …>
 ```
 
-This helper seals the schema's output. The one in `patterns.md` seals the input (§8.3).
+This helper seals the schema's output. The one `patterns.md` had until 2026-12-24 sealed the input (§8.3).
 
 `implSeal` used to infer the whole function as one type argument, `G extends SealImpl<V>`. A generic function stayed generic in
 `G`, and reading its return with `infer R` gave `unknown` for `V`. Only a helper declared with the Val as its own type argument avoided this, called as `bySchema<User>(…)`. Now the

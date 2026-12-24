@@ -41,7 +41,7 @@ export const IsoDate = Val.companion<IsoDate>()
   });
 ```
 
-This demonstrates the core feature, a brand plus a smart constructor. The README uses it as its main example.
+This demonstrates the core feature, a brand plus a smart constructor. The README used it as its main example.
 
 ## 8.3 Using a schema library alongside
 
@@ -137,7 +137,7 @@ User.patch(user, { id: "forged" }); // type error
 ## 8.5 Framework state containers, measured 2026-09-09
 
 **Conclusion: React / Solid can hold a plain value as is. Svelte / Vue need a shallow container (`$state.raw` /
-`shallowRef`).** The table is in README §Framework state.
+`shallowRef`).** The table is in `patterns.md`, under "Framework state".
 
 The danger is not the deep proxy itself but that **dev does not reproduce it**. The dev freeze (§7.1) changes the behavior.
 

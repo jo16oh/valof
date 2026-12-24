@@ -162,9 +162,9 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `E.[member](first, ...rest)`                          | runs a member registered for the union with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                              |
 | `E.[member](...rest)(first)`                          | the same, with the first argument last, for a member taking more than one argument                                                           |
 | `E.[VariantName].seal(payload)`                       | builds that variant from a payload including its tag. Removed by `PrivateSeal`                                                               |
+| `E.[VariantName].seal.nocopy(payload)`                | the same, without copying the payload                                                                                                        |
 | `E.[VariantName].fromRaw(input)`                      | applies the schema registered with `.[VariantName].use(schema(VariantSchema))`, and brands its output. Removed by `PrivateSeal`              |
 | `E.[VariantName].fromRaw.nocopy(input)`               | the same, without copying the schema's output                                                                                                |
-| `E.[VariantName].seal.nocopy(payload)`                | the same, without copying the payload                                                                                                        |
 | `E.[VariantName].create(fields)`                      | writes the tag and passes the payload to that variant's seal. Removed by `PrivateCreate`                                                     |
 | `E.[VariantName].create(...args)`                     | the same, with the arguments of the function registered with `.[VariantName].implCreate(f)`                                                  |
 | `E.[VariantName].create.nocopy(...args)`              | either `create`, without copying the payload                                                                                                 |
