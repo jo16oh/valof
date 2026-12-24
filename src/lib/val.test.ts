@@ -2408,6 +2408,13 @@ describe("Val.Record", () => {
     type Pair = Val.Record.From<"Pair", Prefixes>;
     expectTypeOf<Pair>().toEqualTypeOf<Val.Record<"Pair", keyof Prefixes, number>>();
 
+    // A `string` index covers a pattern beside it.
+    type Covered = { [key: string]: number; [key: `x-${string}`]: number };
+    type Wide = Val.Record.From<"Wide", Covered>;
+    expectTypeOf<Wide>().toEqualTypeOf<Val.Record<"Wide", string, number>>();
+    type WithVal = Val.Record.From<"WithVal", { [key: string]: number; [key: ArticleId]: number }>;
+    expectTypeOf<WithVal>().toEqualTypeOf<Val.Record<"WithVal", string | ArticleId, number>>();
+
     type Sku = Val<"RecordSku", string>;
     type BySku = Val.Record.From<"BySku", Record<Sku, number | null>>;
     expectTypeOf<BySku>().toEqualTypeOf<Val.Record<"BySku", Sku, number | null>>();
