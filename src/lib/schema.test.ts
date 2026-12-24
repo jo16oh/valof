@@ -374,10 +374,10 @@ describe("schema on a record", () => {
 
   test("takes a schema whose output holds the key Val's keys, and no other", () => {
     type Id = Val<"Id", string>;
-    type Ranks = Val.Record<"Ranks", Id | "all", number>;
+    type Ranks = Val.Record<"Ranks", Id, number>;
     const ranks = Val.Record.companion<Ranks>();
     const typed = <O>() => outputs({ a: 1 }) as StandardSchema<Record<string, number>, O>;
-    const Ranks = ranks.use(schema(typed<Record<Id, number> & { all?: number }>())).build();
+    const Ranks = ranks.use(schema(typed<Record<Id, number>>())).build();
 
     expect(Ranks.fromRaw({ a: 1 })).toEqual({ value: { a: 1 } });
     expect(Ranks.fromEntries([[Val.of<Id>("a"), 1]])).toEqual({ value: { a: 1 } });
@@ -391,11 +391,6 @@ describe("schema on a record", () => {
     ranks.use(schema(typed<{}>()));
     // @ts-expect-error -- the values are strings
     ranks.use(schema(typed<Record<Id, string>>()));
-
-    // The record itself, which a key Val holding literals needs.
-    type Mode = Val<"Mode", "on" | "off">;
-    type Switches = Val.Record<"Switches", Mode, number>;
-    Val.Record.companion<Switches>().use(schema(typed<Switches>()));
   });
 });
 

@@ -463,7 +463,7 @@ describe("`createPlugin`", () => {
     const Scores = Val.Record.companion<Scores>().use(totals).build();
 
     expect(Scores.total(Scores.fromEntries(Object.entries({ a: 1, b: 2 })))).toBe(3);
-    Val.Record.companion<Val.Record<"PluginAxes", "x" | "y", number>>().use(totals);
+    Val.Record.companion<Val.Record<"PluginAxes", `x-${string}`, number>>().use(totals);
     Val.Record.companion<Val.Record<"PluginRanks", Id, number>>().use(totals);
     // @ts-expect-error the values are strings
     Val.Record.companion<Val.Record<"PluginNames", string, string>>().use(totals);
@@ -760,19 +760,19 @@ describe("a plugin is checked as the same steps by hand", () => {
     expect(Shape.Circle.create()).toEqual({ _tag: "Circle", r: 1 });
   });
 
-  test("a record with literal keys takes its own entries", () => {
-    type Axes = Val.Record<"PluginAxes", "x" | "y", number>;
+  test("a record's members take its own keys", () => {
+    type Axes = Val.Record<"PluginAxes", `x-${string}`, number>;
     Val.Record.companion<Axes>().use((b) =>
       b.implAssoc(({ fromEntries }) => ({
-        right: () => fromEntries([["x", 1]]),
-        // @ts-expect-error there is no key `z`
+        right: () => fromEntries([["x-a", 1]]),
+        // @ts-expect-error `z` does not match the key
         wrong: () => fromEntries([["z", 1]]),
       })),
     );
     Val.Record.companion<Axes>().use((b) =>
       b.impl(({ has, set, delete: remove }) => ({
-        right: (self) => has(remove(set(self, "x", 1), "y"), "x"),
-        // @ts-expect-error there is no key `z`
+        right: (self) => has(remove(set(self, "x-a", 1), "x-b"), "x-a"),
+        // @ts-expect-error `z` does not match the key
         wrong: (self) => has(self, "z"),
         // @ts-expect-error nor in `set`
         wrongSet: (self) => set(self, "z", 1),

@@ -16,6 +16,7 @@ import type {
   CallBuildFirst,
   CompanionMembers,
   CheckedRecord,
+  RecordKey,
   Invalid,
   RecordValue,
   Refused,
@@ -2441,15 +2442,37 @@ describe("Val.Record", () => {
     >().not.toBeNever();
   });
 
-  // TypeScript has dropped the value's type by the time `From` reads such a record.
   test("`From` names the key where a Val holding literals is one", () => {
     type Mode = Val<"RecordMode", "on" | "off">;
     expectTypeOf<CheckedRecord<Record<Mode, number>>>().toEqualTypeOf<
-      Invalid<"a record type loses a key Val that holds literals; write `Val.Record`">
+      Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">
     >();
-    // @ts-expect-error such a record is declared with `Val.Record`
+    // @ts-expect-error such keys are listed in a Val
     type Modes = Val.Record.From<"Modes", Record<Mode, number>>;
     expectTypeOf<Modes>().not.toBeNever();
+  });
+
+  test("takes a key that is not a literal, alone or in a union", () => {
+    type Loose = Val.Record<"RecordLooseKey", string & {}, number>;
+    type Pair = Val.Record<"RecordPairKey", `x-${string}` | ArticleId, number>;
+    expectTypeOf<Loose | Pair>().toExtend<AnyVal>();
+
+    // @ts-expect-error a Val lists the keys
+    type One = Val.Record<"RecordOneKey", "x", number>;
+    // @ts-expect-error a literal beside a pattern is still known in advance
+    type Beside = Val.Record<"RecordBesideKey", "x" | `x-${string}`, number>;
+    type Mode = Val<"RecordKeyMode", "on" | "off">;
+    // @ts-expect-error so is one that a key Val holds
+    type Held = Val.Record<"RecordHeldKey", Mode, number>;
+    type Partly = Val<"RecordKeyPartly", "on" | `x-${string}`>;
+    // @ts-expect-error or holds beside a pattern
+    type HeldBeside = Val.Record<"RecordHeldBesideKey", Partly, number>;
+    // @ts-expect-error or that stands beside a key Val
+    type BesideVal = Val.Record<"RecordBesideValKey", ArticleId | "all", number>;
+    expectTypeOf<[One, Beside, Held, HeldBeside, BesideVal]>().not.toBeNever();
+    expectTypeOf<RecordKey<"x" | "y">>().toEqualTypeOf<
+      Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">
+    >();
   });
 
   test("holds any payload type as a value", () => {
@@ -2532,10 +2555,9 @@ describe("Val.Record", () => {
     });
   });
 
-  test("a record's seal takes no `undefined` value, and leaves a listed key out", () => {
+  test("a record's seal takes no `undefined` value", () => {
     type Counts = Val.Record<"RecordSealedCounts", string, number>;
     type Prefixed = Val.Record<"RecordSealedPrefixed", `x-${string}`, number>;
-    type Listed = Val.Record<"RecordSealedListed", "a" | "b", number>;
     // A read by key may still miss.
     expectTypeOf<Counts["missing"]>().toEqualTypeOf<number | undefined>();
     Val.Record.companion<Prefixed>().implSeal((prefixed, seal) => {
@@ -2543,52 +2565,20 @@ describe("Val.Record", () => {
       seal({ ...prefixed, "x-extra": undefined });
       return seal(prefixed);
     });
-    Val.Record.companion<Listed>().implSeal((listed, seal) => seal({ a: listed.a ?? 0 }));
-    type Mixed = Val.Record<"RecordSealedMixed", "a" | `x-${string}`, number>;
-    Val.Record.companion<Mixed>().implSeal((mixed, seal) => {
-      // @ts-expect-error a template key beside a listed one is the same
-      seal({ "x-extra": undefined });
-      return seal({ "x-extra": mixed["x-extra"] ?? 0 });
-    });
   });
 
   test("`fromEntries` checks the entries unless the seal takes any object", () => {
-    type Axes = Val.Record<"EntryAxes", "x" | "y", number>;
-    const axes = Val.Record.companion<Axes>();
-    axes
-      .implSeal((value, seal) => seal(value))
+    type Counts = Val.Record<"EntryCounts", string, number>;
+    const counts = Val.Record.companion<Counts>();
+    counts
+      .implSeal((value: Record<string, number>, seal) => seal(value))
       .implAssoc(({ fromEntries }) => ({
-        // @ts-expect-error there is no key `z`
-        wrong: () => fromEntries([["z", 1]]),
+        // @ts-expect-error the seal reads each value as a number
+        wrong: () => fromEntries([["x", "1"]]),
       }));
-    axes
-      .implSeal((value: Record<string, unknown> | undefined, seal) => seal(value as SeedOf<Axes>))
+    counts
+      .implSeal((value: Record<string, unknown> | undefined, seal) => seal(value as SeedOf<Counts>))
       .implAssoc(({ fromEntries }) => ({ parse: () => fromEntries([["z", "1"]]) }));
-  });
-
-  test("a seal of a record with literal keys may also take `undefined`", () => {
-    type Axes = Val.Record<"NullableAxes", "x" | "y", number>;
-    const axes = Val.Record.companion<Axes>();
-    axes.implSeal((v: { x?: number; y?: number } | undefined, seal) => seal(v ?? {}));
-    // @ts-expect-error `object` still reads each value as `any`
-    axes.implSeal((v: object | undefined, seal) => seal(v as SeedOf<Axes>));
-  });
-
-  // An interface fits no index signature, unlike a type alias.
-  test("a seal of a record with literal keys may take an interface whose keys are all optional", () => {
-    interface Horizontal {
-      x?: number;
-    }
-    interface Vertical {
-      y?: number;
-    }
-    type Axes = Val.Record<"InterfaceAxes", "x" | "y", number>;
-    const axes = Val.Record.companion<Axes>();
-    axes.implSeal((v: Horizontal, seal) => seal(v));
-    // The two share no key.
-    axes.implSeal((v: Horizontal | Vertical, seal) => seal(v));
-    // @ts-expect-error `object` beside one still reads each value as `any`
-    axes.implSeal((v: Horizontal | object, seal) => seal(v as SeedOf<Axes>));
   });
 
   test("`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object", () => {
@@ -2761,21 +2751,9 @@ describe("Val.Record", () => {
     Keys.fromEntries([["x", true]]);
   });
 
-  test("a key Val holding literals keeps its keys, and `PayloadOf` removes the brand from a key Val", () => {
-    type Mode = Val<"RecordMode", "on" | "off">;
-    type Switches = Val.Record<"RecordSwitches", Mode, number>;
-    const Switches = Val.Record.companion<Switches>().build();
-    const on = Val.of<Mode>("on");
-    const switches = Switches.fromEntries([[on, 1]]);
-    // An object cannot be indexed with a literal intersected with the brand, so the key is read as written.
-    expect(switches.on).toBe(1);
-    expectTypeOf(switches.off).toEqualTypeOf<number | undefined>();
-    expectTypeOf<PayloadOf<Switches>>().toEqualTypeOf<{ on?: number; off?: number }>();
-    expectTypeOf<SeedOf<Switches>["off"]>().toEqualTypeOf<number | undefined>();
-
+  test("`PayloadOf` removes the brand from a key Val, and the value keeps it", () => {
     type Ranks = Val.Record<"RecordOpenRanks", ArticleId, number>;
     expectTypeOf<PayloadOf<Ranks>>().toEqualTypeOf<{ [x: string]: number | undefined }>();
-    // The value keeps the brand on a key Val holding `string`, so indexing it with a plain string is rejected.
     const ranks = Val.Record.companion<Ranks>().build().fromEntries([]);
     // @ts-expect-error a plain string is not an ArticleId
     expect(ranks["x"]).toBeUndefined();
@@ -2846,22 +2824,6 @@ describe("Val.Record", () => {
       Object.values(lists)[0]?.a.push(1);
       // @ts-expect-error `Second`'s seal ran on the keys, not `First`'s
       return seal({} as SeedOf<Others>);
-    });
-  });
-
-  test("a seal passes a literal that a key Val holds on as an entry the Val sealed", () => {
-    type Mode = Val<"RecordSealedMode", "on" | "off">;
-    type Switches = Val.Record<"RecordSealedSwitches", Mode | "all", number>;
-    Val.Record.companion<Switches>().implSeal((switches, seal) => {
-      expectTypeOf(switches.on).toEqualTypeOf<number | undefined>();
-      // @ts-expect-error `Mode`'s seal did not run on the key
-      seal({ on: 1 });
-      return switches.all
-        ? seal(switches)
-        : seal([
-            [Val.of<Mode>("on"), 1],
-            ["all", 2],
-          ]);
     });
   });
 
@@ -3976,6 +3938,28 @@ describe("building", () => {
         Val.companion<Marker>()
           .implSeal((m: object, seal) => seal(m as SeedOf<Marker>))
           .build();
+      });
+
+      test("a seal may take an object whose keys are all optional, or `undefined`, but not `object`", () => {
+        // An interface fits no index signature, unlike a type alias.
+        interface Horizontal {
+          x?: number | undefined;
+        }
+        interface Vertical {
+          y?: number | undefined;
+        }
+        type Point = Val<"OptionalPoint", { x: number | undefined; y: number | undefined }>;
+        const point = Val.companion<Point>();
+        point.implSeal((v: { x?: number | undefined } | undefined, seal) =>
+          seal({ x: v?.x, y: 0 }),
+        );
+        point.implSeal((v: Horizontal, seal) => seal({ x: v.x, y: 0 }));
+        // The two share no key.
+        point.implSeal((v: Horizontal | Vertical, seal) => seal({ x: 0, y: 0, ...v }));
+        // @ts-expect-error `object` beside one reads each value as `any`
+        point.implSeal((v: Horizontal | object, seal) => seal(v as Point));
+        // @ts-expect-error nor beside `undefined`
+        point.implSeal((v: object | undefined, seal) => seal(v as Point));
       });
     });
 
