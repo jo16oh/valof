@@ -480,6 +480,9 @@ function scan(
           }
         }
         members.push(...implMembers(init, id.name, bound, objects, lines));
+        for (const { owner, key } of suppliedReads(init, id.name, bound, objects)) {
+          collect(reads, owner, key);
+        }
         break;
       }
       case "CallExpression": {
@@ -884,6 +887,75 @@ function implMembers(
     current = receiver;
   }
   return [...found.values()];
+}
+
+/**
+ * The keys that each member step's function reads off its parameter, under the companion that
+ * registers them: `.impl(({ renamed }) => …)`, or `.impl((supplied) => … supplied.renamed …)`. A
+ * variant's step reads that variant's.
+ */
+function suppliedReads(
+  node: Node,
+  companion: string,
+  bound: Bindings,
+  objects: ReadonlyMap<string, Node>,
+): { owner: string; key: string }[] {
+  const found: { owner: string; key: string }[] = [];
+  let current: Node = node;
+  while (current.type === "CallExpression" && current.callee.type === "MemberExpression") {
+    const { name, receiver } = stepOf(current.callee);
+    const variant = variantOf(receiver);
+    const next = variant?.builder ?? receiver;
+    const index = name === null ? undefined : MEMBER_STEPS.get(name);
+    const passed = index === undefined ? undefined : current.arguments[index];
+    if (passed && fromRoot(next, bound) !== undefined) {
+      const owner = variant ? `${companion}.${variant.variant}` : companion;
+      const fn = passed.type === "Identifier" ? objects.get(passed.name) : passed;
+      found.push(...parameterKeys(fn).map((key) => ({ owner, key })));
+    }
+    current = next;
+  }
+
+  return found;
+}
+
+/**
+ * The keys a function reads off its first parameter: destructured, or as `parameter.key`. A rest
+ * element, `{ seal, ...rest }`, is read as the parameter is.
+ */
+function parameterKeys(fn: Node | undefined): string[] {
+  const [parameter] = paramsOf(fn);
+  const rest =
+    parameter?.type === "ObjectPattern"
+      ? parameter.properties.find((one) => one.type === "RestElement")?.children[0]
+      : parameter;
+  const keys = parameter ? patternKeys(parameter) : [];
+  if (!fn || rest?.type !== "Identifier") return keys;
+
+  const { name } = rest;
+  const isParameter = (one: Node | null): boolean =>
+    one?.type === "Identifier" && one.name === name;
+  const walk = (one: Node): string[] => {
+    const own =
+      one.type === "MemberExpression" && isParameter(one.object)
+        ? [keyName(one.property, one.computed)]
+        : one.type === "VariableDeclarator" && isParameter(one.init)
+          ? patternKeys(one.id)
+          : [];
+
+    return [...own.filter((key) => key !== undefined), ...one.children.flatMap(walk)];
+  };
+
+  return [...keys, ...walk(fn)];
+}
+
+/** The keys an object pattern names, and none for any other node. */
+function patternKeys(pattern: Node): string[] {
+  if (pattern.type !== "ObjectPattern") return [];
+
+  return pattern.properties.flatMap((one) =>
+    one.type === "Property" ? (keyName(one.key, one.computed) ?? []) : [],
+  );
 }
 
 /** Each set of keys under its name. */
