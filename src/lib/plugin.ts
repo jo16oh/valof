@@ -14,6 +14,7 @@ import type {
   Invalid,
   NonFn,
   Passes,
+  Prior,
   Same,
   Sync,
   Unsealed,
@@ -97,8 +98,6 @@ export interface StateOf<
 
 export type None = Record<never, never>;
 
-export type Step = "implSeal" | "implCreate" | "impl" | "implTrait" | "implAssoc";
-
 // What a plugin's steps registered. `sealed`, `input` and `create` are as in `BuilderState`.
 export interface Additions {
   sealed: unknown;
@@ -110,6 +109,7 @@ export interface Additions {
   assoc: unknown;
   raw: unknown;
   traits: unknown;
+  // `"implSeal"`, `"implCreate"`, and `"members"` for every other step.
   steps: unknown;
 }
 
@@ -219,7 +219,8 @@ export type Supplied<S extends BuilderState, A extends Additions> = Gates<
   S,
   A["sealed"],
   A["input"]
->[S["kind"]] & { create: A["create"] };
+>[S["kind"]] & { create: A["create"] } & Prior<S["val"], A["members"], A["assoc"]> &
+  A["raw"];
 
 /** The steps a plugin takes, each as on the builder. */
 // No conditional type here reads `S`. A plugin is written before `S` is known, and TypeScript
@@ -300,13 +301,13 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
         >;
       }
     : Invalid<"`implCreate` comes before the members, and comes once">;
-  /** Adds members that take the Val first. The companion's own `impl` stays available. */
+  /** Adds members that take the Val first. */
   // oxlint-disable-next-line no-explicit-any -- as in `CompanionMembers`
   impl: <M extends { [key: string]: ((value: S["val"], ...rest: any[]) => unknown) | NonFn }>(
     fns: (
       supplied: NoInfer<Supplied<S, A>>,
     ) => Grown<NamesIn<A>, M> & Arity<M> & ThisType<undefined>,
-  ) => Steps<S, Put<A, { members: A["members"] & M; steps: A["steps"] | "impl" }>>;
+  ) => Steps<S, Put<A, { members: A["members"] & M; steps: A["steps"] | "members" }>>;
   /** Implements a trait the Val declares. */
   implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, S["val"]>>(
     trait: [keyof MembersOf<Tr> & NamesIn<A>] extends [never]
@@ -320,7 +321,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
       {
         members: A["members"] & Unbound<MembersOf<Tr>, S["val"]>;
         traits: A["traits"] | NamesOf<Tr>;
-        steps: A["steps"] | "implTrait";
+        steps: A["steps"] | "members";
       }
     >
   >;
@@ -329,7 +330,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
     fns: (
       supplied: NoInfer<Supplied<S, A>>,
     ) => Grown<NamesIn<A>, M> & LooseArity<M> & ThisType<undefined>,
-  ) => Steps<S, Put<A, { assoc: A["assoc"] & M; steps: A["steps"] | "implAssoc" }>>;
+  ) => Steps<S, Put<A, { assoc: A["assoc"] & M; steps: A["steps"] | "members" }>>;
   /** Applies another plugin. */
   use: <B extends Additions>(
     plugin: Plugin<
@@ -394,12 +395,6 @@ export type Pluggable<
         : Invalid<"a name this plugin adds is taken, or reserved by the library">
       : Invalid<"a plugin that registers `create` comes before the members, and `create` comes once">
     : Invalid<"a plugin that registers the seal comes first, and the seal comes once">;
-
-// The steps a builder records for a plugin. `impl` is recorded as `implAssoc`, which ends the first
-// half of the chain and leaves `impl` available.
-export type StepsOf<B extends Additions> =
-  | Extract<B["steps"], Exclude<Step, "impl">>
-  | ("impl" extends B["steps"] ? "implAssoc" : never);
 
 // What a function takes, or `P` where none is registered.
 export type InputOf<F, P> = F extends (value: infer I, ...rest: never[]) => unknown ? I : P;
