@@ -74,7 +74,7 @@ import {
   type Primitive,
   type Registered as Steps,
   type Synchronous,
-  type ReadsAny,
+  type OfPayload,
   type Takes,
   type UnpatchablePhantom,
   type UnpatchableKeys,
@@ -571,21 +571,13 @@ type VariantSealImpl<E extends AnyEnum, N extends keyof VariantsOf<E>> = (
 ) => unknown;
 
 /**
- * The seal's parameter may be wider than the payload, so a schema library can validate it, but
- * not so wide that it accepts a wire format. `S` is the seal the step expects. See `Val`'s
- * `implSeal`.
+ * Checks the seal passed to `.implSeal`. `S` is the seal the step expects. See `CheckedSeal` in
+ * `val.ts`.
  */
 type CheckedSeal<S extends (...args: never[]) => unknown, A extends readonly unknown[], R> = ((
   ...args: A
 ) => R) extends S
-  ? Synchronous<
-      R,
-      [string] extends [A[0]]
-        ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
-        : ReadsAny<A[0]> extends true
-          ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
-          : unknown
-    >
+  ? Synchronous<R, OfPayload<A, Parameters<S>[0]>>
   : // See `CheckedSeal` in `val.ts`.
     (
       ...args: Parameters<S>
@@ -897,9 +889,7 @@ type EnumSeal<E extends AnyEnum, VM, F> = {
    * enum's seal runs first, and its return is what this returns. Without one, the return is the
    * variants' seals' returns, as a union.
    */
-  seal: [F] extends [undefined]
-    ? (payload: Exclusive<E>) => Dispatched<E, VM>
-    : (value: F extends (value: infer V, ...rest: never[]) => unknown ? V : never) => Returned<F>;
+  seal: (payload: Exclusive<E>) => [F] extends [undefined] ? Dispatched<E, VM> : Returned<F>;
 };
 
 type EnumCreate<E extends AnyEnum, VM, F, C> = [C] extends [undefined]
@@ -1012,9 +1002,7 @@ export type VariantSteps<
       : {
           /**
            * Replaces this variant's seal. It takes the payload with its tag, and the seal it
-           * receives brands the payload and copies it. Its parameter may be wider than the payload,
-           * so a schema library can validate it. It may not accept a string. Decode a wire format
-           * before sealing.
+           * receives brands the payload and copies it.
            */
           implSeal: "create" extends S
             ? (seal: "write `implSeal` before `implCreate`") => EnumBuilder<E, O, VM, M, N>
@@ -1142,9 +1130,8 @@ export type EnumBuilder<
              * variant and runs that variant's seal. A variant's own `seal`, `create` and `patch` do
              * not pass through it.
              *
-             * This is the place to check a payload that has not been validated, such as an object
-             * from `JSON.parse`. Its parameter may be wider than the payload, so a schema library
-             * can validate it, but may not accept a string.
+             * To check data from outside, add an `.implAssoc` member that validates it and calls
+             * `seal`.
              */
             implSeal: "implCreate" extends D
               ? (
