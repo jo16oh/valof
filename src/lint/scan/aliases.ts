@@ -129,8 +129,8 @@ function valName(typeName: Node, bound: Bindings): string | undefined {
   if (typeName.type === "Identifier") return typeName.name;
   if (typeName.type !== "TSQualifiedName") return undefined;
   const { left, right } = typeName;
-  // `Val.Record<…>` declares a Val.
-  if (collectionOf(typeName, bound)) return (left as { name: string }).name;
+  const record = Bindings.recordValOf(bound, typeName);
+  if (record !== undefined) return record;
   if (left.type !== "Identifier" || !Bindings.hasNamespace(bound, left.name)) return undefined;
   // Qualified by a namespace import, so the name is already the exporting module's own.
   return right.type === "Identifier" ? right.name : undefined;
@@ -173,15 +173,11 @@ function valAliases(program: Node, file: FilePath, bound: Bindings, lines: Lines
     const kind = Bindings.originalName(bound, named);
     const declared = { file, alias: id.name, ref: Bindings.refOf(bound, file, id.name, undefined) };
     if (kind === "Val") {
-      // A record's value type is its third argument.
-      readonlyWritten.push(...readonlyIn(params[collectionOf(typeName, bound) ? 2 : 1], lines));
+      readonlyWritten.push(...readonlyIn(params[1], lines));
       aliases.push(
         Alias.seal({
           ...declared,
-          // A record's third argument is its value type, not a trait.
-          traits: collectionOf(typeName, bound)
-            ? []
-            : traitNames(params[2], file, bound, locals, lines),
+          traits: traitNames(params[2], file, bound, locals, lines),
         }),
       );
     } else if (kind === "Trait") {
@@ -397,7 +393,10 @@ function readonlyIn(payload: Node | undefined, lines: Lines): ReadonlyWritten[] 
     if (!inside) return;
     if (inside.type === "TSTypeLiteral") {
       for (const member of inside.members) {
-        if (member.type === "TSPropertySignature" && member.readonly) {
+        if (
+          (member.type === "TSPropertySignature" || member.type === "TSIndexSignature") &&
+          member.readonly
+        ) {
           report(member.start, "readonly");
         }
         visit(annotationOf(member) ?? undefined);
@@ -413,6 +412,10 @@ function readonlyIn(payload: Node | undefined, lines: Lines): ReadonlyWritten[] 
       inside.types.forEach(visit);
     } else if (inside.type === "TSTypeReference" && inside.typeName.type === "Identifier") {
       const { name } = inside.typeName;
+      if (name === "Record") {
+        visit(typeParams(inside.typeArguments)[1]);
+        return;
+      }
       if (name !== "Readonly" && name !== "ReadonlyArray") return;
       report(inside.start, name);
       typeParams(inside.typeArguments).forEach(visit);
@@ -420,16 +423,4 @@ function readonlyIn(payload: Node | undefined, lines: Lines): ReadonlyWritten[] 
   };
   visit(payload);
   return found;
-}
-
-/** Whether a type reference is `Val.Record`. */
-function collectionOf(typeName: Node, bound: Bindings): boolean {
-  if (typeName.type !== "TSQualifiedName") return false;
-  const { left, right } = typeName;
-  return (
-    left.type === "Identifier" &&
-    right.type === "Identifier" &&
-    right.name === "Record" &&
-    Bindings.originalName(bound, left.name) === "Val"
-  );
 }
