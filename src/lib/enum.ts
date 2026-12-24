@@ -620,10 +620,10 @@ type Unpatched<O extends Options, N> =
   | UnpatchableKeys<O[number]>
   | UnpatchableKeys<OptionsOf<O[number], N>>;
 
-/** The names hidden on variant `N`: those its own `option` hides, and the enum's `create`. */
+/** The names hidden on variant `N`: those its own `option` hides, and the enum's `create` and `fromRaw`. */
 type HiddenOn<O extends Options, N> =
   | HiddenBy<OptionsOf<O[number], N>>
-  | (HiddenBy<O[number]> & "create");
+  | (HiddenBy<O[number]> & ("create" | "fromRaw"));
 
 /** What one variant's builder state holds under `` `${N}:${K}` ``, or `D` where nothing does. */
 type At<VM, N extends string, K extends string, D = undefined> = `${N}:${K}` extends keyof VM
@@ -663,7 +663,7 @@ type CreateMethod<E extends AnyEnum, N extends keyof VariantsOf<E>, C, R> = [C] 
  * The seal takes the tag, which `create` writes. `patch` cannot reach it, the way `Unpatchable`
  * excludes a key from `patch`.
  *
- * {@link Private} removes `seal`, `create` or one of the variant's own members. `create`
+ * {@link Private} removes `seal`, `fromRaw`, `create` or one of the variant's own members. `create`
  * may be the default one or one `.implCreate` registered.
  *
  * What the seal produces arrives as `R` rather than being read off `F` at each member: one
@@ -714,7 +714,7 @@ type VariantPatch<E extends AnyEnum, N extends keyof VariantsOf<E>, R, U> = {
 type VariantPrior<E extends AnyEnum, VM, N extends keyof VariantsOf<E> & string> = Prior<
   VariantOf<E, N>,
   At<VM, N, "members", Record<never, never>>,
-  At<VM, N, "assoc", Record<never, never>>
+  At<VM, N, "assoc", Record<never, never>> & At<VM, N, "raw", Record<never, never>>
 >;
 
 /**
@@ -744,7 +744,7 @@ export type Frame<
   Sealed<E, N, At<VM, N, "seal">>,
   At<VM, N, "create">,
   At<VM, N, "members", Record<never, never>>,
-  At<VM, N, "assoc", Record<never, never>>
+  At<VM, N, "assoc", Record<never, never>> & At<VM, N, "raw", Record<never, never>>
 >;
 
 // Why `build` rejects the chain: a trait that the enum, or a variant on its own, declares and does not
@@ -918,7 +918,8 @@ export type Unimplemented<Tr, Done, N = TraitNames<Tr>> = N extends Done
 /** The names one variant's members and `implAssoc` took, which a later step may not take again. */
 type VariantNames<VM, N extends string> =
   | keyof At<VM, N, "members", Record<never, never>>
-  | keyof At<VM, N, "assoc", Record<never, never>>;
+  | keyof At<VM, N, "assoc", Record<never, never>>
+  | keyof At<VM, N, "raw", Record<never, never>>;
 
 /** What `seal` on the enum hands back once it selects a variant: that variant's seal's return. */
 type Dispatched<E extends AnyEnum, VM> = {
@@ -993,7 +994,7 @@ export type VariantAdded<N extends string, B extends Additions> = {
   [K in `${N}:members`]: [Extract<B["steps"], "members">] extends [never] ? unknown : B["members"];
 } & {
   [K in `${N}:assoc`]: [Extract<B["steps"], "members">] extends [never] ? unknown : B["assoc"];
-};
+} & { [K in `${N}:raw`]: B["raw"] };
 
 /**
  * One variant's steps on the builder, `.Circle.implSeal(…)`: the steps `Val.companion` takes, in
