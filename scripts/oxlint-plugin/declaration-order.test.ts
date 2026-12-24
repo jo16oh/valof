@@ -47,7 +47,7 @@ new RuleTester({ languageOptions: { sourceType: "module", parserOptions: { lang:
         "const E = Enum.companion<E>().build();",
         "type R = Trait<'R', {}>;",
         "const R = Trait.companion<R>().build();",
-        "type M = Val.Record<'M', string, number>;",
+        "type M = Val.Record<'M', { [key: string]: number }>;",
         "const M = Val.Record.companion<M>().build();",
       ].join("\n"),
       // The type follows its companion: exported alone, it still sorts with a helper.

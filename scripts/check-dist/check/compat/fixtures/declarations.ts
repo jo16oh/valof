@@ -114,7 +114,7 @@ declare function sealing<V, O>(): (
 export type Name = Val<"Name", { text: string }>;
 export const Name = Val.companion<Name>().implSeal(sealing()).build();
 export const named = Name.seal({ text: "a" });
-export type Prices = Val.Record<"Prices", string, number>;
+export type Prices = Val.Record<"Prices", { [key: string]: number }>;
 export const Prices = Val.Record.companion<Prices>().implSeal(sealing()).build();
 export const priced = Prices.fromEntries([["a", 1]]);
 export type Titled = Val<"Titled", { id: string }, Greetable>;
