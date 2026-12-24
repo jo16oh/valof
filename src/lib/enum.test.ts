@@ -694,6 +694,10 @@ describe("implAssoc", () => {
       Enum.companion<Coin>()
         .impl(() => ({ value: (c) => c.n }))
         // @ts-expect-error this name is already taken
+        .impl(() => ({ value: (c: Coin) => c.n }));
+      Enum.companion<Coin>()
+        .impl(() => ({ value: (c) => c.n }))
+        // @ts-expect-error this name is already taken
         .implAssoc(() => ({ value: () => 1 }));
       // @ts-expect-error a trait the enum declares answers to this name
       Enum.companion<Coin>().implAssoc(() => ({ named: () => 1 }));
@@ -755,6 +759,10 @@ describe("implAssoc", () => {
         .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
         // @ts-expect-error this name is already taken
         .Circle.implAssoc(() => ({ diameter: () => 1 }));
+      Enum.companion<Shape>()
+        .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
+        // @ts-expect-error this name is already taken
+        .Circle.impl(() => ({ diameter: (c: VariantOf<Shape, "Circle">) => c.r }));
       // @ts-expect-error `seal` is the library's
       Enum.companion<Shape>().Circle.implAssoc(() => ({ seal: () => 1 }));
     });
@@ -1073,7 +1081,9 @@ describe("traits", () => {
         // The message is the parameter type, so passing the literal is what pins the wording.
         Enum.companion<Cmd>()
           .implTrait(Describable, () => ({ describe: (c) => c.id }))
-          .impl(() => ({ describe: "a trait the enum declares answers to this name" }))
+          .impl(() => ({
+            describe: null! as Invalid<"a trait the enum declares answers to this name">,
+          }))
           .build();
       });
 
@@ -2411,6 +2421,20 @@ describe("the order of the steps", () => {
     expectTypeOf(sealed).not.toHaveProperty("Square");
   });
 
+  test("a step that returns no member takes no name", () => {
+    const Empty = Enum.companion<Shape>()
+      .Circle.impl(() => ({}))
+      .Circle.implAssoc(() => ({}))
+      .Circle.impl(() => ({ area: (c) => c.r }))
+      .impl(() => ({}))
+      .implAssoc(() => ({}))
+      .impl(() => ({ tag: (s) => s._tag }))
+      .build();
+    const circle = Empty.Circle.create({ r: 2 });
+
+    expect([Empty.Circle.area(circle), Empty.tag(circle)]).toEqual([2, "Circle"]);
+  });
+
   test("a variant named `dyn` keeps its frame beside the enum's `dyn`", () => {
     type Named = Trait<"DynNamed", { id: string }, { named: (self: Self) => string }>;
     const Named = Trait.companion<Named>().build();
@@ -2423,27 +2447,51 @@ describe("the order of the steps", () => {
     expect(Slot.dyn<Named>(slot).named()).toBe("a");
   });
 
-  test("`impl` is written once, and `implTrait` may follow it", () => {
-    type Labelled = Trait<"Labelled", { at: number }, { label: (self: Self) => string }>;
+  test("a step's function receives the members registered before it, the union's or the variant's", () => {
+    type Labelled = Trait<"PriorLabelled", { at: number }, { label: (self: Self) => string }>;
     const Labelled = Trait.companion<Labelled>().build();
-    type Tile = Enum<"Tile", { Floor: Record<never, never>; Wall: Record<never, never> }, Labelled>;
-    const implemented = Enum.companion<Tile>()
-      .Wall.impl(() => ({ solid: (_w) => true }))
-      .impl(() => ({ at: (t) => t.at }));
-    const Tile = implemented
-      .implTrait(Labelled, () => ({ label: (t) => `${t._tag} ${t.at}` }))
+    type Solid = Trait<"PriorSolid", { firm: boolean }, { solid: (self: Self) => string }>;
+    const Solid = Trait.companion<Solid>().build();
+    type Tile = Enum<"PriorTile", { Floor: { wet: boolean }; Wall: Solid }, Labelled>;
+    const Tile = Enum.companion<Tile>()
+      .Wall.implAssoc(({ create }) => ({ put: (at: number) => create({ at, firm: true }) }))
+      .Wall.impl(({ put }) => ({ moved: (w, by: number) => put(w.at + by) }))
+      .Wall.implTrait(Solid, ({ moved }) => ({ solid: (w) => `solid${moved(w, 1).at}` }))
+      .Wall.impl(({ moved, solid }) => ({ far: (w) => solid(moved(10)(w)) }))
+      .implAssoc(({ seal }) => ({ dry: (at: number) => seal({ _tag: "Floor", wet: false, at }) }))
+      .impl(({ dry }) => ({ under: (t) => dry(t.at - 1) }))
+      .implTrait(Labelled, ({ under }) => ({ label: (t) => `over ${under(t).at}` }))
+      .impl(({ label, under }) => ({ deep: (t, end: string) => label(under(t)) + end }))
+      .implAssoc(({ deep, dry }) => ({ sunk: (at: number) => deep("!")(dry(at)) }))
       .build();
-    const wall = Tile.Wall.create({ at: 2 });
+    const wall = Tile.Wall.put(2);
 
-    expectTypeOf(implemented).not.toHaveProperty("impl");
-    expect([Tile.at(wall), Tile.Wall.solid(wall), Tile.label(wall)]).toEqual([2, true, "Wall 2"]);
+    expectTypeOf(wall).toEqualTypeOf<VariantOf<Tile, "Wall">>();
+    expectTypeOf(Tile.sunk).toEqualTypeOf<(at: number) => string>();
+    expect([Tile.Wall.far(wall), Tile.deep(wall, "?"), Tile.sunk(9)]).toEqual([
+      "solid13",
+      "over 0?",
+      "over 7!",
+    ]);
+    expect([Tile.dyn<Labelled>(wall).label(), Tile.Wall.dyn<Solid>(wall).solid()]).toEqual([
+      "over 1",
+      "solid3",
+    ]);
+
+    Enum.companion<Shape>()
+      .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
+      // @ts-expect-error a variant's member is not the union's
+      .impl(({ diameter }) => ({ wide: () => diameter }));
+    Enum.companion<Shape>()
+      .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
+      // @ts-expect-error a member of another variant
+      .Square.impl(({ diameter }) => ({ wide: () => diameter }));
   });
 
-  test("a variant's steps follow `Val`'s order, each once", () => {
+  test("a variant's steps follow `Val`'s order, its seal and `create` once", () => {
     const sealed = Enum.companion<Shape>().Circle.implSeal((c, seal) => seal(c));
     expectTypeOf(sealed.Circle).not.toHaveProperty("implSeal");
     const implemented = sealed.Circle.impl(() => ({ diameter: (c) => c.r * 2 }));
-    expectTypeOf(implemented.Circle).not.toHaveProperty("impl");
     expectTypeOf(implemented.Circle).not.toHaveProperty("implCreate");
     // Another variant's steps stay open.
     expectTypeOf(implemented.Square).toHaveProperty("implSeal");
