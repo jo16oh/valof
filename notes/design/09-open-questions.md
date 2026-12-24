@@ -132,6 +132,9 @@
       longer declare a shared key, nor a payload a key its traits declare (§15.2 "4. Shared fields work", §15.1 "Vals
       bring in the shape too"). The declaration reports the key instead of TS2456. `Node.seal({ _tag: "Leaf", … })`
       passes with the trait's `Rec` field written only in the shape (probe)
+    - **Still open (2026-12-24):** where a variant's trait and the enum's trait both require the same field, and it holds
+      `Rec<Enum>`, the enum's declaration is circular (TS2456). With a different field name in each trait, the declaration
+      passes
 
 - [x] ~~**What the third type hunt (2026-11-18, over the whole surface on feat/seal-record-param) found.**~~ Closed, 2026-11-18. The first three are fixed in the PR that records them:
   - **A record's seal took an `undefined` value.** `?` in `Collected` adds `undefined` to an index signature, so
