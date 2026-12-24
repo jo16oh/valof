@@ -144,7 +144,8 @@ function registers(callee: Node, name: string): boolean {
   const before = unparenthesized(callee.object);
   if (before?.type !== "CallExpression") return false;
 
-  const fn = unparenthesized(before.arguments[0]);
+  const step = before.callee.type === "MemberExpression" ? stepOf(before.callee).name : null;
+  const fn = unparenthesized(before.arguments[SEALING_STEPS.get(step ?? "") ?? -1]);
   const body = fn?.type === "ArrowFunctionExpression" ? unparenthesized(fn.body) : undefined;
   const named =
     body?.type === "ObjectExpression" &&
