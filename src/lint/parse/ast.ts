@@ -73,6 +73,8 @@ export type Node = Enum<
     FunctionExpression: { params: Rec<Node>[]; body: Rec<Node> | null };
     /** `id` is `null` for `export default function () {}`. */
     FunctionDeclaration: { id: Rec<Node> | null; params: Rec<Node>[]; body: Rec<Node> | null };
+    BinaryExpression: { operator: string };
+    LogicalExpression: { operator: string };
     BlockStatement: {};
     ReturnStatement: { argument: Rec<Node> | null };
     AssignmentPattern: {};
@@ -336,6 +338,10 @@ function build(
         params: raw.params.map(at),
         body: maybe(raw.body),
       });
+    case "BinaryExpression":
+      return Node.BinaryExpression.create.nocopy({ ...shared, operator: raw.operator });
+    case "LogicalExpression":
+      return Node.LogicalExpression.create.nocopy({ ...shared, operator: raw.operator });
     case "BlockStatement":
       return Node.BlockStatement.create.nocopy(shared);
     case "ReturnStatement":
