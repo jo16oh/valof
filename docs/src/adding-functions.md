@@ -98,6 +98,9 @@ as the one passed to `.impl`, so its members can build the Val. A member that bu
 constructor. See
 [Define other constructors with `implAssoc`](custom-constructors.md#define-other-constructors-with-implassoc).
 
+To add the same functions to several companions, with `.impl` or `.implAssoc`, write a
+[plugin](plugins.md).
+
 ## Hide a member
 
 `.option<Private<K>>()` removes the member `K` from the companion. A later step still receives it:

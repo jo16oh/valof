@@ -11,6 +11,7 @@
   - [Custom Constructors and Invariants](custom-constructors.md)
 - [Enums](enums.md)
 - [Traits](traits.md)
+- [Plugins](plugins.md)
 - [Other Functions](utilities.md)
 - [Linting](linting.md)
 - [Patterns](patterns.md)
