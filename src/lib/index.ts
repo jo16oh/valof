@@ -13,3 +13,5 @@ export type { VariantOf } from "./variant-of.ts";
 export { Trait } from "./trait.ts";
 
 export type { Dyn, Final, Impl, Self } from "./trait.ts";
+
+export { createPlugin } from "./plugin.ts";
