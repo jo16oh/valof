@@ -504,7 +504,7 @@ type Tagged<E extends AnyEnum, N extends keyof VariantsOf<E>> = DeepReadonly<
 >;
 
 /**
- * A tagged payload of any one variant, which `seal` on the enum reads the variant from.
+ * A tagged payload of any one variant `E` holds. `seal` on the enum reads the variant from the tag.
  */
 export type SealedPayload<E extends AnyEnum> = {
   [N in HeldTags<E>]: Tagged<E, N>;
