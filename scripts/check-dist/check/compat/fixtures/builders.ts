@@ -11,7 +11,9 @@ import {
   schema,
   type Final,
   type Impl,
+  type Private,
   type Self,
+  type Unpatchable,
 } from "valof";
 
 export type Greetable = Trait<
@@ -102,6 +104,16 @@ export const Pet = petUsed.build();
 export const variantUsed = enumStart.Circle.use(named);
 export const enumUsed = variantUsed.use((b) => b.implAssoc(() => ({ two: () => 2 }))).use(greets);
 export const Used = enumUsed.build();
+export const restricted = createPlugin<{ readonly name: string }>()((b) =>
+  b.option<Private<"seal"> | Unpatchable<"name">>(),
+);
+export const petOption = Val.companion<Pet>().option<Private<"seal"> | Unpatchable<"name">>();
+export const petRestricted = Val.companion<Pet>().use(restricted);
+export const PetRestricted = petRestricted.build();
+export const scoresOption = Val.Record.companion<Scores>().option<Private<"create">>();
+export const variantOption = enumStart.Circle.option<Private<"create"> | Unpatchable<"r">>();
+export const enumOption = variantOption.use(greets).option<Private<"seal"> | Unpatchable<"name">>();
+export const Restricted = enumOption.build();
 export const petNoseal = Val.companion<Pet>().use((b) =>
   b.implCreate.noseal(() => ({ name: "Tama" })),
 );

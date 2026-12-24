@@ -207,13 +207,207 @@ describe("a Val's `use`", () => {
   });
 
   test("`Private` hides what a plugin registered", () => {
-    const User = Val.companion<User, [Private<"seal" | "create">]>()
+    const User = Val.companion<User>()
+      .option<Private<"seal" | "create">>()
       .use((b) => b.implCreate(() => ada).implAssoc(({ create }) => ({ make: () => create() })))
       .build();
 
     expect(User.make()).toEqual(ada);
     expectTypeOf(User).not.toHaveProperty("seal");
     expectTypeOf(User).not.toHaveProperty("create");
+  });
+});
+
+describe("a plugin's `option`", () => {
+  const identified = createPlugin<{ readonly id: string }>()((b) =>
+    b.option<Private<"seal"> | Unpatchable<"id">>().implAssoc(({ seal }) => ({ remake: seal })),
+  );
+
+  test("hides a name and restricts `patch`, together with the chain's own options", () => {
+    const User = Val.companion<User>()
+      .implCreate(() => ada)
+      .use(identified)
+      .impl(({ patch }) => ({
+        renamed: (self, name: string) =>
+          patch(self, (d) => {
+            d.name = name;
+          }),
+        moved: (self) =>
+          patch(self, (d) => {
+            // @ts-expect-error `id` is `Unpatchable`
+            d.id = "2";
+          }),
+      }))
+      .option<Private<"create"> | Unpatchable<"name">>()
+      .build();
+
+    expect(User.renamed(User.remake(ada), "Grace")).toEqual({ id: "1", name: "Grace" });
+    expectTypeOf(User).not.toHaveProperty("seal");
+    expectTypeOf(User).not.toHaveProperty("create");
+    User.patch(User.remake(ada), (d) => {
+      // @ts-expect-error the plugin's key
+      d.id = "2";
+      // @ts-expect-error and the chain's
+      d.name = "";
+    });
+  });
+
+  test("comes before the plugin's seal, and hides the plugin's own member", () => {
+    const tidied = createPlugin<{ readonly name: string }>()((b) =>
+      b
+        .option<Private<"seal">>()
+        .implSeal((value, seal) => ok(seal(value)))
+        .impl(() => ({ initial: (self) => self.name.slice(0, 1) }))
+        .option<Private<"initial">>()
+        .impl(({ initial }) => ({ badge: (self) => `${initial(self)}.` })),
+    );
+    const User = Val.companion<User>().use(tidied).build();
+
+    expect(User.badge(Val.of<User>(ada))).toBe("A.");
+    expectTypeOf(User).not.toHaveProperty("initial");
+    expectTypeOf(User).not.toHaveProperty("seal");
+  });
+
+  test("a nested plugin's options reach the companion", () => {
+    const outer = createPlugin<{ readonly id: string }>()((b) =>
+      b.use(identified).option<Private<"remake">>(),
+    );
+    const User = Val.companion<User>().use(outer).build();
+
+    expectTypeOf(User).not.toHaveProperty("seal");
+    expectTypeOf(User).not.toHaveProperty("remake");
+    User.patch(Val.of<User>(ada), (d) => {
+      d.name = "Grace";
+      // @ts-expect-error `id` is `Unpatchable`
+      d.id = "2";
+    });
+  });
+
+  test("restricts the `patch` that the plugin's later steps and nested plugins receive", () => {
+    Val.companion<User>().use((b) =>
+      b
+        .option<Unpatchable<"id">>()
+        .impl(({ patch }) => ({
+          a: (self) =>
+            patch(self, (d) => {
+              d.name = "";
+              // @ts-expect-error `id` is `Unpatchable`
+              d.id = "";
+            }),
+        }))
+        .use((c) =>
+          c.impl(({ patch }) => ({
+            b: (self) =>
+              patch(self, (d) => {
+                d.name = "";
+                // @ts-expect-error same
+                d.id = "";
+              }),
+          })),
+        ),
+    );
+  });
+
+  test("hides `fromRaw`, before and after the plugin that registers it", () => {
+    const Id = {
+      "~standard": { version: 1, vendor: "test", validate: (value: unknown) => ({ value }) },
+    } as Parameters<typeof schema<never, typeof ada, typeof ada>>[0];
+    const noRaw = createPlugin()((b) => b.option<Private<"fromRaw">>());
+
+    expectTypeOf(Val.companion<User>().use(schema(Id)).build()).toHaveProperty("fromRaw");
+    expectTypeOf(Val.companion<User>().use(noRaw).use(schema(Id)).build()).not.toHaveProperty(
+      "fromRaw",
+    );
+    expectTypeOf(Val.companion<User>().use(schema(Id)).use(noRaw).build()).not.toHaveProperty(
+      "fromRaw",
+    );
+  });
+
+  test("applies to a record, to an enum, and to one variant alone", () => {
+    const kept = createPlugin<unknown, "val" | "record" | "enum">()((b) =>
+      b.option<Private<"create">>(),
+    );
+    const Scores = Val.Record.companion<Scores>()
+      .use(kept)
+      .implCreate(() => [])
+      .build();
+    expectTypeOf(Scores).not.toHaveProperty("create");
+
+    const Whole = Enum.companion<Shape>().use(kept).build();
+    expectTypeOf(Whole.Circle).not.toHaveProperty("create");
+    expectTypeOf(Whole.Square).not.toHaveProperty("create");
+
+    const fixed = createPlugin<{ readonly r: number }>()((b) =>
+      b.use(kept).option<Unpatchable<"r">>(),
+    );
+    const One = Enum.companion<Shape>().Circle.use(fixed).build();
+    expectTypeOf(One.Circle).not.toHaveProperty("create");
+    expect(One.Square.create({ side: 1 })).toEqual({ _tag: "Square", side: 1 });
+    One.Circle.patch(One.Circle.seal({ _tag: "Circle", r: 1 }), (d) => {
+      // @ts-expect-error `r` is `Unpatchable`
+      d.r = 2;
+    });
+  });
+
+  test("a plugin on an enum or a variant hides its own member, beside the chain's options", () => {
+    const own = createPlugin<unknown, "val" | "enum">()((b) =>
+      b.implAssoc(() => ({ inner: () => 1 })).option<Private<"inner">>(),
+    );
+    const Whole = Enum.companion<Shape>().option<Private<"seal">>().use(own).build();
+    const Part = Enum.companion<Shape>().Circle.use(own).build();
+
+    expectTypeOf(Whole).not.toHaveProperty("inner");
+    expectTypeOf(Whole).not.toHaveProperty("seal");
+    expectTypeOf(Part.Circle).not.toHaveProperty("inner");
+  });
+
+  test("a plugin's option holds after it uses another plugin", () => {
+    const User = Val.companion<User>()
+      .use((b) => b.option<Private<"seal">>().use(result))
+      .build();
+    expectTypeOf(User).not.toHaveProperty("seal");
+  });
+
+  test("what is not an option, or names an unregistered member, is rejected in the plugin", () => {
+    createPlugin()((b) => {
+      // @ts-expect-error a name alone is not an option
+      b.option<"seal">();
+      // @ts-expect-error no step registered it
+      b.option<Private<"seal" | "missing">>();
+      // @ts-expect-error name an option
+      b.option();
+      // @ts-expect-error `&` keeps only the names both hold
+      b.option<Private<"seal" | "create"> & Private<"create">>();
+      // oxlint-disable-next-line no-explicit-any -- the case under test
+      type Loose = any;
+      // @ts-expect-error the option cannot be `any`
+      b.option<Loose>();
+      return b;
+    });
+  });
+
+  test("`use` rejects an option the type does not take", () => {
+    type Tag = Val<"PluginTag", { label: string }>;
+    const byId = createPlugin()((b) => b.option<Unpatchable<"id">>());
+    // @ts-expect-error a `Tag` has no `id`
+    Val.companion<Tag>().use(byId);
+    // @ts-expect-error nor does any variant
+    Enum.companion<Shape>().use((b) => b.option<Unpatchable<"id">>());
+
+    const sealed = createPlugin<unknown, "val" | "record">()((b) => b.option<Private<"seal">>());
+    // @ts-expect-error a record has no `seal`
+    Val.Record.companion<Scores>().use(sealed);
+    // @ts-expect-error the enum's `seal` reaches every variant
+    Enum.companion<Shape>().Circle.use(sealed);
+
+    type Named = Trait<"PluginOptionNamed", { name: string }, { label: (self: Self) => string }>;
+    const Named = Trait.companion<Named>().build();
+    type City = Val<"PluginCity", { id: string }, Named>;
+    const labelled = createPlugin<Impl<Named>>()((b) =>
+      b.implTrait(Named, () => ({ label: (self) => self.name })).option<Private<"label">>(),
+    );
+    // @ts-expect-error a trait's member stays on the companion, because `dyn` calls it
+    Val.companion<City>().use(labelled);
   });
 });
 
@@ -361,7 +555,8 @@ describe("`createPlugin`", () => {
     const exposing = createPlugin()((b) =>
       b.implAssoc(({ seal, create }) => ({ gates: () => ({ seal, create }) })),
     );
-    const User = Val.companion<User, [Private<"seal" | "create">]>()
+    const User = Val.companion<User>()
+      .option<Private<"seal" | "create">>()
       .implCreate(() => ada)
       .use(exposing)
       .build();
@@ -716,20 +911,27 @@ describe("a plugin is checked as the same steps by hand", () => {
   type Being = Enum<"PluginBeing", { Dog: { age: number }; Cat: { lives: number } }, Greet>;
 
   test("a recipe's parameter has no key the draft lacks", () => {
-    Val.companion<User, [Unpatchable<"id">]>().use((b) =>
-      b.impl(({ patch }) => ({
-        forge: (user) =>
-          // @ts-expect-error `id` is `Unpatchable`
-          patch(user, (d: { name: string; id?: string }) => {
-            d.id = "forged";
-          }),
-        curried: (user) =>
-          // @ts-expect-error nor does the recipe passed first
-          patch((d: { name: string; id?: string }) => {
-            d.id = "forged";
-          })(user),
-      })),
-    );
+    Val.companion<User>()
+      .option<Unpatchable<"id">>()
+      .use((b) =>
+        b.impl(({ patch }) => ({
+          forge: (user) =>
+            // @ts-expect-error a key the draft lacks, though optional
+            patch(user, (d: { name: string; id?: string }) => {
+              d.id = "forged";
+            }),
+          inferred: (user) =>
+            patch(user, (d) => {
+              // @ts-expect-error the draft the plugin receives has no `id`
+              d.id = "forged";
+            }),
+          curried: (user) =>
+            // @ts-expect-error nor does the recipe passed first
+            patch((d: { name: string; id?: string }) => {
+              d.id = "forged";
+            })(user),
+        })),
+      );
     Enum.companion<Shape>().Circle.use((b) =>
       b.impl(({ patch }) => ({
         retag: (circle) =>
@@ -1411,15 +1613,17 @@ describe("a variant's steps in a plugin", () => {
       .build();
     expect(Shape.Circle.grow(Shape.Circle.create({ r: 1 }))).toEqual({ _tag: "Circle", r: 2 });
 
-    Enum.companion<Shape, [Unpatchable<"r">]>().Circle.use((s) =>
-      s.impl(({ patch }) => ({
-        grow: (self) =>
-          patch(self, (d) => {
-            // @ts-expect-error `r` is `Unpatchable`
-            d.r = 1;
-          }),
-      })),
-    );
+    Enum.companion<Shape>()
+      .option<Unpatchable<"r">>()
+      .Circle.use((s) =>
+        s.impl(({ patch }) => ({
+          grow: (self) =>
+            patch(self, (d) => {
+              // @ts-expect-error `r` is `Unpatchable`
+              d.r = 1;
+            }),
+        })),
+      );
   });
 
   test("two plugins' members, and a wider seal by hand", () => {
