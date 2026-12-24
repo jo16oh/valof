@@ -7,6 +7,7 @@ import { pipe } from "../../shared/pipe/index.ts";
 import {
   keyName,
   Lines,
+  paramsOf,
   typeParams,
   unparenthesized,
   type Node,
@@ -36,6 +37,7 @@ import {
 } from "./chains.ts";
 import { directives, type Directive } from "./directives.ts";
 import { models, type Models } from "./models.ts";
+import { changedPayloads } from "./seals.ts";
 
 // The pieces a `Scan` is made of, for the rules to read off it.
 export { ImportMap } from "./bindings.ts";
@@ -200,6 +202,8 @@ export type Scan = Val<
     genericRecipes: Position[];
     /** Rest elements that copy a `patch` recipe's draft. */
     restDrafts: Position[];
+    /** Values an `implSeal` passes to `seal` in place of the one it receives. */
+    changedPayloads: Position[];
     /** Where each import and re-export from `valof/internal/*` names its module. */
     internalImports: Position[];
     /** Keys read off a local name, each a set. */
@@ -653,6 +657,7 @@ function scan(
     draftAliases,
     genericRecipes,
     restDrafts,
+    changedPayloads: changedPayloads(program).map((start) => Lines.at(lines, start)),
     internalImports,
     hiddenParameters: hidden(program, file, bound, lines),
     memberSources,
@@ -1073,13 +1078,6 @@ function reachesField(one: Node, parent: Node): boolean {
     default:
       return false;
   }
-}
-
-/** The parameters of a function node, none for anything else. */
-function paramsOf(fn: Node | undefined): readonly Node[] {
-  return fn?.type === "ArrowFunctionExpression" || fn?.type === "FunctionExpression"
-    ? fn.params
-    : [];
 }
 
 /** A function's first default or rest parameter, and which it is. */
