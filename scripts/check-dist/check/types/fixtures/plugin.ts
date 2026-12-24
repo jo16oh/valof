@@ -1,6 +1,6 @@
 // `.use` under `vp run check-dist --types`: a generic plugin on a Val, a variant and an enum, and an
-// inline one that calls every step.
-import { createCompanionPlugin, Enum, Val } from "valof";
+// inline one that calls every step. Then `schema`.
+import { createCompanionPlugin, Enum, Val, schema, type SchemaResult } from "valof";
 
 type User = Val<"User", { id: string; name: string; at: number }>;
 type Shape = Enum<"Shape", { Circle: { name: string; r: number }; Rect: { w: number } }>;
@@ -37,3 +37,13 @@ export const Shape = Enum.companion<Shape>()
   .Circle.use(named)
   .use((b) => b.implAssoc(({ seal }) => ({ unit: () => seal({ _tag: "Rect", w: 1 }) })))
   .build();
+
+type Post = Val<"Post", { title: string; tags: string[]; author: { name: string } }>;
+type Raw = { title: string; tags: string[]; author: { name: string } };
+declare const PostSchema: Parameters<typeof schema<never, Raw, Raw>>[0];
+
+export const Post = Val.companion<Post>()
+  .use(schema(PostSchema, <T>(result: SchemaResult<T>) => ({ result })))
+  .implCreate((title: string) => ({ title, tags: [], author: { name: "" } }))
+  .build();
+export const made = Post.fromRaw({ title: "a", tags: [], author: { name: "b" } });

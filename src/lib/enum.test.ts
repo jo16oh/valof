@@ -1680,11 +1680,11 @@ describe("a broken declaration", () => {
     // @ts-expect-error name an option
     b.Circle.option();
     // @ts-expect-error the same on a variant
-    b.Circle.option<Private<"create"> & Private<"other">>();
+    b.Circle.option<Private<"create"> & Private<"fromRaw">>();
     // @ts-expect-error `&` keeps only the names both hold
     b.option<Private<"seal" | "create"> & Private<"create">>();
     // @ts-expect-error the same on a variant
-    b.Circle.option<Private<"create" | "other"> & Private<"create">>();
+    b.Circle.option<Private<"create" | "fromRaw"> & Private<"create">>();
     // oxlint-disable-next-line no-explicit-any -- the case under test
     type Loose = any;
     // @ts-expect-error the option cannot be `any`
