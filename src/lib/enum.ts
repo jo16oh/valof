@@ -9,6 +9,7 @@ import type {
   VariantName,
 } from "./keys.ts";
 import * as Enum from "./namespace/enum.ts";
+import type { Additions, CreatedBy, NamesIn, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
 import type {
   AnyImpl,
   AnyTrait,
@@ -53,6 +54,7 @@ import {
   type Fits,
   type Unfit,
   type DeepReadonly,
+  type DraftFor,
   type Invalid,
   type IsOneLiteral,
   type OneLiteral,
@@ -72,6 +74,7 @@ import {
   type UnpatchablePhantom,
   type UnpatchableKeys,
   type Unsealed,
+  type Wired,
 } from "./val.ts";
 
 /**
@@ -615,7 +618,9 @@ type HiddenOn<O extends Options, N> =
 
 /** What one variant's builder state holds under `` `${N}:${K}` ``, or `D` where nothing does. */
 type At<VM, N extends string, K extends string, D = undefined> = `${N}:${K}` extends keyof VM
-  ? VM[`${N}:${K}`]
+  ? unknown extends VM[`${N}:${K}`]
+    ? D
+    : VM[`${N}:${K}`]
   : D;
 
 /** What a variant's gates return: its seal's return, or the variant. */
@@ -913,7 +918,8 @@ interface VariantStep {
   assoc: "members";
 }
 
-// The member names of the traits in `Tr` that `Done` does not list.
+// The member names of the declared traits a plugin does not implement. The plugin may not use them
+// for its own members.
 export type Unimplemented<Tr, Done, N = TraitNames<Tr>> = N extends Done
   ? never
   : keyof BrandsOf<Tr>[N & keyof BrandsOf<Tr>];
@@ -959,6 +965,50 @@ type VariantTrait<
   M,
   N
 >;
+
+/** What one variant's steps pass to a plugin. */
+export type VariantState<
+  E extends AnyEnum,
+  O extends Options,
+  VM,
+  N extends keyof VariantsOf<E> & string,
+  R = Sealed<E, N, At<VM, N, "seal">>,
+> = StateOf<
+  VariantOf<E, N>,
+  Tagged<E, N>,
+  R,
+  SeedFor<E, N>,
+  [payload: SeedFor<E, N>],
+  At<VM, N, "create"> extends undefined
+    ? Creates<[payload: SeedFor<E, N>], R>
+    : CreatedBy<At<VM, N, "create">, VariantOf<E, N>, R, "val">,
+  DraftFor<SeedFor<E, N>, Unpatched<O, N>>,
+  never,
+  never,
+  "val"
+>;
+
+/** What `.implSeal`'s check says of the seal a plugin registered. `S` is as in {@link CheckedSeal}. */
+export type PluginSeal<S extends (...args: never[]) => unknown, F> = [F] extends [
+  (...args: infer A) => infer R,
+]
+  ? CheckedSeal<S, A, R>
+  : unknown;
+
+// What a plugin adds to one variant's builder state. A key holds `unknown` where the plugin did not
+// take its step, which `At` reads as absent. The condition is not `"members" extends B["steps"]`,
+// because TypeScript writes `B["members"]` under it as another type in the declaration.
+//
+// The keys do not depend on `B`. The builder's variants are a mapped type that reads them, and
+// where they depend on `B`, `use`'s return type stays unresolved and compares different from its
+// own declaration.
+export type VariantAdded<N extends string, B extends Additions> = {
+  [K in `${N}:seal`]: Or<B["seal"], unknown>;
+} & { [K in `${N}:create`]: Or<B["creator"], unknown> } & {
+  [K in `${N}:members`]: [Extract<B["steps"], "members">] extends [never] ? unknown : B["members"];
+} & {
+  [K in `${N}:assoc`]: [Extract<B["steps"], "members">] extends [never] ? unknown : B["assoc"];
+};
 
 /**
  * One variant's steps on the builder, `.Circle.implSeal(…)`: the steps `Val.companion` takes, in
@@ -1010,6 +1060,20 @@ export type VariantSteps<
       LooseArity<G> &
       ThisType<undefined>,
   ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: Own<G, AssocMembers> }, M, N>;
+  /** Applies a plugin to this variant. See `Val`'s `use`. */
+  use: <B extends Additions>(
+    plugin: Plugin<VariantState<E, O, VM, N>, B> &
+      NoInfer<
+        Pluggable<
+          B,
+          S,
+          VariantNames<VM, N> | Wired | Promised<VariantOf<E, N>, B["traits"]>,
+          TraitsOf<VariantOf<E, N>>,
+          PluginSeal<VariantSealImpl<E, N>, B["seal"]>,
+          OptionOn<E, N, VariantNames<VM, N> | NamesIn<B>>
+        >
+      >,
+  ) => EnumBuilder<E, [...O, VariantOption<N, B["options"]>], VM & VariantAdded<N, B>, M, N>;
   /**
    * Adds `Private` or `Unpatchable` to this variant alone. The enum's `option` covers every
    * variant. See `Val`'s `option`.
@@ -1224,6 +1288,35 @@ export type EnumBuilder<
         supplied: NoInfer<EnumSupplied<E, VM, M, F, C, A>>,
       ) => Unclaimed<E, G, keyof M | keyof A> & LooseArity<G> & ThisType<undefined>,
     ) => EnumBuilder<E, O, VM, M, L, F, C, D | "members", A & Own<G, AssocMembers>>;
+    /** Applies a plugin to the enum. See `Val`'s `use`. */
+    use: <B extends Additions>(
+      plugin: Plugin<EnumState<E, VM, F, C>, B> &
+        NoInfer<
+          Pluggable<
+            B,
+            D,
+            | keyof M
+            | keyof A
+            | Wired
+            | "match"
+            | keyof VariantsOf<E>
+            | Unimplemented<DeclaredTraits<E>, B["traits"]>,
+            TraitNames<DeclaredTraits<E>>,
+            PluginSeal<EnumSealImpl<E, VM>, B["seal"]>,
+            EnumOption<E, keyof M | keyof A | NamesIn<B>>
+          >
+        >,
+    ) => EnumBuilder<
+      E,
+      [...O, B["options"]],
+      VM,
+      M & B["members"],
+      L,
+      Or<B["seal"], F>,
+      Or<B["creator"], C>,
+      D | Extract<B["steps"], EnumTaken>,
+      A & B["assoc"]
+    >;
     /**
      * Implements a trait the enum declares. The implementation takes the union, so a member that
      * differs per variant is a `match` inside it.
@@ -1233,6 +1326,26 @@ export type EnumBuilder<
       ...impl: Passes<Tr, G, I, EnumSupplied<E, VM, M, F, C, A>>
     ) => EnumBuilder<E, O, VM, M & Unbound<MembersOf<Tr>, E>, L, F, C, D | "members", A>;
   };
+
+/** What the enum's own part of the builder passes to a plugin. */
+export type EnumState<
+  E extends AnyEnum,
+  VM,
+  F,
+  C,
+  R = [F] extends [undefined] ? Dispatched<E, VM> : Returned<F>,
+> = StateOf<
+  E,
+  Exclusive<E>,
+  R,
+  Exclusive<E>,
+  never,
+  CreatedBy<C, E, R, "enum">,
+  undefined,
+  never,
+  never,
+  "enum"
+>;
 
 /** Where the chain starts: a tag of its own is named first, since the builder writes it. */
 type Start<E extends AnyEnum> = [TagOf<E>] extends ["_tag"]
