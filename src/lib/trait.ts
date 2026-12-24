@@ -16,6 +16,7 @@ import {
   type Code,
   type DeepReadonly,
   type Grown,
+  type Own,
   type Invalid,
   type IsOneLiteral,
   type IsRec,
@@ -594,7 +595,7 @@ export interface TraitBuilder<
    */
   implAssoc: <M extends TraitAssoc<Tr>>(
     fns: () => Grown<keyof A, M> & LooseArity<M> & ThisType<undefined>,
-  ) => TraitBuilder<Tr, G, A & M>;
+  ) => TraitBuilder<Tr, G, A & Own<M, AssocMembers>>;
   /**
    * Implements over the trait the members the function returns. The declaration says which
    * side of the contract implements a member: a Val may replace an ordinary member through

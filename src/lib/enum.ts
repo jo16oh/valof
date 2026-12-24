@@ -48,6 +48,8 @@ import {
   type CompanionMembers,
   type Complete,
   type HiddenBy,
+  type Own,
+  type Shown,
   type Checked,
   type Code,
   type Fits,
@@ -698,7 +700,7 @@ type Framed<
   T,
   A,
   U = Unpatched<O, N>,
-> = Prior<VariantOf<E, N>, Omit<T, HiddenOn<O, N>>, Omit<A, HiddenOn<O, N>>> &
+> = Prior<VariantOf<E, N>, Shown<T, HiddenOn<O, N>>, Shown<A, HiddenOn<O, N>>> &
   ("create" extends HiddenOn<O, N> ? unknown : CreateMethod<E, N, C, R>) &
   ("seal" extends HiddenBy<O> ? unknown : VariantSeal<E, N, R>) &
   VariantPatch<E, N, R, U> &
@@ -795,9 +797,9 @@ type EnumMissing<E extends AnyEnum, O extends Options, VM, M, A> =
 // One type gives both messages, because two messages intersect to `never`.
 type Unclaimed<E extends AnyEnum, M, Taken> = M & {
   [K in keyof M]: K extends MemberNames<Declared<E>["traits"]>
-    ? "a trait the enum declares answers to this name"
+    ? Invalid<"a trait the enum declares answers to this name">
     : K extends Taken
-      ? "this name is already taken"
+      ? Invalid<"this name is already taken">
       : unknown;
 };
 
@@ -882,7 +884,7 @@ export type EnumCompanion<
   A = Record<never, never>,
 > = {
   [N in keyof VariantsOf<E>]: Frame<E, O, VM, N & string>;
-} & EnumPrior<E, Omit<M, HiddenBy<O>>, Omit<A, HiddenBy<O>>> &
+} & EnumPrior<E, Shown<M, HiddenBy<O>>, Shown<A, HiddenBy<O>>> &
   ("seal" extends HiddenBy<O> ? unknown : EnumSeal<E, VM, F>) &
   ("create" extends HiddenBy<O> ? unknown : EnumCreate<E, VM, F, C>) & {
     /**
@@ -1081,7 +1083,13 @@ export type VariantSteps<
     ) => Unclaimed<E, G, VariantNames<VM, N> | Promised<VariantOf<E, N>>> &
       Arity<G> &
       ThisType<undefined>,
-  ) => EnumBuilder<E, O, VM & { [K in `${N}:members`]: G }, M, N>;
+  ) => EnumBuilder<
+    E,
+    O,
+    VM & { [K in `${N}:members`]: Own<G, CompanionMembers<VariantOf<E, N>>> },
+    M,
+    N
+  >;
   implTrait: VariantTrait<E, O, VM, M, N>;
   /**
    * Collects this variant's members that do not take it first: `fromRadius`, a constant. Write it
@@ -1094,7 +1102,7 @@ export type VariantSteps<
     ) => Unclaimed<E, G, VariantNames<VM, N> | Promised<VariantOf<E, N>>> &
       LooseArity<G> &
       ThisType<undefined>,
-  ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: G }, M, N>;
+  ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: Own<G, AssocMembers> }, M, N>;
   /** Applies a plugin to this variant. See `Val`'s `use`. */
   use: <B extends Additions>(
     plugin: Plugin<VariantState<E, O, VM, N>, B> &
@@ -1294,7 +1302,7 @@ export type EnumBuilder<
         // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
         supplied: NoInfer<EnumSupplied<E, VM, M, F, C, A>>,
       ) => Unclaimed<E, G, keyof M | keyof A> & Arity<G> & ThisType<undefined>,
-    ) => EnumBuilder<E, O, VM, M & G, L, F, C, D | "members", A>;
+    ) => EnumBuilder<E, O, VM, M & Own<G, CompanionMembers<E>>, L, F, C, D | "members", A>;
     /**
      * Collects the members that do not take the union first: `parse`, `fromArgs`, a constant.
      * Write it any number of times. See `Val`'s `implAssoc`.
@@ -1307,7 +1315,7 @@ export type EnumBuilder<
         // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
         supplied: NoInfer<EnumSupplied<E, VM, M, F, C, A>>,
       ) => Unclaimed<E, G, keyof M | keyof A> & LooseArity<G> & ThisType<undefined>,
-    ) => EnumBuilder<E, O, VM, M, L, F, C, D | "members", A & G>;
+    ) => EnumBuilder<E, O, VM, M, L, F, C, D | "members", A & Own<G, AssocMembers>>;
     /** Applies a plugin to the enum. See `Val`'s `use`. */
     use: <B extends Additions>(
       plugin: Plugin<EnumState<E, VM, F, C>, B> &

@@ -13,6 +13,7 @@ import type {
   Grown,
   Invalid,
   NonFn,
+  Own,
   Passes,
   Prior,
   Same,
@@ -222,6 +223,10 @@ export type Supplied<S extends BuilderState, A extends Additions> = Gates<
 >[S["kind"]] & { create: A["create"] } & Prior<S["val"], A["members"], A["assoc"]> &
   A["raw"];
 
+/** `CompanionMembers`, for a value whose type is not known yet. */
+// oxlint-disable-next-line no-explicit-any -- as in `CompanionMembers`
+type PluginMembers<V> = { [key: string]: ((value: V, ...rest: any[]) => unknown) | NonFn };
+
 /** The steps a plugin takes, each as on the builder. */
 // No conditional type here reads `S`. A plugin is written before `S` is known, and TypeScript
 // leaves such a type unresolved, which would hide every step behind it. What needs the Val is
@@ -302,12 +307,17 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
       }
     : Invalid<"`implCreate` comes before the members, and comes once">;
   /** Adds members that take the Val first. */
-  // oxlint-disable-next-line no-explicit-any -- as in `CompanionMembers`
-  impl: <M extends { [key: string]: ((value: S["val"], ...rest: any[]) => unknown) | NonFn }>(
+  impl: <M extends PluginMembers<S["val"]>>(
     fns: (
       supplied: NoInfer<Supplied<S, A>>,
     ) => Grown<NamesIn<A>, M> & Arity<M> & ThisType<undefined>,
-  ) => Steps<S, Put<A, { members: A["members"] & M; steps: A["steps"] | "members" }>>;
+  ) => Steps<
+    S,
+    Put<
+      A,
+      { members: A["members"] & Own<M, PluginMembers<S["val"]>>; steps: A["steps"] | "members" }
+    >
+  >;
   /** Implements a trait the Val declares. */
   implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, S["val"]>>(
     trait: [keyof MembersOf<Tr> & NamesIn<A>] extends [never]
@@ -330,7 +340,10 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
     fns: (
       supplied: NoInfer<Supplied<S, A>>,
     ) => Grown<NamesIn<A>, M> & LooseArity<M> & ThisType<undefined>,
-  ) => Steps<S, Put<A, { assoc: A["assoc"] & M; steps: A["steps"] | "members" }>>;
+  ) => Steps<
+    S,
+    Put<A, { assoc: A["assoc"] & Own<M, Record<string, unknown>>; steps: A["steps"] | "members" }>
+  >;
   /** Applies another plugin. */
   use: <B extends Additions>(
     plugin: Plugin<

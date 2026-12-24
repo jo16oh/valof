@@ -1376,7 +1376,7 @@ type Unhideable<V extends AnyVal, T, H, A> = [H] extends [never]
       | Exclude<keyof T | keyof A, Promised<V>>
     >;
 
-type Shown<A, H> = [H] extends [never] ? A : Omit<A, H & string>;
+export type Shown<A, H> = [H] extends [never] ? A : Omit<A, H & string>;
 
 /** The names that the options `O` hide. */
 export type HiddenBy<O extends Options> = O[number] extends infer X
@@ -1520,8 +1520,12 @@ type CollectionMethods<V extends AnyVal, F> =
  * `M & T` stops satisfying {@link CompanionMembers}, and `equals` breaks with it.
  */
 export type Grown<Taken, M> = M & {
-  [K in keyof M]: K extends Taken ? "this name is already taken" : unknown;
+  [K in keyof M]: K extends Taken ? Invalid<"this name is already taken"> : unknown;
 };
+
+// The members `M` that a step registers, and none where the step returned `{}`. TypeScript infers
+// nothing from `{}` and falls back to the constraint `C`, whose index signature takes every name.
+export type Own<M, C> = string extends keyof M ? (C extends M ? Record<never, never> : M) : M;
 
 /**
  * What `implTrait` accepts for `Tr`, or the `Invalid` message saying why this type cannot implement
@@ -1697,7 +1701,7 @@ export type CompanionBuilder<
       fns: (
         supplied: NoInfer<Supplied<V, N, F, O, T, A>>,
       ) => Grown<keyof T | keyof A | Promised<V>, M> & Arity<M> & ThisType<undefined>,
-    ) => CompanionBuilder<V, N, F, O, M & T, D | "members", A>;
+    ) => CompanionBuilder<V, N, F, O, Own<M, CompanionMembers<V>> & T, D | "members", A>;
     /**
      * Collects the members the function returns that do not take the Val first: `fromRow`,
      * `parse`, a constant, written as `zero: () => …`. Write it any number of times.
@@ -1714,7 +1718,7 @@ export type CompanionBuilder<
       ) => Grown<keyof T | keyof A | Promised<V> | RecordNames<V>, M> &
         LooseArity<M> &
         ThisType<undefined>,
-    ) => CompanionBuilder<V, N, F, O, T, D | "members", A & M>;
+    ) => CompanionBuilder<V, N, F, O, T, D | "members", A & Own<M, AssocMembers>>;
     /**
      * Applies a plugin, a function over the steps. See `createPlugin`.
      */
