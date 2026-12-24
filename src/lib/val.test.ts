@@ -2371,6 +2371,28 @@ describe("Val.Record", () => {
     Prices.set(prices, "fig", { amount: 2 });
   });
 
+  test("takes a key that is not a literal, alone or in a union", () => {
+    type Loose = Val.Record<"RecordLooseKey", string & {}, number>;
+    type Pair = Val.Record<"RecordPairKey", `x-${string}` | ArticleId, number>;
+    expectTypeOf<Loose | Pair>().toExtend<AnyVal>();
+
+    // @ts-expect-error a Val lists the keys
+    type One = Val.Record<"RecordOneKey", "x", number>;
+    // @ts-expect-error a literal beside a pattern is still known in advance
+    type Beside = Val.Record<"RecordBesideKey", "x" | `x-${string}`, number>;
+    type Mode = Val<"RecordKeyMode", "on" | "off">;
+    // @ts-expect-error so is one that a key Val holds
+    type Held = Val.Record<"RecordHeldKey", Mode, number>;
+    type Partly = Val<"RecordKeyPartly", "on" | `x-${string}`>;
+    // @ts-expect-error or holds beside a pattern
+    type HeldBeside = Val.Record<"RecordHeldBesideKey", Partly, number>;
+    // @ts-expect-error or that stands beside a key Val
+    type BesideVal = Val.Record<"RecordBesideValKey", ArticleId | "all", number>;
+    // @ts-expect-error or that is intersected with one
+    type Single = Val.Record<"RecordSingleKey", ArticleId & "x", number>;
+    expectTypeOf<[One, Beside, Held, HeldBeside, BesideVal, Single]>().not.toBeNever();
+  });
+
   test("holds any payload type as a value", () => {
     type Overlay = Val.Record<"RecordOverlay", string, string>;
     const Overlay = Val.Record.companion<Overlay>().build();
@@ -2451,23 +2473,15 @@ describe("Val.Record", () => {
     });
   });
 
-  test("a record's seal takes no `undefined` value, and leaves a listed key out", () => {
+  test("a record's seal takes no `undefined` value", () => {
     type Counts = Val.Record<"RecordSealedCounts", string, number>;
     type Prefixed = Val.Record<"RecordSealedPrefixed", `x-${string}`, number>;
-    type Listed = Val.Record<"RecordSealedListed", "a" | "b", number>;
     // A read by key may still miss.
     expectTypeOf<Counts["missing"]>().toEqualTypeOf<number | undefined>();
     Val.Record.companion<Prefixed>().implSeal((prefixed, seal) => {
       // @ts-expect-error `values` would read it as a number
       seal({ ...prefixed, "x-extra": undefined });
       return seal(prefixed);
-    });
-    Val.Record.companion<Listed>().implSeal((listed, seal) => seal({ a: listed.a ?? 0 }));
-    type Mixed = Val.Record<"RecordSealedMixed", "a" | `x-${string}`, number>;
-    Val.Record.companion<Mixed>().implSeal((mixed, seal) => {
-      // @ts-expect-error a template key beside a listed one is the same
-      seal({ "x-extra": undefined });
-      return seal({ "x-extra": mixed["x-extra"] ?? 0 });
     });
   });
 
@@ -2641,37 +2655,12 @@ describe("Val.Record", () => {
     Keys.fromEntries([["x", true]]);
   });
 
-  test("a key Val holding literals keeps its keys, and `PayloadOf` removes the brand from a key Val", () => {
-    type Mode = Val<"RecordMode", "on" | "off">;
-    type Switches = Val.Record<"RecordSwitches", Mode, number>;
-    const Switches = Val.Record.companion<Switches>().build();
-    const on = Val.of<Mode>("on");
-    const switches = Switches.fromEntries([[on, 1]]);
-    // An object cannot be indexed with a literal intersected with the brand, so the key is read as written.
-    expect(switches.on).toBe(1);
-    expectTypeOf(switches.off).toEqualTypeOf<number | undefined>();
-    expectTypeOf<PayloadOf<Switches>>().toEqualTypeOf<{ on?: number; off?: number }>();
-    expectTypeOf<SeedOf<Switches>>().toEqualTypeOf<{
-      readonly on?: number;
-      readonly off?: number;
-    }>();
-    // @ts-expect-error a key the Val does not hold
-    const stray: SeedOf<Switches> = { x: 1 };
-    expect(stray).toBeDefined();
-
+  test("`PayloadOf` removes the brand from a key Val, and the value keeps it", () => {
     type Ranks = Val.Record<"RecordOpenRanks", ArticleId, number>;
     expectTypeOf<PayloadOf<Ranks>>().toEqualTypeOf<{ [x: string]: number | undefined }>();
-    // The value keeps the brand on a key Val holding `string`, so indexing it with a plain string is rejected.
     const ranks = Val.Record.companion<Ranks>().build().fromEntries([]);
     // @ts-expect-error a plain string is not an ArticleId
     expect(ranks["x"]).toBeUndefined();
-    // A plain string that matches a pattern the key Val holds is not a key either.
-    type Header = Val<"RecordHeader", "a" | `x-${string}`>;
-    type Headers = Val.Record<"RecordHeaders", Header, number>;
-    const listed: SeedOf<Headers> = { a: 1 };
-    // @ts-expect-error a plain string is not a Header
-    const matched: SeedOf<Headers> = { "x-a": 1 };
-    expect([listed, matched]).toHaveLength(2);
   });
 
   test("`set` compares with `Object.is`", () => {
