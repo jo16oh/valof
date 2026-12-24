@@ -187,10 +187,8 @@ Email.seal(" Alice@Example.com "); // Err("email must be trimmed and lowercase")
 Equivalent inputs then give the same payload, so structural [`equals`](utilities.md#equals) matches
 what equality means in your domain.
 
-valof-lint's [`no-changed-payload-in-seal`](linting.md#rules) reports a seal that changes its
-payload. It also reports `seal(normalize(value))`, because it cannot tell whether `normalize`
-changes the value. If a function you call never changes the value, hold its result in a `const` and
-pass the `const` to `seal`.
+valof-lint's [`no-changed-payload-in-seal`](linting.md#rules) reports a custom seal that passes the
+default `seal` a value other than the one the custom seal receives.
 
 With a schema that normalizes, [`schema`](patterns.md#schema-libraries) adds such a member, named
 `fromRaw`. It does not pass the output to the seal.

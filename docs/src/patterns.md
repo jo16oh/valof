@@ -252,11 +252,10 @@ To take data from outside, register a seal that takes a `Record<string, unknown>
 entries with any string key and any value, and the seal has to check each value. Where the record's
 key type is narrower than `string`, the seal has to check each key too.
 
-Where the key is a Val, such a seal passes entries to the default seal, with each key sealed by that
-Val's companion:
+Where the key is a Val, such a seal also checks each key with that Val's companion:
 
 ```ts
-import { Val } from "valof";
+import { Val, type SeedOf } from "valof";
 
 type Email = Val<"Email", string>;
 const Email = Val.companion<Email>()
@@ -265,22 +264,18 @@ const Email = Val.companion<Email>()
 // ---cut---
 type Scores = Val.Record<"Scores", Email, number>;
 const Scores = Val.Record.companion<Scores>()
-  .implSeal((input: Record<string, unknown>, seal): Scores | undefined => {
-    const entries: [Email, number][] = [];
-    for (const [key, score] of Object.entries(input)) {
-      const email = Email.seal(key);
-      if (!email || typeof score !== "number") return undefined;
-      entries.push([email, score]);
-    }
-    return seal(entries);
-  })
+  .implSeal((input: Record<string, unknown>, seal): Scores | undefined =>
+    Object.entries(input).every(([key, score]) => Email.seal(key) && typeof score === "number")
+      ? seal(input as SeedOf<Scores>)
+      : undefined,
+  )
   .build();
 
 Scores.fromEntries([["alice@example.com", 1]]); // { "alice@example.com": 1 }
 Scores.fromEntries([["alice", 1]]); // undefined
 ```
 
-A seal that takes the record's own payload can pass it to the default seal:
+A seal that takes the record's own payload passes it to the default seal without a cast:
 `.implSeal((scores, seal) => seal(scores))`.
 
 With [`schema`](#schema-libraries), the schema's output must be a `Record<Email, number>`, so the
@@ -311,9 +306,8 @@ Scores.fromRaw({ "alice@example.com": 1 }); // { value: … }
 Scores.fromRaw({ alice: 1 }); // { issues: […] }
 ```
 
-Where the key is a pattern, a seal that builds a new payload passes entries to the default seal too.
-Passing it a new object is a type error, because TypeScript accepts a variable whose type has keys
-that do not match the pattern:
+To normalize the entries, define an `.implAssoc` member that passes the normalized entries to
+`fromEntries`, as in [Normalize before sealing](custom-constructors.md#normalize-before-sealing):
 
 ```ts
 import { Val } from "valof";
@@ -322,13 +316,13 @@ import { Val } from "valof";
 type HeaderName = `x-${string}`;
 type Headers = Val.Record<"Headers", HeaderName, string>;
 const Headers = Val.Record.companion<Headers>()
-  .implSeal((headers, seal) =>
-    // `Object.entries` types each key as a `string`.
-    seal(Object.entries(headers).map(([key, value]) => [key as HeaderName, value.trim()])),
-  )
+  .implAssoc(({ fromEntries }) => ({
+    fromRawEntries: (entries: readonly (readonly [HeaderName, string])[]) =>
+      fromEntries(entries.map(([key, value]) => [key, value.trim()] as const)),
+  }))
   .build();
 
-Headers.fromEntries([["x-id", " a1 "]]); // { "x-id": "a1" }
+Headers.fromRawEntries([["x-id", " a1 "]]); // { "x-id": "a1" }
 ```
 
 A record's key cannot be a literal, such as `"en" | "ja"`. Where the keys are known in advance,

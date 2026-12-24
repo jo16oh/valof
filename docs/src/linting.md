@@ -24,7 +24,7 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-hidden-shared-state-in-impl` | state declared in a function passed to `.impl`, `.implTrait` or `.implAssoc`                                                                     | warning |
 | `no-aliased-draft`               | a recipe's draft passed to a function, bound to a name, put in an array or an object, or copied by a rest element; a recipe with type parameters | error   |
 | `no-overridden-field-in-plugin`  | a field that a [plugin](plugins.md) replaces in the value it passes to `seal`, or to a record's `set`                                            | error   |
-| `no-changed-payload-in-seal`     | a payload that the function passed to `.implSeal` changes, or that is or contains the direct result of a call that may change it                 | warning |
+| `no-changed-payload-in-seal`     | a value that a [custom seal](custom-constructors.md#validate-in-the-seal) passes to the default `seal` in place of the one it receives           | warning |
 | `no-detached-variant`            | a variant bound to a local name without the name of its enum                                                                                     | warning |
 | `no-readonly-payload`            | `readonly`, `Readonly<…>` or `ReadonlyArray<…>` in a Val's or a variant's payload                                                                | warning |
 | `no-hidden-optional`             | a default or rest parameter that a member's type annotation hides                                                                                | error   |
@@ -33,7 +33,7 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-unused-disable`              | a disable comment naming a rule that reports nothing there                                                                                       | warning |
 
 - **Warning**: the code around the finding still works.
-- **Error**: a Val is broken—two types the checker stops distinguishing, a name that has to agree
+- **Error**: a Val is broken: two types the checker stops distinguishing, a name that has to agree
   with another and does not, a `Val.of` that skips the seal a companion declares, a replaced field
   that skips its own Val's seal, or a member that runs differently from what its type promises.
 
