@@ -92,6 +92,11 @@ describe("what the rule finds", () => {
       "Shape.Circle.twice is never read",
       "Shape.Square.area is never read",
       "Shape.area is never read",
+      "Coin.kept is never read",
+      "Coin.spared is never read",
+      "Coin.hum is never read",
+      "Coin.again is never read",
+      "Coin.elsewhere is never read",
     ]);
   });
 
