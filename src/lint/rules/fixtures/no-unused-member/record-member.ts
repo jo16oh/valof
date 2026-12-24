@@ -6,5 +6,5 @@ const Prices = Val.Record.companion<Prices>().impl(() => ({
 
 Prices.total(prices);
 
-type Prices = Val.Record<"Prices", string, number>;
+type Prices = Val.Record<"Prices", { [key: string]: number }>;
 declare const prices: Prices;
