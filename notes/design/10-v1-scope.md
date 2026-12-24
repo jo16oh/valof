@@ -12,7 +12,7 @@
 - Constructor registration splits into two (`implSeal` = the only gate that seals / `implCreate` = generates a payload and feeds it to the seal, §6.7 / §6.8)
 - A `.impl` method's first parameter is fixed to the Val and needs no annotation (§6.5)
 - `patch` (independent of Result, goes through the seal, cannot be overridden, §6.6)
-- `Unpatchable<K>` and `Private<K>` (companion type arguments that exclude keys from `patch` / hide `seal`, `create` or `fromRaw`, §6.12)
+- `Unpatchable<K>` and `Private<K>` (companion type arguments that exclude keys from `patch` / hide `seal`, `create`, `fromRaw` or a registered member, §6.12)
 - `Val.of` (calls the default seal with the type name, §2.2)
 - `Val.unwrap` (the exit that takes out a mutable copy, §4)
 

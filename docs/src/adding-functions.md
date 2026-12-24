@@ -118,7 +118,7 @@ const User = Val.companion<User, [Private<"initial">]>()
 User.badge(User.seal({ id: "a", name: "bob" })); // "b-a"
 ```
 
-`.build()` is a type error where `Private` names a member that no `.impl` or `.implAssoc`
+`.build()` is a type error where `Private` lists a member that no `.impl` or `.implAssoc`
 registered. A trait's member cannot be hidden, because [`dyn`](traits.md) still calls it.
 
 ## Call a member with the value last

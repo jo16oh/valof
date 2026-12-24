@@ -31,10 +31,10 @@ order. `implSeal` and `implCreate` are written once, `implTrait` once per trait,
 `implAssoc` any number of times. `use` can be written anywhere in the chain, as long as the steps
 the plugin calls fit this order.
 
-The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create` and `patch`,
-including the ones `Private` removes from the companion. It receives `create` only where
-`implCreate` registered one, and `patch` only for a Val that holds an object payload. It also
-receives the members that earlier steps registered, a plugin's included.
+The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create`, `patch`, and
+the members that earlier steps registered, a plugin's included. It receives them even where
+`Private` removes them from the companion. It receives `create` only where `implCreate` registered
+one, and `patch` only for a Val that holds an object payload.
 
 ## Val Companion Options
 
@@ -140,7 +140,8 @@ variant's `seal`, `create` and `patch`, and the members that the variant's earli
 ## Enum Companion Options
 
 `Enum.companion` accepts the [companion options](#val-companion-options) in its second type
-argument. They apply to the enum and every variant. To configure a specific variant's companion, add
+argument. They apply to the enum and every variant, except that `Private` with a member's name
+removes only the enum's own member. To configure a specific variant's companion, add
 `VariantOptions`:
 
 | Option                 | Description                                                                                    |

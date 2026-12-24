@@ -295,15 +295,16 @@ const Order = Enum.companion<
 ```
 
 `VariantOptions<"Shipped", […]>` applies the options in its list to `Shipped` alone.
-`VariantOptions` accepts `Unpatchable` and `Private`, which removes `create`, `fromRaw` or one of
-the variant's own members. It does not accept `Private<"seal">`, because `Order.seal` can build any
-variant from its tag.
+`VariantOptions` accepts `Unpatchable` and `Private`. There, `Private` removes `create`, `fromRaw`
+or one of the variant's own members. It does not accept `Private<"seal">`, because `Order.seal` can
+build any variant from its tag.
 
 `Private<"seal">` removes `Order.seal` and every variant's `seal`. `Private<"fromRaw">` removes
 every variant's `fromRaw`. In `VariantOptions`, it removes that variant's `fromRaw`.
 `Private<"create">` removes `create`, whether it is the default one or one registered with
 `.implCreate`. On the enum, it removes `Order.create` and every variant's `create`. In
-`VariantOptions`, it removes that variant's `create`.
+`VariantOptions`, it removes that variant's `create`. With a member's name, `Private` removes the
+enum's own member, and not a variant's member of the same name.
 
 Each variant's default `create` takes every field except the tag, `id` included, so
 `Private<"seal">` alone does not stop callers from choosing an `id`. Remove `create` too, with
