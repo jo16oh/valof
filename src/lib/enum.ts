@@ -80,8 +80,7 @@ import {
   type Options,
   type Passes,
   type PatchFn,
-  type PrivateCreate,
-  type PrivateSeal,
+  type Private,
   type IsRec,
   type Primitive,
   type Registered as Steps,
@@ -621,10 +620,13 @@ declare class VariantOptionsPhantom<N extends string, L> {
  * ]>().build();
  * ```
  *
- * {@link PrivateSeal} is set on the enum alone, because `Order.seal` builds any variant from its
- * tag. {@link PrivateCreate} may be set on one variant.
+ * `Private<"seal">` is set on the enum alone, because `Order.seal` builds any variant from its tag.
+ * One variant takes `Private<"create">` and `Private<"fromRaw">`.
  */
-export type VariantOptions<N extends string, L extends Options> = VariantOptionsPhantom<N, L>;
+export type VariantOptions<
+  N extends string,
+  L extends Options & OneList<L>,
+> = VariantOptionsPhantom<N, L>;
 
 /** Every key some variant's seal takes. */
 type AnyKey<E extends AnyEnum> = {
@@ -634,13 +636,15 @@ type AnyKey<E extends AnyEnum> = {
 
 /** What the list after the enum accepts. */
 type EnumOption<E extends AnyEnum> =
-  | PrivateSeal
-  | PrivateCreate
+  | Private<"seal" | "create" | "fromRaw">
   | UnpatchablePhantom<AnyKey<E>>
   | {
       [N in keyof VariantsOf<E>]: VariantOptionsPhantom<
         N & string,
-        readonly (PrivateCreate | UnpatchablePhantom<keyof SeedFor<E, N> & string>)[]
+        readonly (
+          | Private<"create" | "fromRaw">
+          | UnpatchablePhantom<keyof SeedFor<E, N> & string>
+        )[]
       >;
     }[keyof VariantsOf<E>];
 
@@ -655,14 +659,8 @@ type ListFor<O extends Options, N> = O[number] extends infer X
 /** The keys `patch` leaves out on one variant: the enum's, and the variant's own. */
 type Unpatched<O extends Options, N> = UnpatchableKeys<O> | UnpatchableKeys<ListFor<O, N>>;
 
-type Hidden<O extends Options> = [Extract<O[number], PrivateSeal>] extends [never] ? false : true;
-
-/** Whether `PrivateCreate` takes `create` off variant `N`: on the enum, or in its own list. */
-type NoCreate<O extends Options, N> = [
-  Extract<O[number] | ListFor<O, N>[number], PrivateCreate>,
-] extends [never]
-  ? false
-  : true;
+/** The options that apply to variant `N`: the enum's, and those in its own list. */
+type OptionsOf<O extends Options, N> = O[number] | ListFor<O, N>[number];
 
 /** What one variant's builder state holds under `` `${N}:${K}` ``, or `D` where nothing does. */
 type At<VM, N extends string, K extends string, D = undefined> = `${N}:${K}` extends keyof VM
@@ -702,9 +700,8 @@ type CreateMethod<E extends AnyEnum, N extends keyof VariantsOf<E>, C, R> = [C] 
  * The seal takes the tag, which `create` writes. `patch` cannot reach it, the way `Unpatchable`
  * excludes a key from `patch`.
  *
- * {@link PrivateSeal} removes `seal` and `fromRaw`, and keeps `create`. The default `create` mints the tag and generates
- * nothing else a caller could forge. {@link PrivateCreate} takes `create` off, the default one or
- * one `.implCreate` registered.
+ * {@link Private} removes `seal`, `fromRaw` or `create`, whether `create` is the default one or one
+ * `.implCreate` registered.
  *
  * What the seal produces arrives as `R` rather than being read off `F` at each member: one
  * instantiation for the frame instead of one per signature.
@@ -720,8 +717,8 @@ type Framed<
   U = Unpatched<O, N>,
 > = Duals<Omit<T, Wired>, VariantOf<E, N>> &
   Looses<A> &
-  (NoCreate<O, N> extends true ? unknown : CreateMethod<E, N, C, R>) &
-  (Hidden<O> extends true ? unknown : VariantSeal<E, N, R>) &
+  (Private<"create"> extends OptionsOf<O, N> ? unknown : CreateMethod<E, N, C, R>) &
+  (Private<"seal"> extends O[number] ? unknown : VariantSeal<E, N, R>) &
   VariantPatch<E, N, R, U> &
   TraitHost &
   VariantDyn<VariantOf<E, N>, TraitNames<DeclaredTraits<E>>>;
@@ -880,8 +877,8 @@ export type EnumCompanion<
   [N in keyof VariantsOf<E>]: Frame<E, O, VM, N & string>;
 } & Duals<Omit<M, Wired | "match" | keyof VariantsOf<E>>, E> &
   Looses<A> &
-  (Hidden<O> extends true ? unknown : EnumSeal<E, VM, F>) &
-  ([Extract<O[number], PrivateCreate>] extends [never] ? EnumCreate<E, VM, F, C> : unknown) & {
+  (Private<"seal"> extends O[number] ? unknown : EnumSeal<E, VM, F>) &
+  (Private<"create"> extends O[number] ? unknown : EnumCreate<E, VM, F, C>) & {
     /**
      * Dispatches on the tag. Every variant needs a handler, so adding one to the declaration
      * fails here rather than falling through at run time. `_` handles the variants that have no
@@ -1044,7 +1041,7 @@ export type VariantAdded<N extends string, B extends Additions, O extends Option
   [K in `${N}:assoc`]: [Extract<StepsOf<B>, "implTrait" | "implAssoc">] extends [never]
     ? unknown
     : B["assoc"];
-} & { [K in `${N}:raw`]: RawOf<O, B> };
+} & { [K in `${N}:raw`]: RawOf<OptionsOf<O, N>, B> };
 
 /**
  * One variant's steps on the builder, `.Circle.implSeal(…)`: the steps `Val.companion` takes, in
@@ -1592,14 +1589,29 @@ type OneEnum<E> = {
 /**
  * Bundles an enum's `seal`, its variants and its members. `.build()` closes the chain.
  *
- * A list may follow `E`: {@link PrivateSeal}, {@link PrivateCreate}, `Unpatchable`, and
- * {@link VariantOptions} for one variant, as in `Enum.companion<Order, [PrivateSeal, Unpatchable<"id">]>()`.
+ * A list may follow `E`: {@link Private}, `Unpatchable`, and {@link VariantOptions} for one
+ * variant, as in `Enum.companion<Order, [Private<"seal">, Unpatchable<"id">]>()`.
  */
 export const companion = <
   E extends NotVal<E> & AnyEnum & OneEnum<E>,
-  const O extends readonly EnumOption<E>[] & OneList<O> = [],
+  const O extends readonly EnumOption<E>[] & OneList<O> & LoneVariants<O> = [],
 >(): Listed<O | Lists<O>, Start<E, O>> =>
   builder("_tag", {}, {}) as Listed<O | Lists<O>, Start<E, O>>;
+
+/** Nothing, or the reason a {@link VariantOptions} joined with another option by `&` is rejected. */
+type LoneVariants<O> = true extends { [I in keyof O]: IsJoinedVariant<O[I]> }[keyof O & number]
+  ? Invalid<"`VariantOptions` cannot be intersected with another option; list each one">
+  : unknown;
+
+// The options read back from an intersection do not rebuild it. `OneList` reports `never`, and a
+// second message would hide its own.
+type IsJoinedVariant<X> = [X] extends [never]
+  ? false
+  : [X] extends [VariantOptionsPhantom<infer N, infer L>]
+    ? [VariantOptionsPhantom<N, L>] extends [X]
+      ? false
+      : true
+    : false;
 
 /** The variants' own option lists, which `any` satisfies as it does the enum's. */
 type Lists<O> = O extends readonly unknown[]

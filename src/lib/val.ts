@@ -11,8 +11,7 @@ import type {
   PhantomBrand,
   PhantomPayload,
   PhantomTypes,
-  PrivateCreateKey,
-  PrivateSealKey,
+  PrivateNames,
   SealedKeysKey,
   RecKey,
   RecordKey,
@@ -1357,36 +1356,23 @@ export declare class UnpatchablePhantom<K extends string> {
 }
 
 /**
- * Removes `seal` and `fromRaw` from the companion. `create` and `patch` still go through the seal.
+ * Removes `seal`, `create` or `fromRaw` from the companion. A union removes several. The companion's
+ * own members still receive `seal` and `create`.
  *
- * For a type whose `create` generates what a caller must not pass, such as an id: with `seal`
- * public, `User.seal({ id: "forged", … })` would make one.
+ * Where `create` generates what a caller must not pass, such as an id, remove both `seal` and
+ * `fromRaw`. Each of them accepts an id the caller chose.
  *
  * ```ts
- * const User = Val.companion<User, [PrivateSeal]>()
+ * const User = Val.companion<User, [Private<"seal" | "fromRaw">]>()
  *   .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
  *   .build();
  * ```
  */
-// This and `PrivateCreate` are classes, not aliases of one. Declaration emit writes an alias
-// without type arguments as its class, and a consumer's `.d.ts` cannot reference a class the entry
-// does not export.
-export declare class PrivateSeal {
-  private readonly [PrivateSealKey]: true;
-}
-
-/**
- * Takes `create` off the companion, whether `.implCreate` registered it or an enum's variant has it
- * by default. `seal` and `patch` stay.
- *
- * For a type built through other functions alone.
- *
- * ```ts
- * const Token = Val.companion<Token, [PrivateCreate]>().implCreate(generate).build();
- * ```
- */
-export declare class PrivateCreate {
-  private readonly [PrivateCreateKey]: true;
+// To test whether an option list `O` hides a name, write `Private<"seal"> extends O[number]`. It is
+// also true for `Private<"seal" | "create">`, which `Extract` would miss.
+export declare class Private<K extends "seal" | "create" | "fromRaw"> {
+  /** Protected, because declaration emit erases the type of a private field. */
+  protected readonly [PrivateNames]: K;
 }
 
 /**
@@ -1413,8 +1399,8 @@ export type Unpatchable<K extends string> = [K] extends [infer X]
  */
 // The phantom rather than `Unpatchable`, which is an `Invalid` for a payload with no key.
 type CompanionOption<V extends AnyVal> = [Declared<V>] extends [Collection]
-  ? PrivateCreate
-  : PrivateSeal | PrivateCreate | UnpatchablePhantom<keyof SeedOf<V> & string>;
+  ? Private<"create" | "fromRaw">
+  : Private<"seal" | "create" | "fromRaw"> | UnpatchablePhantom<keyof SeedOf<V> & string>;
 
 // A list, not an intersection: two `Unpatchable`s intersected collapse to `never`, which satisfies
 // every constraint and would read as no option at all.
@@ -1457,12 +1443,11 @@ export type Companion<
   A = Record<never, never>,
 > = Duals<Omit<M, Wired>, V> &
   Looses<A> &
-  ([Extract<O[number], PrivateCreate>] extends [never] ? CreateMethod<V, N, F> : unknown) &
+  (Private<"create"> extends O[number] ? unknown : CreateMethod<V, N, F>) &
   // A record's companion has no `seal`: a caller could pass an object typed with fewer keys.
   ([Declared<V>] extends [Collection]
     ? CollectionMethods<V, F>
-    : ([Extract<O[number], PrivateSeal>] extends [never] ? SealMethod<V, F> : unknown) &
-        PatchMethod<V, F, O>) &
+    : (Private<"seal"> extends O[number] ? unknown : SealMethod<V, F>) & PatchMethod<V, F, O>) &
   TraitHost &
   ([Promised<V>] extends [never] ? unknown : { readonly dyn: DynStep<V> });
 
@@ -1576,8 +1561,8 @@ export type Passes<Tr extends AnyTrait, G, I, S> =
 /**
  * What a step's function receives: `seal`, `create` where `.implCreate` registered one, and
  * `patch` for an object payload. A {@link ValRecord}'s receives `fromEntries`, `set`, `delete`,
- * `has`, `keys`, `values` and `entries` in place of `seal` and `patch`. `PrivateSeal` and
- * `PrivateCreate` do not remove them here.
+ * `has`, `keys`, `values` and `entries` in place of `seal` and `patch`. `Private` does not remove
+ * them here.
  *
  * Each step wraps it in `NoInfer` where it uses it. It holds no type parameter to infer, but unwrapped, inference walks all of it anyway and more than doubles the instantiations (notes §15.4). Wrapped
  * inside this alias, the parameter's hover shows the expanded type instead of `Supplied<…>`.
@@ -1635,12 +1620,9 @@ export type PluginSeal<V extends AnyVal, F> = [F] extends [(...args: infer A) =>
   ? CheckedSeal<V, A, R>
   : unknown;
 
-/** The `fromRaw` a plugin registered. `PrivateSeal` removes it, because it builds the Val from outside, as `seal` does. */
-export type RawOf<O extends Options, B extends Additions> = [
-  Extract<O[number], PrivateSeal>,
-] extends [never]
-  ? B["raw"]
-  : Record<never, never>;
+/** The `fromRaw` a plugin registered, unless one of the options `X` removes it. */
+export type RawOf<X, B extends Additions> =
+  Private<"fromRaw"> extends X ? Record<never, never> : B["raw"];
 
 /** The steps a companion has taken. The first two are the first half of the chain. */
 type Taken = "implSeal" | "implCreate" | "impl" | "implTrait" | "implAssoc";
@@ -1752,7 +1734,7 @@ export type CompanionBuilder<
       O,
       T & B["members"],
       D | StepsOf<B>,
-      A & B["assoc"] & RawOf<O, B>
+      A & B["assoc"] & RawOf<O[number], B>
     >;
   } & (CanDeclareTrait<V> extends true
     ? {
@@ -2520,14 +2502,22 @@ type OneVal<V, M extends string> = {
   ]: never;
 };
 
-/** Nothing, or the reason a union of option lists is rejected. */
+/** Nothing, or the reason an option list is rejected. */
 // `any` satisfies this constraint, so {@link Listed} reports it at the next step.
 export type OneList<O> =
   IsUnion<O> extends true
     ? Invalid<"the options cannot be a union of lists">
-    : true extends { [I in keyof O]: IsUnion<O[I]> }[keyof O & number]
-      ? Invalid<"an option cannot be a union; list each one">
+    : true extends { [I in keyof O]: IsJoined<O[I]> }[keyof O & number]
+      ? Invalid<"an option cannot be a union or an intersection; list each one">
       : unknown;
+
+// Whether an option is several, joined with `|` or `&`. An intersection of two `Private`s or of two
+// `Unpatchable`s is `never`, and hides nothing.
+type IsJoined<X> = 0 extends 1 & X
+  ? false
+  : [X] extends [Private<"seal" | "create" | "fromRaw"> & UnpatchablePhantom<string>]
+    ? true
+    : IsUnion<X>;
 
 /** Whether a list is `any`, or holds `any`, which every option's constraint accepts. */
 export type HasAny<L> = 0 extends 1 & L
@@ -2563,8 +2553,8 @@ export const unwrap = detach as <V extends AnyVal>(value: V) => PayloadOf<V>;
 /**
  * Bundles a type's `seal` and members. `V` is given as a type argument; the steps infer the rest.
  *
- * A list may follow `V`: {@link PrivateSeal}, {@link PrivateCreate}, {@link Unpatchable}, as in
- * `Val.companion<User, [PrivateSeal, Unpatchable<"id">]>()`.
+ * A list may follow `V`: {@link Private} and {@link Unpatchable}, as in
+ * `Val.companion<User, [Private<"seal">, Unpatchable<"id">]>()`.
  */
 // Constructors get their own steps rather than sitting in `.impl`, which fixes every function's
 // first parameter to the Val. A constructor does not fit that shape.

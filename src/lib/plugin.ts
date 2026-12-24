@@ -135,7 +135,7 @@ export interface Nothing<S extends BuilderState> {
   members: None;
   assoc: None;
   // Apart from `assoc`, because `fromRaw` leaves the first half of the chain open, and
-  // `PrivateSeal` removes it.
+  // `Private<"fromRaw">` removes it.
   raw: None;
   traits: never;
   steps: never;
