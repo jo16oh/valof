@@ -2404,6 +2404,10 @@ describe("Val.Record", () => {
     type Headers = Val.Record.From<"Headers", { [key: `x-${string}`]: Money }>;
     expectTypeOf<Headers>().toEqualTypeOf<Val.Record<"Headers", `x-${string}`, Money>>();
 
+    type Prefixes = Record<`x-${string}` | `y-${string}`, number>;
+    type Pair = Val.Record.From<"Pair", Prefixes>;
+    expectTypeOf<Pair>().toEqualTypeOf<Val.Record<"Pair", keyof Prefixes, number>>();
+
     type Sku = Val<"RecordSku", string>;
     type BySku = Val.Record.From<"BySku", Record<Sku, number | null>>;
     expectTypeOf<BySku>().toEqualTypeOf<Val.Record<"BySku", Sku, number | null>>();
@@ -2438,6 +2442,14 @@ describe("Val.Record", () => {
     type Numbered = Val.Record.From<"Numbered", Record<number, number>>;
     // @ts-expect-error a primitive cannot be intersected with an object type
     type Tagged = Val.Record.From<"Tagged", Record<string & { __b: 1 }, number>>;
+    type Prefixes = { [key: `x-${string}`]: number; [key: `y-${string}`]: string };
+    // @ts-expect-error a record has one value type, so either prefix could hold either value
+    type Split = Val.Record.From<"Split", Prefixes>;
+    // @ts-expect-error a `string` index would drop the numeric keys' narrower value
+    type Counted = Val.Record.From<"Counted", { [key: string]: number; [key: number]: 1 }>;
+    type Within = { [key: `x-${string}`]: number; [key: `x-a${string}`]: 1 };
+    // @ts-expect-error nor may a pattern hold a narrower value than one that covers it
+    type Nested = Val.Record.From<"Nested", Within>;
     // @ts-expect-error an array is no record
     type Listed = Val.Record.From<"Listed", number[]>;
     // @ts-expect-error a primitive is no record
@@ -2454,6 +2466,9 @@ describe("Val.Record", () => {
         Beside,
         Matched,
         Narrowed,
+        Split,
+        Counted,
+        Nested,
         Indexed,
         Symbols,
         Either,
@@ -2467,9 +2482,13 @@ describe("Val.Record", () => {
     >().not.toBeNever();
   });
 
-  test("`From` names the fault where the keys are listed", () => {
+  test("`From` names the fault where the keys are listed, or the value types differ", () => {
     expectTypeOf<CheckedRecord<{ s: number; l: number }>>().toEqualTypeOf<
       Invalid<"declare `From` with a record type whose string keys are an index signature; for listed keys, declare a Val">
+    >();
+    type Prefixes = { [key: `x-${string}`]: number; [key: `y-${string}`]: string };
+    expectTypeOf<CheckedRecord<Prefixes>>().toEqualTypeOf<
+      Invalid<"a record has one value type; declare `From` with index signatures of the same value type">
     >();
   });
 
@@ -2500,7 +2519,9 @@ describe("Val.Record", () => {
     type HeldBeside = Val.Record<"RecordHeldBesideKey", Partly, number>;
     // @ts-expect-error or that stands beside a key Val
     type BesideVal = Val.Record<"RecordBesideValKey", ArticleId | "all", number>;
-    expectTypeOf<[One, Beside, Held, HeldBeside, BesideVal]>().not.toBeNever();
+    // @ts-expect-error or that is intersected with one
+    type Single = Val.Record<"RecordSingleKey", ArticleId & "x", number>;
+    expectTypeOf<[One, Beside, Held, HeldBeside, BesideVal, Single]>().not.toBeNever();
   });
 
   test("holds any payload type as a value", () => {
@@ -2590,7 +2611,7 @@ describe("Val.Record", () => {
     expectTypeOf<Counts["missing"]>().toEqualTypeOf<number | undefined>();
     Val.Record.companion<Prefixed>().implSeal((prefixed, seal) => {
       // @ts-expect-error `values` would read it as a number
-      seal({ ...prefixed, "x-extra": undefined });
+      seal([["x-extra", undefined]]);
       return seal(prefixed);
     });
   });
@@ -2841,6 +2862,33 @@ describe("Val.Record", () => {
     });
   });
 
+  test("a seal passes keys that match a pattern on as it received them, or as entries", () => {
+    type Header = `x-${string}`;
+    type Headers = Val.Record<"RecordSealedHeaders", Header, number>;
+    const headers = Val.Record.companion<Headers>();
+
+    const Lowered = headers
+      .implSeal((received, seal) =>
+        seal(Object.entries(received).map(([key, n]) => [key.toLowerCase() as Header, n] as const)),
+      )
+      .build();
+    expect(Lowered.fromEntries([["x-A", 1]])).toEqual({ "x-a": 1 });
+
+    const strings = { z: "s" };
+    // TypeScript compares no value here, because `z` does not match the pattern.
+    const typed: Record<Header, number> = strings;
+    headers.implSeal((received, seal) => {
+      // @ts-expect-error `z` does not match the pattern
+      seal(strings);
+      // @ts-expect-error a `Record<Header, number>` may hold keys that do not match
+      seal(typed);
+      // @ts-expect-error a spread may add keys that do not match
+      // oxlint-disable-next-line typescript/no-misused-spread -- the case under test
+      seal({ ...received, ...strings });
+      return seal(received);
+    });
+  });
+
   test("a seal of a record keyed by a Val beside a pattern takes entries, or what it received", () => {
     type Pair = Val.Record<"RecordSealedPair", `x-${string}` | ArticleId, number>;
     Val.Record.companion<Pair>().implSeal((received, seal) => {
@@ -2877,6 +2925,15 @@ describe("Val.Record", () => {
         ["fig", fig],
       ]),
     ).toEqual({ apple });
+  });
+
+  test("a seal of a record keyed by a Val beside `string` takes any object of its values", () => {
+    type Either = Val.Record<"RecordSealedEither", string | ArticleId, number>;
+    const counts: Record<string, number> = { a: 1 };
+    const Either = Val.Record.companion<Either>()
+      .implSeal((_, seal) => seal(counts))
+      .build();
+    expect(Either.fromEntries([])).toEqual({ a: 1 });
   });
 
   test("`set` compares with `Object.is`", () => {

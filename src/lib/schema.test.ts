@@ -400,6 +400,33 @@ describe("schema on a record", () => {
     // @ts-expect-error -- the values are strings
     ranks.use(schema(typed<Record<Id, string>>()));
   });
+
+  test("takes a schema whose output holds keys that match the pattern, and no other", () => {
+    type Headers = Val.Record<"SchemaHeaders", `x-${string}`, number>;
+    type Fields = Record<`x-${string}`, number>;
+    const headers = Val.Record.companion<Headers>();
+    const typed = <O>() => outputs({ "x-a": 1 }) as StandardSchema<Record<string, number>, O>;
+    const Headers = headers.use(schema(typed<Fields>())).build();
+
+    expect(Headers.fromRaw({ "x-a": 1 })).toEqual({ value: { "x-a": 1 } });
+    expect(Headers.fromEntries([["x-a", 1]])).toEqual({ value: { "x-a": 1 } });
+    headers.use(schema(outputs<Fields>({})));
+    // An interface fits no `string` index signature.
+    interface Declared {
+      [key: `x-${string}`]: number;
+    }
+    headers.use(schema(typed<Declared>()));
+    // A numeric key is a string at run time.
+    type Counts = Val.Record<"SchemaCounts", `${number}`, number>;
+    Val.Record.companion<Counts>().use(schema(typed<Record<number, number>>()));
+    const narrow = <O>() => outputs({ "x-a": 1 }) as StandardSchema<Fields, O>;
+    // @ts-expect-error -- the output's keys are any strings
+    headers.use(schema(narrow<Record<string, number>>()));
+    // @ts-expect-error -- `z` does not match, so its value is not compared
+    headers.use(schema(narrow<{ z: string }>()));
+    // @ts-expect-error -- a numeric key does not match `x-`
+    headers.use(schema(narrow<Record<number, number>>()));
+  });
 });
 
 describe("schema inside a plugin", () => {
