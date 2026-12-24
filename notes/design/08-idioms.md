@@ -59,6 +59,73 @@ export const User = Val.companion<User>()
 
 A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. `patterns.md` has the helper, and §6.7 has the types that let its seal return the Val (2026-12-23).
 
+**`Val.Record<B, R>` takes the record type, 2026-12-24** (user). It replaces `Val.Record<B, K, V>` and `Val.Record.From<B, R>`, which was never released:
+
+```ts
+type Prices = Val.Record<"Prices", { [name: string]: number }>;
+type Contacts = Val.Record<"Contacts", { [id: UserId]: PhoneNumber }>;
+type Synced = Val.Record<"Synced", typeof Schema.infer>;
+```
+
+- **One form instead of two.** `Val.Record` took the key and value types separately, because one record type cannot describe a record keyed by a Val that holds literals. Such a key is a type error since
+  2026-12-24 (§3), so the two forms declared the same records
+- **The name of an index signature's key says what the key is,** as `id` or `email`. The book writes every record this way. A `Record<string, V>`, an interface
+  and the type a schema infers pass too
+- **The checks are those of `From`,** in `CheckedRecord`. The entries below about `From` describe them. The messages no longer mention `From`
+- **The error is on the whole record type.** With three arguments it was on the key or the value. The message still states the same fault, and an object value's error still names the field
+- **An `any` value is now an error on the declaration.** With three arguments only the companion reported it, because `any` satisfies every constraint. The record type
+  `{ [key: string]: any }` does not satisfy `CheckedRecord`. A record type that is `any` itself is still reported by the companion alone
+- **A declaration with three arguments fails with "requires 2 type argument(s)".**
+- **Rejected: a third type parameter that only carries a message.** The error already points at the declaration
+- **valof-lint** reads the second argument of `Val.Record` as it reads a payload. `no-readonly-payload` now follows the value type of a `Record<K, V>`, in every payload,
+  so `Record<string, readonly string[]>` is still reported
+- **An enum and a record that hold each other without `Rec` get a message that does not mention `Rec`.** For `type J = Enum<"J", { O: { v: JO }; P: { n: number } }>` and `type JO = Val.Record<"JO", { [k: string]: J }>`,
+  the record's line says "only null and undefined can share a field with a Val; declare an Enum". The enum's line reports "circularly references itself" (TS2615). With three arguments and the enum declared first,
+  the record's line said "circularly references itself" (TS2456). `Val<"A", J[]>` in place of the record gives the same message
+- **A module that exports a record can fail with TS4023** where the record's companion comes from another module and its record type is an unexported interface, as in `Val.Record.companion<Val.Record<"A", Priv>>()`.
+  Declaring the record as an exported alias avoids it. `Val<"B", Priv>` has the same limit. With three arguments, the emitted declaration wrote out the key and value types, so it did not reference the interface
+- **Cost.** core 14,532 → 14,828 instantiations, `index.d.ts` 150.07 → 149.63 kB. The core budget goes from 14,540 to 14,840. The core fixture declares a record, and each declaration now runs every check of `CheckedRecord`.
+  Removing any one check saves 74 instantiations at most, and removing all of them saves 386
+
+**Withdrawn 2026-12-24: `Val.Record.From<B, R>`, 2026-12-23** (user). A schema library can describe a record, so declaring the key and value types
+again would be a second source of truth. `From` takes the record type the schema infers. It takes the type, not the schema, so it works with any library and with a hand-written type.
+
+`R` is a record type with an index signature, and not a union (user). Taking the keys and values out of any other type can lose information. A union keeps only the keys every member has, a numeric key is dropped, the value types of listed keys merge
+into one, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already lost the literals. `Val.Record` rejects such a key since 2026-12-24 (§3). The restriction also rejects the type of an object schema, which would leave the keys it does not list unchecked. It also rejects keys listed beside a `string` index signature, because `keyof` does not show those keys. It also rejects index signatures of different value types (§3). The keys go through `RecordKey`, and the values
+through `RecordValue`, which rejects `undefined`. `From` cannot go through `ValRecord`, because TypeScript cannot check
+`keyof R` against its key constraint. `R`'s constraint does `ValRecord`'s key and value checks instead.
+
+**An interface keyed by a pattern or a Val, 2026-12-24** (user). `From` accepts one, as it does the same type declared with `type`:
+
+```ts
+interface Headers {
+  [key: `x-${string}`]: string;
+}
+type Sent = Val.Record.From<"Sent", Headers>;
+```
+
+- **The cause.** `R`'s constraint included `Readonly<Record<string, unknown>>`, and TypeScript does not assign an interface to it unless the
+  interface has a `string` index signature. The error did not say that the same type declared with `type` was accepted
+- **The constraint is `CheckedRecord<R>` alone.** It rejects a primitive, `null` and `unknown` too, because none of them has an index signature with string keys. The error now states the fault without mentioning `Readonly<Record<string, unknown>>`
+- **A function that has an index signature is rejected.** `keyof` hides a call signature and a construct signature, so the record would drop them.
+  Before, `From` accepted such a function if it had a `string` index signature
+- **A Val, a Trait or an `Impl` is rejected, alone or intersected with an index signature.** `keyof` hides the brand, so the record would drop it. Before, `From` accepted
+  an intersection with a trait or an empty Val if it had a `string` index signature. A Val alone was rejected already, but the error was about an `undefined` value
+- **The constraint compares the value type with the result of `RecordValue`, under the record's keys.** Before, it compared the record itself with that result. For `{ [key: string]: { at: Date } }`, the error reported `at` as missing from the record, and ``{ [key: `y-${string}`]: { [key: `x-${string}`]: string } }`` was accepted, because TypeScript assigns a type literal to a type
+  with an index signature if no key of the literal matches that signature
+- **Rejected: `object & CheckedRecord<R>`.** It rejects nothing that `CheckedRecord<R>` alone accepts, and `object &` makes the error longer
+- **A class with no public member but index signatures is accepted,** as one with a `string` index signature already was. The record drops a private or protected member. `keyof` hides such a member, and no check like those for a function, a Val and a Trait is known for it
+- **On TypeScript 5.9 and 6.0, the error for a record that holds itself directly is not on the declaration.** With `interface S { [key: string]: Rec<R> }` and `type R = Val.Record.From<"R", S>`, the error is at the first `fromEntries` with an entry. TypeScript 7 reports it on the declaration, with the message for a type that has no index signature. A record holding itself goes through a Val (§3)
+- **Cost.** `index.d.ts` 153.04 → 153.29 kB. The instantiations do not change, because no fixture uses `From`
+
+valof-lint read `From` as a Val's declaration. It did not read `R` as a payload literal, but it reported a `readonly` in `R`.
+
+- **Rejected: take any record type.** Taking the keys and values out of it can lose information, as above
+- **Rejected, then adopted on 2026-12-24 (above): one record type as the argument of `Val.Record` itself.** A record keyed by a Val that holds literals could not be declared that way
+- **Rejected: a function that takes a key schema and a value schema** and checks each entry. It would declare the record a
+  second time, and the record schema already checks each entry
+- **Rejected: the name `WithSchema`.** The argument is a type, not a schema
+
 **The book recommends ArkType, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
 Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, so a dependency array detects a change where nothing changed
 (§8.5). Their check-only calls, such as `v.is` and Zod's `validate`, avoid that, because the seal then keeps the
