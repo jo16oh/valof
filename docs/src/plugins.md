@@ -1,0 +1,181 @@
+# Plugins
+
+A plugin packages companion steps, so that several types can use them. `createPlugin` creates one
+from a function that takes the steps, calls the ones it needs, and returns the result. `.use`
+applies it:
+
+```ts
+import { createPlugin, Val } from "valof";
+
+type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
+declare function ok<T>(value: T): Result<T, never>;
+declare function err<E>(error: E): Result<never, E>;
+// ---cut---
+const nonEmpty = createPlugin<string>()((b) =>
+  b.implSeal((value, seal) =>
+    value === "" ? err(new RangeError("must not be empty")) : ok(seal(value)),
+  ),
+);
+
+type Title = Val<"Title", string>;
+const Title = Val.companion<Title>().use(nonEmpty).build();
+
+type Tag = Val<"Tag", string>;
+const Tag = Val.companion<Tag>().use(nonEmpty).build();
+
+Title.seal("Dune"); // Ok("Dune")
+Tag.seal(""); // Err(RangeError)
+```
+
+The function receives the steps that a companion's builder has, and each step takes the same
+function as on the builder: `.implSeal`, `.implCreate`, `.impl`, `.implTrait`, `.implAssoc` and
+`.use`. The function also receives `.option`.
+
+## Require what the plugin needs
+
+The first type argument of `createPlugin` is the type a Val must be assignable to: a primitive, the
+fields the plugin reads, or the `Impl` of a [trait](traits.md). Without the type argument, the
+plugin applies to every Val. With it, `.use` rejects a Val that is not assignable to that type:
+
+```ts
+// @errors: 2345
+import { createPlugin, Val } from "valof";
+// ---cut---
+const dated = createPlugin<{ readonly updatedAt: number }>()((b) =>
+  b.impl(() => ({
+    isNewerThan: (self, time: number) => self.updatedAt > time,
+  })),
+);
+
+type Post = Val<"Post", { text: string; updatedAt: number }>;
+const Post = Val.companion<Post>()
+  .use(dated)
+  .impl(() => ({ length: (post) => post.text.length }))
+  .build();
+
+const post = Post.seal({ text: "hello", updatedAt: 2 });
+Post.isNewerThan(post, 1); // true
+Post.length(post); // 5
+
+type User = Val<"User", { name: string }>;
+Val.companion<User>().use(dated); // type error: a User has no updatedAt
+```
+
+A plugin reads the fields it requires, but cannot assign to them in `patch`. Where a member changes
+a field, write the member in each companion's own `.impl` or `.implTrait`.
+
+Pass `seal` the payload itself, not a spread with a field replaced, such as
+`{ ...value, name: "" }`. Where the field holds a Val, the spread skips that Val's seal. The types
+do not report it.
+
+The function passed to a later step receives the members the plugin added. A later step cannot add a
+member under a name the plugin added.
+
+## Restrict the companion from a plugin
+
+A plugin adds [options](custom-constructors.md#restrict-the-companion-with-options) with `.option`.
+They apply together with the options that the companion's own chain adds:
+
+```ts
+// @errors: 2339 2540
+import { createPlugin, Val, type Private, type Unpatchable } from "valof";
+// ---cut---
+const identified = createPlugin<{ readonly id: string }>()((b) =>
+  b.option<Private<"seal"> | Unpatchable<"id">>(),
+);
+
+type User = Val<"User", { id: string; name: string }>;
+const User = Val.companion<User>()
+  .use(identified)
+  .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
+  .build();
+
+const user = User.create("sue"); // User
+User.seal({ id: "forged", name: "sue" }); // type error
+User.patch(user, (u) => {
+  u.id = "forged"; // type error
+});
+```
+
+In a plugin, `Private` takes `"seal"`, `"create"` and the members that the plugin registered. `.use`
+rejects a type that lacks a key listed in `Unpatchable`.
+
+## Order the plugins
+
+A plugin's steps follow [the order of the chain](api.md#val-companion-builder). A plugin that calls
+`.implSeal` comes before `.implCreate` and before every member. A companion has one seal. Within a
+plugin, `.use` applies another plugin.
+
+## Choose what the plugin applies to
+
+`.use` on an enum's builder applies a plugin to the enum, and `.Circle.use` applies it to one
+variant. By default, a plugin applies to a Val or a variant. The second type argument of
+`createPlugin` changes that. `"enum"` is for a plugin applied to the enum itself, and `"record"` for
+one applied to a `Val.Record`:
+
+```ts
+import { createPlugin, Enum, Val } from "valof";
+// ---cut---
+const measured = createPlugin<{ readonly r: number }>()((b) =>
+  b.impl(() => ({ diameter: (self) => self.r * 2 })),
+);
+const tagged = createPlugin<{ readonly _tag: string }, "enum">()((b) =>
+  b.impl(() => ({ label: (self) => self._tag.toLowerCase() })),
+);
+
+type Shape = Enum<"Shape", { Circle: { r: number }; Square: { side: number } }>;
+const Shape = Enum.companion<Shape>().Circle.use(measured).use(tagged).build();
+
+const circle = Shape.Circle.create({ r: 2 });
+Shape.Circle.diameter(circle); // 4
+Shape.label(circle); // "circle"
+
+const summed = createPlugin<Record<string, number>, "record">()((b) =>
+  b.impl(({ values }) => ({
+    total: (self) => values(self).reduce((sum, n) => sum + n, 0),
+  })),
+);
+
+type Scores = Val.Record<"Scores", { [name: string]: number }>;
+const Scores = Val.Record.companion<Scores>().use(summed).build();
+
+Scores.total(Scores.fromEntries(Object.entries({ alice: 1, bob: 2 }))); // 3
+```
+
+For `"record"`, the first type argument describes the entries, as `Record<string, number>`.
+
+For a plugin that applies to more than one kind, write a union as the second type argument, such as
+`"val" | "enum"`. With `"record"` in the union, the first type argument does not describe a record's
+entries, so leave it `unknown`.
+
+## Annotate what a step returns
+
+Where a step's return type depends on the companion the plugin is applied to, declare the type
+parameter `S` on the function passed to `createPlugin`. `S["sealed"]` is what `seal` returns:
+
+```ts
+import { createPlugin, Val } from "valof";
+
+type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
+declare function ok<T>(value: T): Result<T, never>;
+// ---cut---
+const succeeds = createPlugin()(<S extends Val.BuilderState>(b: Val.Steps<S>) =>
+  b.implSeal((value, seal): Result<S["sealed"], RangeError> => ok(seal(value))),
+);
+```
+
+[`Val.BuilderState`](api.md#plugin-types) lists every key of `S`. A plugin that requires fields
+declares them both in the first type argument and on `S`, under `val`, and under `payload` where its
+seal reads them:
+
+```ts
+import { createPlugin, Val } from "valof";
+// ---cut---
+type Named = { readonly name: string };
+const named = createPlugin<Named>()(
+  <S extends Val.BuilderState & { val: Named; payload: Named }>(b: Val.Steps<S>) =>
+    b.implSeal((value, seal): S["sealed"] | undefined =>
+      value.name === "" ? undefined : seal(value),
+    ),
+);
+```

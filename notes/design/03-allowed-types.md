@@ -439,7 +439,7 @@ type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
   type of `never` passed until `Val.Record` took a record type (§8.3). `Record<never, V>` is `{}`, which has no index signature
 - **Rejected: accept literals held by a key Val.** The branches for literal keys would all stay, for a type a Val can replace
 - **Breaking change.** No record in the scripts, valof-lint or the book had a literal key
-- **Cost.** core 14,059 → 14,035, trait 29,203 → 28,389, enum 65,454 → 64,665 instantiations,
+- **Cost.** core 14,059 → 14,035, trait 29,203 → 28,389, enum 65,454 → 64,665, plugin 65,960 → 65,146 instantiations,
   `index.d.ts` 153.30 → 152.18 kB
 
 ### A key Val holding literals keeps its keys, 2026-12-22. Withdrawn 2026-12-24
@@ -476,7 +476,8 @@ Val.Record.companion<Scores>().implSeal(
 - **Breaking change.** On a record keyed by a Val, a custom seal that builds a new object, or that takes a wider type such as `Record<string, unknown>`, must pass entries instead. The wider type itself is rejected since later that day (§6.7). A seal that takes the record's own payload and passes it to the default seal does not change
 - **Rejected: the default seal takes entries alone.** Every seal that passes the object it received to the default seal would change, and would have to seal each key again
 - **Rejected: check the keys of the argument's type (`keyof`) in the default seal.** It needs no change at run time, but a variable
-  typed `Record<Email, number>` that was assigned a `Record<string, number>` still passes
+  typed `Record<Email, number>` that was assigned a `Record<string, number>` still passes. A generic plugin could not call its own seal,
+  because the check stays unresolved in it
 - **Rejected, then adopted on 2026-12-24 (§6.7): `fromEntries` takes keys typed `K` even where the seal takes any object.** A seal that rebuilds the object would still pass unsealed keys
 - **Cost.** core 13,934 → 13,970, trait 28,739 → 28,772 instantiations, `index.d.ts` 149.54 → 151.34 kB. A production bundle that holds `Val.Record.companion` grows by about 40 B gzipped. The others do not change
 
