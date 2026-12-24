@@ -14,13 +14,13 @@ import {
   type Dyn,
   type Final,
   type Impl,
-  type VariantOptions,
   type SealedPayload,
   type Self,
   Otherwise,
   Tag,
   type SeedOf,
   type VariantOf,
+  type VariantOptions,
   type VariantsOf,
 } from "./index.ts";
 import type { CallBuildFirst, Invalid, Verdict } from "./val.ts";
@@ -69,6 +69,20 @@ describe("the declaration", () => {
       readonly _tag: "Circle";
     }>();
     expectTypeOf(Circle.seal).parameter(0).toEqualTypeOf<SeedOf<VariantOf<Shape, "Circle">>>();
+  });
+
+  test("`VariantOf` with several names is the union of those variants", () => {
+    type Trio = Enum<"Trio", { A: { n: number }; B: { s: string }; C: { b: boolean } }>;
+    const Trio = Enum.companion<Trio>().build();
+    type Pair = VariantOf<Trio, "A" | "B">;
+    expectTypeOf<Pair>().toEqualTypeOf<VariantOf<Trio, "A"> | VariantOf<Trio, "B">>();
+    const pair: Pair[] = [Trio.A.create({ n: 1 }), Trio.B.create({ s: "s" })];
+    expectTypeOf<VariantOf<Trio, "C">>().not.toExtend<Pair>();
+
+    const tagOf = <N extends "A" | "B">(value: VariantOf<Trio, N>): "A" | "B" => value._tag;
+    expect(pair.map(tagOf)).toEqual(["A", "B"]);
+    const widened = <N extends "A" | "B">(value: VariantOf<Trio, N>): Trio => value;
+    expect(pair.map(widened)).toEqual(pair);
   });
 
   test("the brand is derived from the enum's name", () => {
@@ -275,6 +289,25 @@ describe("`seal` seals a payload by its tag", () => {
     expect(parse({ _tag: "Fail", message: "m" })).toEqual(Command.Fail.create({ message: "m" }));
   });
 
+  test("`SealedPayload` of some variants holds only their payloads", () => {
+    type Door = Enum<
+      "Door",
+      { Opened: { by: string }; Moved: { to: number }; Closed: {} },
+      Tag<"kind"> & { id: string }
+    >;
+    type Opened = { readonly kind: "Opened"; readonly id: string; readonly by: string };
+    type Closed = { readonly kind: "Closed"; readonly id: string };
+    expectTypeOf<SealedPayload<VariantOf<Door, "Opened">>>().toEqualTypeOf<Opened>();
+    expectTypeOf<SealedPayload<VariantOf<Door, "Opened" | "Closed">>>().toEqualTypeOf<
+      Opened | Closed
+    >();
+    // `keyof` of a union of two declarations keeps only the names both have.
+    type Stop = Enum<"Stop", { Halted: { at: number }; Closed: {} }>;
+    expectTypeOf<
+      SealedPayload<VariantOf<Door, "Opened"> | VariantOf<Stop, "Halted">>
+    >().toEqualTypeOf<Opened | { readonly _tag: "Halted"; readonly at: number }>();
+  });
+
   // TypeScript accepts a union tag wherever each of its values fits, so the payload below would
   // otherwise build a `New` that holds `message`.
   test("a payload holding another variant's field is rejected, as a literal or through a variable", () => {
@@ -291,6 +324,18 @@ describe("`seal` seals a payload by its tag", () => {
     type Mark = Enum<"Mark", { Pin: { at: number }; Flag: { at: number }; Note: { text: string } }>;
     const Mark = Enum.companion<Mark>().build();
     expect(Mark.seal({ _tag: "Pin", at: 1 })).toEqual(Mark.Pin.create({ at: 1 }));
+  });
+
+  test("nor is a field that a variant's trait and the enum's trait both require", () => {
+    type Keyed = Trait<"Keyed", { id: string }>;
+    type Named = Trait<"Named", { id: string }>;
+    type Card = Enum<"Card", { Debit: { pin: number } & Keyed; Gift: { note: string } }, Named>;
+    const Card = Enum.companion<Card>().build();
+    const gift = { _tag: "Gift" as const, id: "1", note: "x" };
+    expect(Card.seal(gift)).toEqual(Card.Gift.create({ id: "1", note: "x" }));
+    const held = { ...gift, pin: 1 };
+    // @ts-expect-error Types of property 'pin' are incompatible
+    Card.seal(held);
   });
 });
 
@@ -499,6 +544,10 @@ describe("members", () => {
       .impl(({ seal, create }) => ({ fresh: (c) => create(c.id), again: (c) => seal(c) }))
       .build();
     const a = Enum.companion<Card>().build().A.create({ id: "a", n: 1 });
+    expectTypeOf(Card).not.toHaveProperty("seal");
+    expectTypeOf(Card).not.toHaveProperty("create");
+    expectTypeOf(Card.A).not.toHaveProperty("seal");
+    expectTypeOf(Card.A).not.toHaveProperty("create");
     expect([Card.A.copy(a), Card.A.next(a), Card.fresh(a), Card.again(a)]).toEqual([
       a,
       { _tag: "A", id: "a", n: 2 },
@@ -624,8 +673,9 @@ describe("implAssoc", () => {
 
     test("closes the variants' steps and the gates", () => {
       const assoc = Enum.companion<Shape>().implAssoc(() => ({ sides: () => 4 }));
-      for (const step of ["Circle", "implSeal", "implCreate"] as const)
+      for (const step of ["Circle", "implSeal", "implCreate"] as const) {
         expectTypeOf(assoc).not.toHaveProperty(step);
+      }
     });
 
     test("a name is taken once, and a variant's, `match` and the library's are reserved", () => {
@@ -1634,6 +1684,15 @@ describe("a broken declaration", () => {
     Enum.companion<Left | Right>().build();
   });
 
+  test("a companion takes the whole enum, not some of its variants", () => {
+    // @ts-expect-error a companion builds the whole enum, not some of its variants
+    Enum.companion<VariantOf<Shape, "Circle">>();
+    type Trio = Enum<"Trio", { A: { n: number }; B: { s: string }; C: { b: boolean } }>;
+    // @ts-expect-error two of the three are not the enum either
+    Enum.companion<VariantOf<Trio, "A" | "B">>();
+    Enum.companion<VariantOf<Trio, "A" | "B" | "C">>();
+  });
+
   test("a companion takes an enum, not a Val", () => {
     type Plain = Val<"Plain", { n: number }>;
     // @ts-expect-error a Val is built by `Val.companion`
@@ -2345,6 +2404,18 @@ describe("the order of the steps", () => {
     const sealed = Enum.companion<Shape>().implSeal((s, seal) => seal(s));
     expectTypeOf(unioned).not.toHaveProperty("Circle");
     expectTypeOf(sealed).not.toHaveProperty("Square");
+  });
+
+  test("a variant named `dyn` keeps its frame beside the enum's `dyn`", () => {
+    type Named = Trait<"DynNamed", { id: string }, { named: (self: Self) => string }>;
+    const Named = Trait.companion<Named>().build();
+    type Slot = Enum<"DynSlot", { dyn: { n: number }; Other: { n: number } }, Named>;
+    const Slot = Enum.companion<Slot>()
+      .implTrait(Named, () => ({ named: (s) => s.id }))
+      .build();
+
+    const slot = Slot.dyn.create({ id: "a", n: 1 });
+    expect(Slot.dyn<Named>(slot).named()).toBe("a");
   });
 
   test("`impl` is written once, and `implTrait` may follow it", () => {
