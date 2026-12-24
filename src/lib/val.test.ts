@@ -2471,21 +2471,23 @@ describe("Val.Record", () => {
     });
   });
 
-  test("`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object", () => {
-    const Checked = Val.Record.companion<Prices>()
-      .implSeal((input: Record<string, unknown>, seal) => seal(input as SeedOf<Prices>))
-      .build();
-    const parsed: Record<string, unknown> = JSON.parse('{"apple":{"amount":1}}');
-    expectTypeOf(Checked.fromEntries)
-      .parameter(0)
-      .toEqualTypeOf<Iterable<readonly [string, unknown]>>();
+  test("a record's seal rejects a parameter whose values are not the payload's", () => {
+    type Desks = Val.Record<"OptionalDesks", string, { label: string | undefined }>;
+    const desks = Val.Record.companion<Desks>();
+    desks.implSeal((v: Readonly<Record<string, { label: string | undefined }>>) => v);
+    // Its `keyof` is `string | number`, and that of the payload is `string`.
+    desks.implSeal((v: { readonly [key: string]: { label: string | undefined } }) => v);
+    // @ts-expect-error a variable could hide any value under `note`
+    desks.implSeal((v: Readonly<Record<string, { label: string | undefined; note?: 1 }>>) => v);
+  });
 
-    // A seal that takes the record's own object keeps the entries typed.
-    const Typed = Val.Record.companion<Prices>()
+  test("`fromEntries` takes the record's own entries alone", () => {
+    const Prices = Val.Record.companion<Prices>()
       .implSeal((prices, seal) => seal(prices))
       .build();
+    const parsed: Record<string, unknown> = JSON.parse('{"apple":{"amount":1}}');
     // @ts-expect-error an unsealed object is not a Money
-    Typed.fromEntries(Object.entries(parsed));
+    Prices.fromEntries(Object.entries(parsed));
   });
 
   test("`create` folds the entries its function returns, and seals them", () => {
@@ -3534,7 +3536,7 @@ describe("building", () => {
       expect(Reading.seal(input)).toEqual({ ok: false, error: "rejected" });
     });
 
-    test("does not newly reject wider class or cyclic inputs before the custom seal", () => {
+    test("a class instance, a cyclic object or a throwing getter that fits the payload reaches the custom seal", () => {
       type Reading = Val<"Reading", { n: number }>;
       const Reading = Val.companion<Reading>()
         .implSeal((r: { readonly n: number }, seal) => seal({ n: r.n }))
@@ -3547,6 +3549,13 @@ describe("building", () => {
 
       expect(Reading.seal(new Source())).toEqual({ n: 1 });
       expect(Reading.seal(cyclic)).toEqual({ n: 2 });
+      const throwing = {
+        n: 3,
+        get rest(): never {
+          throw new Error("read");
+        },
+      };
+      expect(Reading.seal(throwing)).toEqual({ n: 3 });
     });
 
     test("the seal accepts an existing value as readily as a raw payload", () => {
@@ -3573,110 +3582,121 @@ describe("building", () => {
     });
 
     describe("the seal's parameter", () => {
-      type Email = Val<"Email", string>;
+      type City = Val<"SealCity", { name: string }>;
+      type Shop = Val<
+        "SealShop",
+        {
+          name: string;
+          home: City | undefined;
+          at: { x: number; tags: string[] };
+          pair: [number, { a: 1 }];
+          desks: { label: string | undefined }[];
+          empty: {};
+        }
+      >;
+      interface Plain {
+        name: string;
+        home: City | undefined;
+        at: { x: number; tags: readonly string[] };
+        pair: readonly [number, { a: 1 }];
+        desks: readonly { label: string | undefined }[];
+        empty: {};
+      }
+      const builder = Val.companion<Shop>();
+      type Verdict<P> = Parameters<typeof builder.implSeal<[shop: P], unknown>>[0];
+      type With<F> = Omit<Plain, keyof F> & F;
+      type Refused =
+        Invalid<"a seal's parameter is the payload; remove its annotation, or write the payload's type">;
 
-      test("a parameter wider than the payload is fine while it excludes strings", () => {
-        const wide = Val.companion<User>()
-          .implSeal((u: { readonly id: string }, seal) => seal(u as SeedOf<User>))
+      test("the companion's `seal` takes the payload alone, though the custom seal takes another argument", () => {
+        const User = Val.companion<User>()
+          .implSeal((u, seal?: (u: SeedOf<User>) => User) => seal?.(u))
           .build();
-        const record = Val.companion<User>()
-          .implSeal((u: Record<string, unknown>, seal) => seal(u as SeedOf<User>))
-          .build();
-        const raw = { id: "a", name: "bob" };
-        expect(wide.seal(raw)).toEqual(raw);
-        expect(record.seal(raw)).toEqual(raw);
+        expectTypeOf(User.seal).parameters.toEqualTypeOf<[SeedOf<User>]>();
+        expectTypeOf(User.seal.nocopy).parameters.toEqualTypeOf<[SeedOf<User>]>();
       });
 
-      test("a parameter that reads each value as `any` is rejected, on a record too", () => {
-        Val.companion<User>()
-          // @ts-expect-error `object` reads each value as `any`
-          .implSeal((u: object, seal) => seal(u as SeedOf<User>))
-          .build();
-        const builder = Val.companion<User>();
-        type Reading = [u: object, seal: (u: SeedOf<User>) => User];
-        expectTypeOf<Parameters<typeof builder.implSeal<Reading, User>>[0]>().toExtend<
-          Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
-        >();
-        Val.companion<User>()
-          // @ts-expect-error and so does `Record<string, any>`
-          // oxlint-disable-next-line no-explicit-any -- the case under test
-          .implSeal((u: Record<string, any>, seal) => seal(u as SeedOf<User>))
-          .build();
-        type Names = Val.Record<"SealNames", string, string>;
-        Val.Record.companion<Names>()
-          // @ts-expect-error a record's own object accepts every `object`, which no exemption lets through
-          .implSeal((n: object, seal) => seal(n as SeedOf<Names>))
-          .build();
-        Val.Record.companion<Names>()
-          .implSeal((n, seal) => seal(n))
-          .build();
+      test("the payload's type is accepted, written with an interface, `readonly` or `SeedOf`", () => {
+        builder.implSeal((shop: Plain, seal) => seal(shop));
+        builder.implSeal((shop: Readonly<Plain>, seal) => seal(shop));
+        builder.implSeal((shop: SeedOf<Shop>, seal) => seal(shop));
+        builder.implSeal(() => 1);
+
+        type Tree = Val<"SealTree", { n: number; kids: Rec<Tree>[]; up: Rec<Tree> | null }>;
+        Val.companion<Tree>().implSeal(
+          (tree: { n: number; kids: readonly Tree[]; up: Tree | null }, seal) => seal(tree),
+        );
+        Val.companion<Val<"SealMarker", {}>>().implSeal((marker: {}, seal) => seal(marker));
+        Val.companion<Val<"SealAge", number>>().implSeal((n: number, seal) => seal(n));
       });
 
-      // Each reads the message. Without the wire-format check, `unknown` and `{}` on an object payload
-      // would still be rejected, for reading each value as `any`.
-      test("a parameter that also accepts a string is rejected", () => {
-        type Wire = Invalid<"a seal takes the payload, not a wire format; decode before sealing">;
-        type Marker = Val<"Marker", {}>;
-        const user = Val.companion<User>();
-        const age = Val.companion<Age>();
-        const marker = Val.companion<Marker>();
-        type ForUser<P> = [u: P, seal: (u: SeedOf<User>) => User];
-        type ForAge<P> = [n: P, seal: (n: number) => Age];
+      test("`any` is accepted, whole or in a field", () => {
+        // oxlint-disable-next-line no-explicit-any -- the case under test
+        builder.implSeal((shop: any, seal) => seal(shop));
+        // oxlint-disable-next-line no-explicit-any -- the case under test
+        builder.implSeal((shop: With<{ at: any }>, seal) => seal(shop));
+      });
+
+      test("a parameter that takes more than the payload is rejected", () => {
+        expectTypeOf<Verdict<unknown>>().toExtend<Refused>();
+        expectTypeOf<Verdict<object>>().toExtend<Refused>();
+        expectTypeOf<Verdict<Plain | undefined>>().toExtend<Refused>();
+        expectTypeOf<Verdict<{ name: string }>>().toExtend<Refused>();
+        expectTypeOf<Verdict<With<{ home?: City | undefined }>>>().toExtend<Refused>();
+        expectTypeOf<Verdict<With<{ at: unknown }>>>().toExtend<Refused>();
+
+        const color = Val.companion<Val<"SealColor", "red" | "blue">>();
         expectTypeOf<
-          Parameters<typeof user.implSeal<ForUser<unknown>, User>>[0]
-        >().toExtend<Wire>();
-        // `{}` accepts a string too.
-        expectTypeOf<Parameters<typeof user.implSeal<ForUser<{}>, User>>[0]>().toExtend<Wire>();
-        // A primitive payload has nothing to parse.
-        expectTypeOf<Parameters<typeof age.implSeal<ForAge<unknown>, Age>>[0]>().toExtend<Wire>();
-        // Widening to include a string is the same hole.
+          Parameters<typeof color.implSeal<[c: string], unknown>>[0]
+        >().toExtend<Refused>();
+      });
+
+      // A variable that fits the payload can hold any value under such a key.
+      test("a parameter with a key the payload lacks is rejected, at any depth", () => {
+        expectTypeOf<Verdict<With<{ nick?: string }>>>().toExtend<Refused>();
+        expectTypeOf<Verdict<With<{ nick?: never }>>>().toExtend<Refused>();
+        expectTypeOf<Verdict<Plain | With<{ nick: string }>>>().toExtend<Refused>();
+        expectTypeOf<Verdict<Plain & { [key: string]: unknown }>>().toExtend<Refused>();
+        type At = { x: number; tags: readonly string[]; y?: number };
+        expectTypeOf<Verdict<With<{ at: At }>>>().toExtend<Refused>();
+        type Pair = readonly [number, { a: 1; b?: 1 }];
+        expectTypeOf<Verdict<With<{ pair: Pair }>>>().toExtend<Refused>();
+        type Desks = readonly { label: string | undefined; note?: string }[];
+        expectTypeOf<Verdict<With<{ desks: Desks }>>>().toExtend<Refused>();
+        type Home = (City & { note?: string }) | undefined;
+        expectTypeOf<Verdict<With<{ home: Home }>>>().toExtend<Refused>();
+
+        // `length` is a key of the `string` beside the object.
+        const mixed = Val.companion<Val<"SealMixed", { m: { a: string } | string }>>();
+        type Mixed<P> = Parameters<typeof mixed.implSeal<[P], unknown>>[0];
+        expectTypeOf<Mixed<{ m: { a: string; length?: number } | string }>>().toExtend<Refused>();
+        // `a` is a key of the other tuple's element.
+        type Tuples = Val<"SealTuples", { r: [{ a: 1 }] | [{ b: 1 }, 1] }>;
+        const tuples = Val.companion<Tuples>();
+        type Merged = { r: readonly [{ a: 1 }] | readonly [{ b: 1; a?: 1 }, 1] };
         expectTypeOf<
-          Parameters<typeof age.implSeal<ForAge<number | string>, Age>>[0]
-        >().toExtend<Wire>();
-        // An empty payload is an object too, not a string.
-        type ForMarker = [m: unknown, seal: (m: SeedOf<Marker>) => Marker];
-        expectTypeOf<Parameters<typeof marker.implSeal<ForMarker, Marker>>[0]>().toExtend<Wire>();
+          Parameters<typeof tuples.implSeal<[Merged], unknown>>[0]
+        >().toExtend<Refused>();
       });
 
-      test("a payload that is a string is exempt", () => {
-        const Email = Val.companion<Email>()
-          .implSeal((e: unknown, seal) => seal(e as string))
-          .build();
-        expect(Email.seal("a@b.com")).toBe("a@b.com");
+      test("a tuple's elements are compared position by position", () => {
+        type Element = { a: 1; b: 1 | undefined };
+        const pair = Val.companion<Val<"SealPair", [{ a: 1 }, Element]>>();
+        type Swapped = readonly [{ a: 1; b?: 1 | undefined }, Element];
+        expectTypeOf<Parameters<typeof pair.implSeal<[Swapped], unknown>>[0]>().toExtend<Refused>();
+
+        type Tuples = Val<"SealTupleUnion", { r: [{ a: 1 }] | [{ b: 1 }, 1] }>;
+        Val.companion<Tuples>().implSeal(
+          (t: { r: readonly [{ a: 1 }] | readonly [{ b: 1 }, 1] }, seal) => seal(t),
+        );
       });
 
-      test("a payload narrower than `string`, or holding one in a union, is exempt too", () => {
-        type Color = Val<"Color", "red" | "blue">;
-        Val.companion<Color>()
-          .implSeal((c: string, seal) => seal(c === "red" ? "red" : "blue"))
-          .build();
-        type Hex = Val<"Hex", `#${string}`>;
-        Val.companion<Hex>()
-          .implSeal((h: string, seal) => seal(`#${h.replace(/^#/, "")}`))
-          .build();
-        type Code = Val<"Code", string | number>;
-        Val.companion<Code>()
-          .implSeal((c: string | number, seal) => seal(typeof c === "string" ? c.trim() : c))
-          .build();
-      });
-
-      test("an array payload takes `readonly unknown[]`, and rejects `object`", () => {
-        type Scores = Val<"Scores", number[]>;
-        Val.companion<Scores>()
-          .implSeal((s: readonly unknown[], seal) => seal(s.map(Number)))
-          .build();
-        const builder = Val.companion<Scores>();
-        type Reading = [s: object, seal: (s: SeedOf<Scores>) => Scores];
-        // `Record<string, unknown>` does not take an array, so the message names what does.
-        expectTypeOf<Parameters<typeof builder.implSeal<Reading, Scores>>[0]>().toExtend<
-          Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
-        >();
-      });
-
-      test("an empty payload takes `object`, since it has no value to read", () => {
-        type Marker = Val<"SealMarker", {}>;
-        Val.companion<Marker>()
-          .implSeal((m: object, seal) => seal(m as SeedOf<Marker>))
+      test("a union of parameter lists is rejected where one takes more than the payload", () => {
+        type Name = Val<"SealName", { name: string }>;
+        type Lists = [{ name: string }] | [{ name: string; nick?: string }, unknown];
+        Val.companion<Name>()
+          // @ts-expect-error the second list's `nick` is not in the payload
+          .implSeal((...name: Lists) => name.length)
           .build();
       });
     });
@@ -3688,7 +3708,7 @@ describe("building", () => {
           .implSeal(async (n, seal) => seal(n))
           .build();
         Val.companion<Val<"Email", string>>()
-          // @ts-expect-error a string payload is exempt from the parameter check alone
+          // @ts-expect-error same for a string payload
           .implSeal(async (e, seal) => seal(e))
           .build();
         Val.companion<Age>()
@@ -3720,7 +3740,7 @@ describe("building", () => {
       // Stands in for a helper that takes a schema.
       const by =
         <O>(parse: (input: unknown) => Result<O>) =>
-        <V>(input: Record<string, unknown>, seal: (value: O) => V): Result<V> => {
+        <V>(input: O, seal: (value: O) => V): Result<V> => {
           const parsed = parse(input);
           return parsed.ok ? { ok: true, value: seal(parsed.value) } : parsed;
         };
@@ -3731,10 +3751,11 @@ describe("building", () => {
           .implCreate(() => ({ name: "new" }))
           .build();
 
-        expectTypeOf(Tag.seal).parameters.toEqualTypeOf<[input: Record<string, unknown>]>();
+        expectTypeOf(Tag.seal).parameters.toEqualTypeOf<[SeedOf<Tag>]>();
         expectTypeOf(Tag.seal).returns.toEqualTypeOf<Result<Tag>>();
         expectTypeOf(Tag.create).returns.toEqualTypeOf<Result<Tag>>();
-        const sealed = Tag.seal({ name: "a", extra: 1 });
+        const wider = { name: "a", extra: 1 };
+        const sealed = Tag.seal(wider);
         expect(sealed).toEqual({ ok: true, value: { name: "a" } });
         const patched = Tag.patch(Val.of<Tag>({ name: "a" }), (d) => {
           d.name = "b";
@@ -3752,13 +3773,13 @@ describe("building", () => {
       });
 
       test("a helper's parameter and return are checked as a written seal's are", () => {
-        const wire = <V>(input: unknown, seal: (value: { name: string }) => V): V =>
+        const wide = <V>(input: unknown, seal: (value: { name: string }) => V): V =>
           seal(input as { name: string });
         const later = <V>(input: { name: string }, seal: (value: { name: string }) => V) =>
           Promise.resolve(seal(input));
         Val.companion<Tag>()
-          // @ts-expect-error a seal takes the payload, not a wire format
-          .implSeal(wire)
+          // @ts-expect-error a seal's parameter is the payload
+          .implSeal(wide)
           .build();
         Val.companion<Tag>()
           // @ts-expect-error a seal is synchronous
@@ -3781,7 +3802,7 @@ describe("building", () => {
         return u;
       }
       Val.companion<User>()
-        // @ts-expect-error the companion's `seal` would take the string
+        // @ts-expect-error the companion's `seal` would return the string
         .implSeal(trimmed)
         .build();
     });
