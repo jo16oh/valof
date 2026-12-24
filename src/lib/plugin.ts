@@ -1,9 +1,10 @@
 import type { Arity, Dual, LooseArity } from "./dual/index.ts";
-import type { Added, NoSeal } from "./keys.ts";
-import type { LoneTrait, MembersOf, NamesOf, Implement, Unbound } from "./trait.ts";
+import type { Added, DraftKey, NoSeal } from "./keys.ts";
+import type { AnyImpl, LoneTrait, MembersOf, NamesOf, Implement, Unbound } from "./trait.ts";
 import type {
   AnyEntries,
   AnyFn,
+  AnyVal,
   CheckedCreate,
   CheckedReturn,
   Complete,
@@ -19,19 +20,11 @@ import type {
 } from "./val.ts";
 
 /**
- * What a builder's steps have set up so far, which a plugin is generic over:
+ * What a builder's steps have set up so far, for an annotation such as `S["sealed"]` in a plugin:
+ * `<S extends Val.BuilderState>(b: Val.Steps<S>) => …`.
  *
- * ```ts
- * const checked = <S extends Val.BuilderState>(b: Val.Steps<S>) =>
- *   b.implSeal((value, seal) => (isValid(value) ? seal(value) : undefined));
- *
- * const User = Val.companion<User>().use(checked).build();
- * ```
- *
- * Intersect it with the keys a plugin needs, as `Val.BuilderState & { val: { readonly name: string } }`.
- * Do not extend it with an interface, which removes the check on what the plugin seals. Give a key
- * under `draft` the exact type it has in the payload, because `patch` writes what the type given
- * here accepts.
+ * To constrain a key, intersect `BuilderState`. An interface extending it removes the check on what
+ * the plugin seals.
  */
 // A key's write type is `never`. TypeScript checks a value assigned to `S["payload"]` against the
 // constraint's write type, so with a plain `unknown` key a plugin could seal any value.
@@ -57,9 +50,11 @@ export interface BuilderState {
   /** The registered `create`, or a variant's default one. `undefined` where there is neither. */
   get create(): unknown;
   set create(value: never);
-  /** The draft a `patch` recipe takes, without the `Unpatchable` keys, or `undefined`. */
-  get draft(): unknown;
-  set draft(value: never);
+  // The draft a `patch` recipe takes, without the `Unpatchable` keys, or `undefined`. The key is
+  // internal, so a plugin cannot declare a field's type. A type wider than the field's would let
+  // `patch` write a value the field's own seal rejects.
+  get [DraftKey](): unknown;
+  set [DraftKey](value: never);
   /** A record's key. */
   get key(): unknown;
   set key(value: never);
@@ -94,7 +89,7 @@ export interface StateOf<
   source: C;
   args: Args;
   create: N;
-  draft: D;
+  [DraftKey]: D;
   key: K;
   value: E;
   kind: Kind;
@@ -173,12 +168,12 @@ export interface Creates<F> {
 }
 
 export interface PatchGate<S extends BuilderState, R> {
-  <F extends (draft: S["draft"]) => void>(
-    recipe: F & Sync<F> & OwnDraft<F, S["draft"]>,
+  <F extends (draft: S[typeof DraftKey]) => void>(
+    recipe: F & Sync<F> & OwnDraft<F, S[typeof DraftKey]>,
   ): (self: S["val"]) => R;
-  <F extends (draft: S["draft"]) => void>(
+  <F extends (draft: S[typeof DraftKey]) => void>(
     value: S["val"],
-    recipe: F & Sync<F> & OwnDraft<F, S["draft"]>,
+    recipe: F & Sync<F> & OwnDraft<F, S[typeof DraftKey]>,
   ): R;
 }
 
@@ -226,10 +221,7 @@ export type Supplied<S extends BuilderState, A extends Additions> = Gates<
   A["input"]
 >[S["kind"]] & { create: A["create"] };
 
-/**
- * The steps a plugin takes, each as on the builder. A plugin calls the ones it needs and returns the
- * result. See {@link BuilderState}.
- */
+/** The steps a plugin takes, each as on the builder. */
 // No conditional type here reads `S`. A plugin is written before `S` is known, and TypeScript
 // leaves such a type unresolved, which would hide every step behind it. What needs the Val is
 // checked by `use`, where the Val is known.
@@ -349,7 +341,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
         S["source"],
         S["args"],
         A["create"],
-        S["draft"],
+        S[typeof DraftKey],
         S["key"],
         S["value"],
         S["kind"]
@@ -420,3 +412,49 @@ export type CreatedBy<N, V, R, Kind extends BuilderState["kind"]> = [N] extends 
     : N extends (...args: infer P) => unknown
       ? Creates<(...args: P) => R>[Kind]
       : AnyFn;
+
+// A mapped type drops a brand, but turns a branded primitive into an object of its methods.
+export type Unbranded<C> = C extends string
+  ? string
+  : C extends number
+    ? number
+    : C extends boolean
+      ? boolean
+      : C extends bigint
+        ? bigint
+        : { [K in keyof C]: C[K] };
+
+// The constraint on `S` in a plugin created for `C`. A Val or an enum is assignable to `C`, and its
+// payload to `C` without the brand. A record's entries fit those of `C`.
+export type StateFor<C, Kind extends BuilderState["kind"]> = BuilderState & {
+  readonly kind: Kind;
+} & (unknown extends C
+    ? unknown
+    : [Kind] extends ["record"]
+      ? { key: keyof C; value: C[keyof C] } & (C extends AnyVal ? { val: C } : unknown)
+      : {
+          val: C;
+          payload: C extends AnyVal | AnyImpl ? Unbranded<C> : C;
+        });
+
+/**
+ * Creates a plugin, which `.use` applies to a companion:
+ *
+ * ```ts
+ * const greets = createPlugin<{ readonly name: string }>()((b) =>
+ *   b.impl(() => ({ greet: (self) => `Hi, ${self.name}` })),
+ * );
+ *
+ * const User = Val.companion<User>().use(greets).build();
+ * ```
+ *
+ * The first type argument is what the Val must be assignable to: a primitive, fields, or the `Impl`
+ * of a trait. The second is `"val"` (a Val or a variant, the default), `"record"` or `"enum"`. For
+ * `"record"`, the first describes the entries, as `Record<string, number>`.
+ */
+// `F` is the function as written, generic over `S`, so what it registers depends on the companion
+// it is applied to.
+export const createPlugin =
+  <C = unknown, Kind extends BuilderState["kind"] = "val">() =>
+  <F extends <S extends StateFor<C, Kind>>(steps: Steps<S>) => Plugged<unknown>>(plugin: F): F =>
+    plugin;

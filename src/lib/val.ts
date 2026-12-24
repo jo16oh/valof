@@ -1597,7 +1597,7 @@ type CanDeclareTrait<V extends AnyVal> = 0 extends 1 & Declared<V>
       ? false
       : true;
 
-/** The draft `BuilderState` holds, or `undefined` where there is nothing to patch. */
+/** The draft a companion's state holds, or `undefined` where there is nothing to patch. */
 export type DraftFor<T, X> = [Patch<T>] extends [never] ? undefined : Draft<Omit<T, X & keyof T>>;
 
 /** What a companion's builder passes to a plugin. */
@@ -1731,15 +1731,8 @@ export type CompanionBuilder<
         ThisType<undefined>,
     ) => CompanionBuilder<V, N, F, O, T, D | "implAssoc", A & M>;
     /**
-     * Applies a plugin: a function that takes the steps and returns the result of the ones it calls.
-     * It can call every step the builder has, and `.impl` stays available after it.
-     *
-     * ```ts
-     * const checked = <S extends Val.BuilderState>(b: Val.Steps<S>) =>
-     *   b.implSeal((value, seal) => (isValid(value) ? seal(value) : undefined));
-     *
-     * const User = Val.companion<User>().use(checked).build();
-     * ```
+     * Applies a plugin, a function over the steps. See `createPlugin`. `.impl` stays available
+     * after it.
      */
     use: <B extends Additions>(
       plugin: Plugin<PluginState<V, N, F, O>, B> &
