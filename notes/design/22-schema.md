@@ -47,7 +47,7 @@ The payload must fit the schema's input as it is, because `seal` passes it to th
 The `raw` key of `Additions` (`src/lib/plugin.ts`) holds the type of `fromRaw`, apart from `assoc`, for two reasons:
 
 - `implAssoc` ends the first half of the chain, and `implCreate` must stay available after `schema`
-- `PrivateSeal` removes `fromRaw`. It builds the Val from outside, so a caller could use it to pass an id of their own, which `PrivateSeal` prevents
+- `Private<"fromRaw">` removes `fromRaw`. `fromRaw` builds the Val from outside, so a caller could use it to pass an id of their own. `PrivateSeal` removed it together with `seal` until `Private` replaced it (§6.12, 2026-12-24)
 
 `Pluggable` still checks the name `fromRaw` along with the names of the plugin's members, so on a Val that declares a trait with a member named `fromRaw`, `.use(schema(…))` is a type error.
 

@@ -194,19 +194,21 @@ With a schema that normalizes, [`schema`](patterns.md#schema-libraries) adds suc
 Options in the second type argument of `Val.companion` restrict what the companion offers callers.
 Any of them can be combined.
 
-`create` can generate an id. `PrivateSeal` removes `seal` and `fromRaw` from the companion, so a
-caller cannot pass an id of their own. `Unpatchable` makes keys read-only in the draft that `patch`
-passes to its callback, so an id keeps the value `create` generated:
+`create` can generate an id. `Private<"seal">` removes `seal` from the companion, so a caller cannot
+pass it an id of their own. On a type with a [schema](patterns.md#schema-libraries), `fromRaw`
+accepts an id too, so remove both with `Private<"seal" | "fromRaw">`. `Unpatchable` makes keys
+read-only in the draft that `patch` passes to its callback, so an id keeps the value `create`
+generated:
 
 ```ts
 // @errors: 2339 2540
-import { Val, type PrivateSeal, type Unpatchable } from "valof";
+import { Val, type Private, type Unpatchable } from "valof";
 
 declare const user: User;
 // ---cut---
 type User = Val<"User", { id: string; name: string }>;
 
-const User = Val.companion<User, [PrivateSeal, Unpatchable<"id">]>()
+const User = Val.companion<User, [Private<"seal">, Unpatchable<"id">]>()
   .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
   .build();
 
@@ -218,7 +220,7 @@ User.patch(user, (u) => {
 });
 ```
 
-`PrivateCreate` removes `create` from the companion. Use it when callers should build the type
+`Private<"create">` removes `create` from the companion. Use it when callers should build the type
 through `seal` or other functions, not `create`. It protects no field, because callers can still
 pass every field to `seal`.
 

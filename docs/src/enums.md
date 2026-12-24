@@ -295,16 +295,19 @@ const Order = Enum.companion<
 ```
 
 `VariantOptions<"Shipped", […]>` applies the options in its list to `Shipped` alone.
-`VariantOptions` accepts `Unpatchable` and `PrivateCreate`, but not `PrivateSeal`.
+`VariantOptions` accepts `Unpatchable`, `Private<"create">` and `Private<"fromRaw">`. It does not
+accept `Private<"seal">`, because `Order.seal` can build any variant from its tag.
 
-`PrivateSeal` removes `Order.seal`, and every variant's `seal` and `fromRaw`, because `Order.seal`
-can build any variant from its tag. `PrivateCreate` removes `create`, whether it is the default one
-or one registered with `.implCreate`. On the enum, it removes `Order.create` and every variant's
-`create`. In `VariantOptions`, it removes that variant's `create`.
+`Private<"seal">` removes `Order.seal` and every variant's `seal`. `Private<"fromRaw">` removes
+every variant's `fromRaw`. In `VariantOptions`, it removes that variant's `fromRaw`.
+`Private<"create">` removes `create`, whether it is the default one or one registered with
+`.implCreate`. On the enum, it removes `Order.create` and every variant's `create`. In
+`VariantOptions`, it removes that variant's `create`.
 
-Each variant's default `create` takes every field except the tag, `id` included, so `PrivateSeal`
-alone does not stop callers from choosing an `id`. Add `PrivateCreate` too, or register a `create`
-that generates the `id` for each variant with `.implCreate`.
+Each variant's default `create` takes every field except the tag, `id` included, so
+`Private<"seal">` alone does not stop callers from choosing an `id`. Remove `create` too, with
+`Private<"seal" | "create">`, or register a `create` that generates the `id` for each variant with
+`.implCreate`. On a variant with a [schema](patterns.md#schema-libraries), remove `fromRaw` too.
 
 ## Use a variant's type
 

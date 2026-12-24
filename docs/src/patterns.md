@@ -74,8 +74,8 @@ User.fromRaw({ name: " alice ", age: 20 }); // { value: { name: "alice", age: 20
 - `seal` checks the payload. It returns an issue where the schema reports one, or where the schema's
   output differs from the payload. `create` and `patch` pass their payloads to it.
 - `fromRaw` normalizes. It takes the schema's input, and brands the schema's output without checking
-  it again. `fromRaw.nocopy` does the same without copying the output. `PrivateSeal` removes `seal`
-  and `fromRaw`.
+  it again. `fromRaw.nocopy` does the same without copying the output. `Private<"seal" | "fromRaw">`
+  removes `seal` and `fromRaw` from the companion.
 
 The second argument of `schema` converts what `seal` and `fromRaw` return into your own type:
 

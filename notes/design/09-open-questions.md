@@ -207,9 +207,8 @@
     function. A value passed through a function's parameter or return, or pushed into an array, is out of its reach.
     `pipe` is not tracked, since it is this repository's helper and no user writes it (user, 2026-11-18)
 
-- [ ] **A way to hide a record's `fromEntries`.** `PrivateSeal` removes the path that takes a payload directly, and a
-      record's `fromEntries` is that path (§3). No record has needed `create` to generate a key a caller must not pass, so
-      `Val.Record.companion` accepts only `PrivateCreate` until one does (2026-11-18)
+- [ ] **A way to hide a record's `fromEntries`.** `Private<"seal">` removes the path that takes a payload directly. A record's `fromEntries` is that path (§3), and `Private` takes no name for it. No record has needed `create` to generate a key a caller must not pass, so
+      it stays public until one does (2026-11-18)
 
 - [x] ~~**The hole in a patch passed as a variable (investigated in #125).**~~ Closed, 2026-11-05. Items 1-3 of `hunt-findings.md`. A non-literal
       argument gets no excess property check, and the patch type was an intersection (`{…} & {…}`), so it got no weak type check either

@@ -130,7 +130,7 @@ User.patch(user, { name: "sue" }); // OK
 User.patch(user, { id: "forged" }); // type error
 ```
 
-`seal` takes the whole payload, so the caller can write the `id` themselves. Adding `PrivateSeal` removes `seal` from the type (§6.12), and `create` becomes the only way to build a `User`.
+`seal` takes the whole payload, so the caller can write the `id` themselves. Adding `Private<"seal">` removes `seal` from the type (§6.12), and `create` becomes the only way to build a `User`.
 
 **This is still not private.** `user.id` is readable, `readonly` disappears at run time, and `Val.of<User>({ id: "forged", … })` forges a value. All this buys is that the normal update path cannot change `id`. To prevent forgery too, keep `id` outside the value.
 
