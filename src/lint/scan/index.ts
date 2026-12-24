@@ -924,13 +924,20 @@ function suppliedReads(
   return found;
 }
 
-/** The keys a function reads off its first parameter: destructured, or as `parameter.key`. */
+/**
+ * The keys a function reads off its first parameter: destructured, or as `parameter.key`. A rest
+ * element, `{ seal, ...rest }`, is read as the parameter is.
+ */
 function parameterKeys(fn: Node | undefined): string[] {
   const [parameter] = paramsOf(fn);
-  if (parameter?.type === "ObjectPattern") return patternKeys(parameter);
-  if (!fn || parameter?.type !== "Identifier") return [];
+  const rest =
+    parameter?.type === "ObjectPattern"
+      ? parameter.properties.find((one) => one.type === "RestElement")?.children[0]
+      : parameter;
+  const keys = parameter ? patternKeys(parameter) : [];
+  if (!fn || rest?.type !== "Identifier") return keys;
 
-  const { name } = parameter;
+  const { name } = rest;
   const isParameter = (one: Node | null): boolean =>
     one?.type === "Identifier" && one.name === name;
   const walk = (one: Node): string[] => {
@@ -944,7 +951,7 @@ function parameterKeys(fn: Node | undefined): string[] {
     return [...own.filter((key) => key !== undefined), ...one.children.flatMap(walk)];
   };
 
-  return walk(fn);
+  return [...keys, ...walk(fn)];
 }
 
 /** The keys an object pattern names, and none for any other node. */
