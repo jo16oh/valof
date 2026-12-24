@@ -290,6 +290,21 @@ describe("`createPlugin`", () => {
     expectTypeOf(circle).toEqualTypeOf<Ok<VariantOf<Shape, "Circle">>>();
   });
 
+  test("receives the `seal` and `create` that `Private` hides", () => {
+    const exposing = createPlugin()((b) =>
+      b.implAssoc(({ seal, create }) => ({ gates: () => ({ seal, create }) })),
+    );
+    const User = Val.companion<User, [Private<"seal" | "create">]>()
+      .implCreate(() => ada)
+      .use(exposing)
+      .build();
+
+    expect(User.gates().seal(ada)).toEqual(ada);
+    expect(User.gates().create()).toEqual(ada);
+    expectTypeOf(User).not.toHaveProperty("seal");
+    expectTypeOf(User).not.toHaveProperty("create");
+  });
+
   test("reads the fields it requires, in the seal and in a member", () => {
     const User = Val.companion<User>().use(nonEmpty).build();
 
