@@ -299,7 +299,7 @@ A required key cannot be left out of the static type, so no key can be hidden fr
 ### No index signature, 2026-11-17
 
 A record keyed by any string (`Record<string, V>`, a pattern, a branded string, `{ [k: string]: V }`) is a type error in
-a payload, whose message names `Val.Record`. A record with literal keys lists every entry, and stays.
+a payload, whose message names `Val.Record`. A payload may be a mapped type over literal keys, since that lists every entry.
 
 **An index signature lets a narrowed variable hide entries.** It claims a `V` under keys it never lists, and TypeScript
 assigns a type listing some entries to it. The seal took the hidden ones unchecked, at any depth, the root included.
@@ -411,19 +411,38 @@ erased, and at run time a record's input looks like an array Val's.
     The record branch is one conditional in `Supplied` and one in `Companion`. Testing for a record separately in each of
     `SealMethod`, `PatchMethod` and `FromEntriesMethod` put trait at 26,113, over its budget
 
-### A key Val holding literals keeps its keys, 2026-12-22
+### A record's key is not a literal, 2026-12-24
 
-`Val.Record<"S", Mode, number>`, with `Mode` a `Val<"Mode", "on" | "off">`, had no key. A mapped type drops a literal
-intersected with the brand, so the value, its seal and `PayloadOf` were all `{}`, and a seed `{ x: 1 }` passed.
+`Val.Record<"Titles", "en" | "ja", Title>` is a type error (user). Where the keys are known in advance, a Val lists them:
 
-- **The value and the seal map over the literals the key Val holds.** `LiteralKeys` reads `Declared<K>` for a key Val that
-  holds literals. A key Val that holds `string`, or a pattern such as `` `x-${string}` ``, keeps its brand on that union member, which an index
-  signature accepts as its key type, so a plain string is still not a key of it
-- **`PayloadOf` maps over the string a key Val holds,** literals or `string`, as it opens every other Val
-- **An object cannot be indexed with a literal intersected with the brand.** `switches[on]`, with `on` a `Mode`, is TS7053.
-  Read the key as written, as `switches.on`, or through the companion's `entries`
-- **Cost.** core 13,374 → 13,466, trait 27,977 → 28,056, enum 59,569 → 59,623 instantiations, `index.d.ts` 126.10 → 126.71 kB.
-  The keys of the value and of the seal, the pattern test included, cost 58 in core, and those of `PayloadOf` 34. Testing `string extends K` first, to skip a key that is not a Val, cost 8 more
+```ts
+type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
+```
+
+- **A record is for keys not known in advance.** A record with literal keys had optional keys, so each check on a record's seal needed
+  a case for them
+- **What the Val lacks.** Its companion has no `has`, `keys`, `entries`, `set` or `delete`. The value always holds every key, and `undefined` stands for no value
+- **A key Val that holds a literal is rejected too,** as `Mode`, a `Val<"Mode", "on" | "off">`. The keys of such a record are known in advance as well. In a mapped type,
+  TypeScript drops a literal intersected with the brand, so `{ [M in Mode]: number }` has no property and is a type error in a payload.
+  The book says to write the union of literals
+- **A literal beside another key is rejected,** as in `` "x" | `data-${string}` ``. `RecordKey` checks each member of the union, because
+  `string` absorbs a literal beside it once a key Val is opened, as in `ArticleId | "all"`
+- **`string & {}` and a union of patterns pass,** because `{}` fits a `Record` keyed by either. It does not fit one keyed by a literal
+- **`From` rejects a listed key that a pattern beside it matches,** as in ``{ "x-a": number; [key: `x-${string}`]: number }``. `keyof` hides such a key, so
+  `ListedKeys` maps over the type instead
+- **What stays open.** `` `x-${Mode}` `` passes, because TypeScript reads a literal intersected with a brand inside a template as a pattern. `ArticleId & "x"`
+  passes too, and gives a record with no readable key
+- **Rejected: accept literals held by a key Val.** The branches for literal keys would all stay, for a type a Val can replace
+- **Breaking change.** No record in the scripts, valof-lint or the book had a literal key
+- **Cost.** core 14,059 → 14,035, trait 29,203 → 28,389, enum 65,454 → 64,665, plugin 65,960 → 65,146 instantiations,
+  `index.d.ts` 153.30 → 152.18 kB
+
+### A key Val holding literals keeps its keys, 2026-12-22. Withdrawn 2026-12-24
+
+A mapped type drops a literal intersected with the brand, so `Val.Record<"S", Mode, number>` had no key, and a seed `{ x: 1 }`
+passed. The fix mapped the value, its seal and `PayloadOf` over the literals the key Val holds, for 92 instantiations in core. A record now rejects such a key (above).
+
+- **`PayloadOf` maps over the string a key Val holds,** as it opens every other Val. This stays
 
 ### A key Val's seal runs on every key, 2026-12-24
 
@@ -446,18 +465,16 @@ Val.Record.companion<Scores>().implSeal(
   class instance
 - **The mark is protected, not private.** Declaration emit erases the type of a private field, and in the published types a payload with
   another key Val would fit
-- **A key Val that holds literals is marked too.** `seal({ on: 1 })` is rejected, because `Mode.seal` did not run
 - **`fromEntries` still takes `string` keys where the seal takes a `Record<string, unknown>`.** That seal can pass the default seal only keys that are already sealed
 - **`schema`** compares the output's keys with the key type and its values with the value type, because no output carries the mark. Each member of a union is
-  compared. An object type cannot keep the brand on a literal key, so a record whose key Val holds literals takes only a schema whose output is the
-  record itself. A seal that passes entries is the other way
+  compared
 - **What stays open.** A spread of a type parameter keeps the mark, because TypeScript types it as `T & { a: number }`. A schema can return a
   `Record<string, number>` where it declares a `Record<Email, number>`, since its output carries no mark
 - **A read of a key the payload does not list is no longer an error in a custom seal,** because of the `string` index signature
 - **Breaking change.** On a record keyed by a Val, a custom seal that builds a new object, or that takes a wider type such as `Record<string, unknown>`, must pass entries instead. A seal that takes the record's own payload and passes it to the default seal does not change
 - **Rejected: the default seal takes entries alone.** Every seal that passes the object it received to the default seal would change, and would have to seal each key again
 - **Rejected: check the keys of the argument's type (`keyof`) in the default seal.** It needs no change at run time, but a variable
-  typed `Record<Email, number>` that was assigned a `Record<string, number>` still passes, and so does `{ on: 1 }` on a record keyed by `Mode`. A generic plugin could not call its own seal,
+  typed `Record<Email, number>` that was assigned a `Record<string, number>` still passes. A generic plugin could not call its own seal,
   because the check stays unresolved in it
 - **Rejected: `fromEntries` takes keys typed `K` even where the seal takes any object.** A seal that rebuilds the object would still pass unsealed keys
 - **Cost.** core 13,934 → 13,970, trait 28,739 → 28,772 instantiations, `index.d.ts` 149.54 → 151.34 kB. A production bundle that holds `Val.Record.companion` grows by about 40 B gzipped. The others do not change

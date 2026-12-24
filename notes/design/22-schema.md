@@ -39,7 +39,7 @@ The payload must fit the schema's input as it is, because `seal` passes it to th
 - `schema(…)` is called inside `.use(…)`. Stored in a variable first, it has no builder to infer `S` from, and `.use` rejects it
 - A union of schemas whose inputs differ is accepted where one of them takes the payload. Where a schema that does not take the payload runs, the seal can return issues
 - A schema that declares no types is rejected, because its output is `unknown`
-- A record keyed by a Val takes a schema whose output is keyed by that Val, such as `Record<Email, number>`, or is the record itself. Where the key Val holds literals, only the record itself fits (§3 "A key Val's seal runs on every key")
+- A record keyed by a Val takes a schema whose output is keyed by that Val, such as `Record<Email, number>`, or is the record itself. See §3 "A key Val's seal runs on every key"
 - A schema can declare an output type its values do not have. `type({ "[string]": "number" }).pipe((r): Record<Email, number> => r)` needs no `as`, because TypeScript assigns a `Record<string, number>` to a `Record<Email, number>`. `fromRaw` then brands keys that `Email.seal` never checked. Accepted (user, 2026-12-24), because the schema is responsible for its output
 
 ## `fromRaw` is registered apart from `implAssoc`'s members

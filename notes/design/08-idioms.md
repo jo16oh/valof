@@ -63,14 +63,14 @@ A project with many such Vals used to write a helper, `.implSeal(bySchema(UserSc
 again would be a second source of truth. `From` takes the record type the schema infers. It takes the type, not the schema, so it works with any library and with a hand-written type.
 
 `R` is a record type with an index signature, and not a union (user). Taking the keys and values out of any other type can lose information. A union keeps only the keys every member has, a numeric key is dropped, the value types of listed keys merge
-into one, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already lost the literals. The restriction also rejects the type of an object schema, which would leave the keys it does not list unchecked. It also rejects keys listed beside a `string` index signature, because `keyof` does not show those keys. The keys go through `RecordKey`, and the values
+into one, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already lost the literals. `Val.Record` rejects such a key since 2026-12-24 (§3). The restriction also rejects the type of an object schema, which would leave the keys it does not list unchecked. It also rejects keys listed beside a `string` index signature, because `keyof` does not show those keys. The keys go through `RecordKey`, and the values
 through `RecordValue`, which rejects `undefined`. `From` cannot go through `ValRecord`, because TypeScript cannot check
 `keyof R` against its key constraint. `R`'s constraint does `ValRecord`'s key and value checks instead.
 
 valof-lint reads `From` as a Val's declaration. It does not read `R` as a payload literal, but it reports a `readonly` in `R`.
 
 - **Rejected: take any record type.** Taking the keys and values out of it can lose information, as above
-- **Rejected: one type argument on `Val.Record` itself.** A record keyed by a Val that holds literals could not be declared that way
+- **Rejected: one type argument on `Val.Record` itself.** A record keyed by a Val that holds literals could not be declared that way. Such a key is a type error since 2026-12-24 (§3), so this reason no longer applies
 - **Rejected: a function that takes a key schema and a value schema** and checks each entry. It would declare the record a
   second time, and the record schema already checks each entry
 - **Rejected: the name `WithSchema`.** The argument is a type, not a schema

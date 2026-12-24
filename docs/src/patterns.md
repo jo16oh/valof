@@ -311,6 +311,21 @@ Scores.fromRaw({ "alice@example.com": 1 }); // { value: … }
 Scores.fromRaw({ alice: 1 }); // { issues: […] }
 ```
 
+A record's key cannot be a literal, such as `"en" | "ja"`. Where the keys are known in advance,
+declare a Val with a field for each key:
+
+```ts
+import { Val } from "valof";
+
+type Title = Val<"Title", string>;
+// ---cut---
+type Locale = "en" | "ja";
+type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
+```
+
+Declare `Locale` as a union of literals, not as a Val. TypeScript drops the keys of a mapped type
+over a Val such as `Val<"Locale", "en" | "ja">`.
+
 A record cannot reference itself with `Rec`. Put the record in a Val's field, and reference that
 Val:
 
@@ -340,7 +355,7 @@ Prices.fromEntries([["apple", 120]]); // Prices
 
 `From` takes a record type with an index signature, such as `Record<string, number>`. It rejects a
 type with listed keys, such as `{ apple: number }`, because an object schema does not check the
-entries under keys it does not list. For a record with listed keys, write `Val.Record`.
+entries under keys it does not list. For listed keys, declare a Val.
 
 To check data from outside with the same schema, add `.use(schema(PricesSchema))` as
 [Schema libraries](#schema-libraries) shows. `Prices.fromEntries` then checks the entries, and
