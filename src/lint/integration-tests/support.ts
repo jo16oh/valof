@@ -38,6 +38,7 @@ export const InferredValOf = registered(Rules.InferredValOf);
 export const InternalImport = registered(Rules.InternalImport);
 export const UnusedDisable = registered(Rules.UnusedDisable);
 export const UnusedMember = registered(Rules.UnusedMember);
+export const OverriddenFieldInPlugin = registered(Rules.OverriddenFieldInPlugin);
 export const ReadonlyPayload = registered(Rules.ReadonlyPayload);
 
 /**

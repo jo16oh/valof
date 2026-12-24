@@ -4,6 +4,7 @@ import {
   ChangedPayloadInSeal,
   CompanionMismatch,
   fixtures,
+  OverriddenFieldInPlugin,
   UnusedMember,
 } from "../integration-tests/support.ts";
 
@@ -49,4 +50,12 @@ test("reads the implSeal of a variant, a whole enum, a record, a held builder, a
   expect(await lint("steps")).toEqual(
     at("steps", ["5:44", "9:57", "13:38", "14:38", "19:36", "24:39", "29:33", "35:31"]),
   );
+});
+
+test("leaves a field that a generic plugin replaces to the rule for plugins, and reports the rest", async () => {
+  expect(await lint("plugin")).toEqual([
+    { rule: OverriddenFieldInPlugin, at: "plugin.ts:7:40" },
+    { rule: OverriddenFieldInPlugin, at: "plugin.ts:12:26" },
+    ...at("plugin", ["17:81"]),
+  ]);
 });
