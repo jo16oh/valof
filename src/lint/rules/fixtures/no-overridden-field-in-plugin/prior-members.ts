@@ -29,3 +29,10 @@ export const User = Val.companion<User>()
       .impl(({ set }) => ({ cleared: (self) => set(self, { ...self, name: "" }) })),
   )
   .build();
+
+// `seal` is reported in a plugin that registers its own `set`.
+export const both = createPlugin<Named>()((b) =>
+  b
+    .impl(() => ({ set: (self, to: Named) => (to.name === "" ? self : to) }))
+    .impl(({ seal }) => ({ cleared: (self) => seal({ ...self, name: "" }) })),
+);

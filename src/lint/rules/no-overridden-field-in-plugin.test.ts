@@ -64,7 +64,7 @@ test("spares a payload spread last, an object not sealed, and a plugin that know
 });
 
 test("reports in a later step, but not what goes to a member that an earlier step registered", async () => {
-  expect(await lint("prior-members")).toEqual(at("prior-members", ["9:70"]));
+  expect(await lint("prior-members")).toEqual(at("prior-members", ["9:70", "37:63"]));
 });
 
 test("ends on a const that spreads itself, as an editor sends it while it is typed", async () => {
