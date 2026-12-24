@@ -52,6 +52,15 @@ A step inside a plugin receives the members of the plugin's earlier steps. The c
 
 `impl` can be written any number of times (§15.4), so the chain can still call `impl` after a plugin that calls it. Until 2026-12-24, `impl` came once, and a plugin's was recorded as `implAssoc` so that two plugins with members could be combined.
 
+## `option` in a plugin
+
+`b.option<Private<"seal"> | Unpatchable<"id">>()` adds options to the companion, as the chain's own `.option` does (§6.12, 2026-12-24).
+
+- **In the plugin, `Private` takes `"seal"`, `"create"`, `"fromRaw"` and the names the plugin registered.** The plugin cannot hide a member of the chain, because it is written before the chain is known
+- **`use` checks the rest,** through `Pluggable`: a key of `Unpatchable` that the payload lacks, `Private<"seal">` on a record or a variant, and `Private` with a trait's member. The plugin's own declaration does not compare the keys with `createPlugin`'s first type argument, so a plugin that gives no type argument can still list `id`
+- **The plugin's later steps, and the plugins it uses, receive a `patch` without the `Unpatchable` keys.** An inline plugin knows the Val, so its recipe could otherwise write them. `Without` reads only what the plugin registered, so it resolves before the Val is known
+- A plugin on a variant adds its options to that variant alone
+
 ## At run time
 
 A variant's step returns the enum's builder, so a plugin given the variant's builder would continue on the enum. `use` passes a separate builder whose `build` returns what its steps registered, and registers that.
@@ -60,16 +69,17 @@ A variant's step returns the enum's builder, so a plugin given the variant's bui
 
 A plugin that declares a field's type can be wrong about it. With `{ n: number }`, it applies to a Val whose `n` is an `Age`, and an assignment to `n` in `patch` would skip `Age`'s seal. `use` receives the plugin's result, not its constraint, so it cannot check this.
 
-The draft's key in `BuilderState` is therefore a symbol that the entry does not export (user, 2026-12-24), and its type stays unresolved inside a generic plugin. A recipe there cannot read or assign a field, unless it narrows the draft itself, as with `typeof d === "object" && d !== null && "age" in d`. An inline plugin, `.use((b) => …)`, knows the Val, and its recipe is checked as by hand. A function that changes a field belongs in a trait's implementation (user).
+The draft's key in `BuilderState` is therefore a symbol that the entry does not export (user, 2026-12-24), and its type stays unresolved inside a generic plugin. A recipe there cannot read or assign a field, unless it narrows the draft itself, as with `typeof d === "object" && d !== null && "age" in d`. An inline plugin, `.use((b) => …)`, knows the Val, and its recipe is checked as by hand, except that `"id" in d` brings back a key `Unpatchable` removed, typed `unknown`. A function that changes a field belongs in a trait's implementation (user).
 
 **Withdrawn 2026-12-24: a public `draft` key.** Its JSDoc told the user to write each field's exact type, and nothing checked it. The draft leaves out the `Unpatchable` keys, rather than holding them read-only, because a read-only property is assignable to a writable one. With read-only keys, a plugin constrained to `{ draft: { id: string } }` could have written an `Unpatchable` `id`.
 
 ## The declaration must compare equal to the builder
 
-`check-dist --compat` compares each builder with its emitted declaration (§18.5). Two forms broke it:
+`check-dist --compat` compares each builder with its emitted declaration (§18.5). Three forms broke it:
 
 - A variant's state whose keys depend on what the plugin registered. The builder maps over the variants with an `as` clause that reads those keys, and TypeScript compares such an unresolved clause by reference. `VariantAdded` writes every key. `seal`, `create` and `assoc` hold `unknown` where the plugin did not take the step
 - `PluginSeal` as a distributive conditional. The declaration writes it out with another `infer`
+- A union that each step adds to, and an `infer` that depends on what a step adds. The first form of the options used both (§6.12)
 
 ## Name
 

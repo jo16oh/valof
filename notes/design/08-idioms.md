@@ -122,7 +122,8 @@ An ID generated in the constructor, `createdAt`, a version number. `create` gene
 ```ts
 type Fields = Omit<SeedOf<User>, "id">;
 
-export const User = Val.companion<User, [Unpatchable<"id">]>()
+export const User = Val.companion<User>()
+  .option<Unpatchable<"id">>()
   .implSeal((u, seal): User | undefined => (isValid(u) ? seal(u) : undefined))
   .implCreate((f: Fields): SeedOf<User> => ({ id: crypto.randomUUID(), ...f }));
 

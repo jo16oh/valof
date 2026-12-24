@@ -236,7 +236,7 @@
     union of values with one brand, so a check that reads the values would reject it too. The constraint `OneVal` is a mapped type whose key is the message ("a companion builds one Val",
     "\`Val.of\` builds one Val")
     - Reading it with `BrandOf<V & AnyVal>` took core from 8,318 to 12,960. Read it directly with `V extends Phantom<infer B, unknown>`
-  - **The option list cannot be a union.** `Val.companion<U, [PrivateSeal] | [Unpatchable<"id">]>()` was accepted, and `seal`
+  - **The option list cannot be a union.** (The list became `.option<…>()`, which takes a union, on 2026-12-24, §6.12.) `Val.companion<U, [PrivateSeal] | [Unpatchable<"id">]>()` was accepted, and `seal`
     disappeared. `Enum.companion` had the same hole. The constraint is `const O extends readonly …[] & OneList<O>`, where `OneList` is a conditional type that is `Invalid`
     only for a union
     - Rejected: a mapped type whose key is the message. `const` inference walked the intersection's mapped type, and core grew by 1,050
@@ -981,7 +981,7 @@
   - **Closed:** `Patch<User>` resolved to `never`, so a parameter typed with it took nothing. It now
     resolves to "`Patch` takes a payload; write `Patch<SeedOf<V>>`". Internally, `Patching` keeps `never` for a Val, and `PatchValue` reads that `never` as "replace the field whole". `Patch<never>` stays `never`, which `PatchMethod` reads as "no `patch`", and `Patch<any>` stays the object it was
   - **Closed:** `Unpatchable<any>` made every key unpatchable, and the error appeared only at the `patch` call.
-    It now resolves to a message, which the companion's option list rejects. `UnpatchablePhantom`
+    It now resolves to a message, which `.option` rejects. `UnpatchablePhantom`
     is exported, since a user's `.d.ts` now references it (§18.4). `Unpatchable` now checks the key against `Unnamed`, which `any` and `never` both extend (2026-11-18)
   - **Closed:** `PayloadOf<never>` recursed past the checker's depth limit (TS2589), and `PayloadOf<Impl<G>>` raised TS2589 beside the constraint error. `Opened` returns `never` for
     `never`
