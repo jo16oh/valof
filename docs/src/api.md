@@ -8,6 +8,7 @@
 | `Val.of<V>(value)`                      | applies the default seal, branding the value as `V`                                                                                                                   |
 | `Val.of.nocopy<V>(value)`               | the same, without copying the payload                                                                                                                                 |
 | `Val.unwrap(value)`                     | returns a mutable copy of the payload                                                                                                                                 |
+| `schema(UserSchema, to?)`               | a [plugin](plugins.md) that adds a seal and `fromRaw` from a [schema](patterns.md#schema-libraries). `to` converts what they return                                   |
 | `createCompanionPlugin<C?, Kind?>()(f)` | creates a [plugin](plugins.md) from a function over the steps. `C` is what the Val must be assignable to, and `Kind` is `"val"` (the default), `"record"` or `"enum"` |
 
 ## Val Companion Builder
@@ -41,10 +42,10 @@ one, and `patch` only for a Val that holds an object payload.
 `option` takes one of the options below as its type argument, or several joined with `|`, as in
 `.option<Private<"seal"> | Unpatchable<"id">>()`.
 
-| Option           | Description                                                                                                                                              |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, the name of a member that an earlier `.impl` or `.implAssoc` registered, or a union of them |
-| `Unpatchable<K>` | makes keys `K` read-only in the companion's `patch`, and in the `patch` that later steps receive                                                         |
+| Option           | Description                                                                                                                                                           |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, `"fromRaw"`, the name of a member that an earlier `.impl` or `.implAssoc` registered, or a union of them |
+| `Unpatchable<K>` | makes keys `K` read-only in the companion's `patch`, and in the `patch` that later steps receive                                                                      |
 
 ## Val Companion
 
@@ -54,6 +55,8 @@ one, and `patch` only for a Val that holds an object payload.
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `User.seal(value)`              | applies the seal registered with `.implSeal(f)`, or the default one. Can be removed by `Private<"seal">`                                |
 | `User.seal.nocopy(value)`       | the same, without copying the payload                                                                                                   |
+| `User.fromRaw(input)`           | applies the schema registered with `.use(schema(UserSchema))`, and brands its output. Can be removed by `Private<"fromRaw">`            |
+| `User.fromRaw.nocopy(input)`    | the same, without copying the schema's output                                                                                           |
 | `User.create(...args)`          | creates a payload with the function registered with `.implCreate(f)`, then passes it to the seal. Can be removed by `Private<"create">` |
 | `User.create.nocopy(...args)`   | the same, without copying the payload                                                                                                   |
 | `User.dyn<Tr>(user)`            | boxes `user` with this companion's implementation of `Tr`. The box's `value` returns `user`. Only for a type that declares a trait      |
@@ -75,6 +78,8 @@ below, `create` where `implCreate` registered one, and the members that earlier 
 | API                               | Description                                                                                                                                                      |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Prices.fromEntries(entries)`     | folds the entries into an object, then passes it to the seal                                                                                                     |
+| `Prices.fromRaw(input)`           | applies the schema registered with `.use(schema(PricesSchema))`, and brands its output. Can be removed by `Private<"fromRaw">`                                   |
+| `Prices.fromRaw.nocopy(input)`    | the same, without copying the schema's output                                                                                                                    |
 | `Prices.create(...args)`          | creates entries with the function registered with `.implCreate(f)`, folds them into an object, then passes it to the seal. Can be removed by `Private<"create">` |
 | `Prices.create.nocopy(...args)`   | the same, without copying the payload                                                                                                                            |
 | `Prices.set(record, key, value)`  | returns the record with the value under the key, through the seal                                                                                                |
@@ -142,27 +147,29 @@ variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not `
 
 `E` stands for an enum's companion, and `[VariantName]` for the name of one of its variants.
 
-| API                                                   | Description                                                                                                                                  |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `E.match(value, handlers)`                            | matches on a variant's tag field, exhaustively or with `_` for the rest                                                                      |
-| `E.match(handlers)(value)`                            | the same, with the value last                                                                                                                |
-| `E.match(value, { [Otherwise]: f })`                  | the same as `_`, for an enum with a variant named `_`                                                                                        |
-| `E[Tag].match(tag, handlers)`                         | matches on a tag string, the same way                                                                                                        |
-| `E[Tag].match(handlers)(tag)`                         | the same, with the tag last                                                                                                                  |
-| `E[Tag].key`                                          | the tag field's name                                                                                                                         |
-| `E.seal(payload)`                                     | builds the variant that the payload's tag selects. Can be removed by `Private<"seal">`                                                       |
-| `E.[member](first, ...rest)`                          | runs a member registered for the union with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                              |
-| `E.[member](...rest)(first)`                          | the same, with the first argument last, for a member taking more than one argument                                                           |
-| `E.[VariantName].seal(payload)`                       | builds that variant from a payload including its tag. Can be removed by `Private<"seal">`                                                    |
-| `E.[VariantName].seal.nocopy(payload)`                | the same, without copying the payload                                                                                                        |
-| `E.[VariantName].create(fields)`                      | writes the tag and passes the payload to that variant's seal. Can be removed by `Private<"create">`                                          |
-| `E.[VariantName].create(...args)`                     | the same, with the arguments of the function registered with `.[VariantName].implCreate(f)`                                                  |
-| `E.[VariantName].create.nocopy(...args)`              | either `create`, without copying the payload                                                                                                 |
-| `E.dyn<Tr>(value)` / `E.[VariantName].dyn<Tr>(value)` | boxes a value with the implementation of a trait the enum, or the variant, declares                                                          |
-| `E.[VariantName].patch(value, recipe)`                | derives a value of that variant, keeping the tag                                                                                             |
-| `E.[VariantName].patch(recipe)(value)`                | the same, with the value last                                                                                                                |
-| `E.[VariantName].[member](first, ...rest)`            | runs a member registered for that variant with `.[VariantName].impl(f)`, `.[VariantName].implTrait(Tr, f?)` or `.[VariantName].implAssoc(f)` |
-| `E.[VariantName].[member](...rest)(first)`            | the same, with the first argument last, for a member taking more than one argument                                                           |
+| API                                                   | Description                                                                                                                                   |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `E.match(value, handlers)`                            | matches on a variant's tag field, exhaustively or with `_` for the rest                                                                       |
+| `E.match(handlers)(value)`                            | the same, with the value last                                                                                                                 |
+| `E.match(value, { [Otherwise]: f })`                  | the same as `_`, for an enum with a variant named `_`                                                                                         |
+| `E[Tag].match(tag, handlers)`                         | matches on a tag string, the same way                                                                                                         |
+| `E[Tag].match(handlers)(tag)`                         | the same, with the tag last                                                                                                                   |
+| `E[Tag].key`                                          | the tag field's name                                                                                                                          |
+| `E.seal(payload)`                                     | builds the variant that the payload's tag selects. Can be removed by `Private<"seal">`                                                        |
+| `E.[member](first, ...rest)`                          | runs a member registered for the union with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                               |
+| `E.[member](...rest)(first)`                          | the same, with the first argument last, for a member taking more than one argument                                                            |
+| `E.[VariantName].seal(payload)`                       | builds that variant from a payload including its tag. Can be removed by `Private<"seal">`                                                     |
+| `E.[VariantName].seal.nocopy(payload)`                | the same, without copying the payload                                                                                                         |
+| `E.[VariantName].fromRaw(input)`                      | applies the schema registered with `.[VariantName].use(schema(VariantSchema))`, and brands its output. Can be removed by `Private<"fromRaw">` |
+| `E.[VariantName].fromRaw.nocopy(input)`               | the same, without copying the schema's output                                                                                                 |
+| `E.[VariantName].create(fields)`                      | writes the tag and passes the payload to that variant's seal. Can be removed by `Private<"create">`                                           |
+| `E.[VariantName].create(...args)`                     | the same, with the arguments of the function registered with `.[VariantName].implCreate(f)`                                                   |
+| `E.[VariantName].create.nocopy(...args)`              | either `create`, without copying the payload                                                                                                  |
+| `E.dyn<Tr>(value)` / `E.[VariantName].dyn<Tr>(value)` | boxes a value with the implementation of a trait the enum, or the variant, declares                                                           |
+| `E.[VariantName].patch(value, recipe)`                | derives a value of that variant, keeping the tag                                                                                              |
+| `E.[VariantName].patch(recipe)(value)`                | the same, with the value last                                                                                                                 |
+| `E.[VariantName].[member](first, ...rest)`            | runs a member registered for that variant with `.[VariantName].impl(f)`, `.[VariantName].implTrait(Tr, f?)` or `.[VariantName].implAssoc(f)`  |
+| `E.[VariantName].[member](...rest)(first)`            | the same, with the first argument last, for a member taking more than one argument                                                            |
 
 ## Enum Types
 
@@ -202,6 +209,13 @@ variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not `
 | `Self`               | the implementing Val, as a member's first parameter |
 | `Final<F>`           | marks a member no Val may replace                   |
 | `Dyn<Tr>`            | a boxed value, without its concrete type            |
+
+## Schema Types
+
+| Type              | Description                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `SchemaResult<T>` | `{ value: T }` or `{ issues: readonly SchemaIssue[] }`, which `seal` and `fromRaw` return where `schema` is called without `to` |
+| `SchemaIssue`     | a problem a schema reports: a `message` and an optional `path`                                                                  |
 
 ## Plugin Types
 

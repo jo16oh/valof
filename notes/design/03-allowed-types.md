@@ -347,7 +347,7 @@ they were a brand, a key type and a value type. Below, `K` is the key type and `
   - `.implCreate`'s function returns entries, and `create` folds them. Returning an object would reopen the hole
   - `fromEntries` and `create` coexist. `create` runs the function the type's author registers, and `fromEntries` is a fixed
     conversion. Both pass their result to the seal
-  - The only option is `Private`, which takes `"create"` or a member's name (§6.12). A record has no `seal` to hide, and no `patch` for `Unpatchable`
+  - The only option is `Private`, which takes `"create"`, `"fromRaw"` or a member's name (§6.12). A record has no `seal` to hide, and no `patch` for `Unpatchable`
     to restrict. Hiding `fromEntries` is open in §9
   - The steps' functions receive `fromEntries`, `set`, `delete`, `has`, `keys`, `values` and `entries` in place of
     `seal` and `patch` (user, 2026-11-18). `attach` puts them on the companion before it calls the steps' functions, so destructuring
@@ -471,7 +471,10 @@ Val.Record.companion<Scores>().implSeal(
 - **The mark is protected, not private.** Declaration emit erases the type of a private field, and in the published types a payload with
   another key Val would fit
 - **Withdrawn 2026-12-24 (§6.7): `fromEntries` still takes `string` keys where the seal takes a `Record<string, unknown>`.** That seal can pass the default seal only keys that are already sealed
-- **What stays open.** A spread of a type parameter keeps the mark, because TypeScript types it as `T & { a: number }`. `Object.assign({}, scores, o)` keeps it too.
+- **`schema`** compares the output's keys with the key type and its values with the value type, because no output carries the mark. Each member of a union is
+  compared
+- **What stays open.** A spread of a type parameter keeps the mark, because TypeScript types it as `T & { a: number }`. `Object.assign({}, scores, o)` keeps it too. A schema can return a
+  `Record<string, number>` where it declares a `Record<Email, number>`, since its output carries no mark
 - **A read of a key the payload does not list is no longer an error in a custom seal,** because of the `string` index signature
 - **Breaking change.** On a record keyed by a Val, a custom seal that builds a new object, or that takes a wider type such as `Record<string, unknown>`, must pass entries instead. The wider type itself is rejected since later that day (§6.7). A seal that takes the record's own payload and passes it to the default seal does not change
 - **Rejected: the default seal takes entries alone.** Every seal that passes the object it received to the default seal would change, and would have to seal each key again
@@ -494,6 +497,7 @@ Val.Record.companion<Headers>().implSeal((headers, seal) => seal(o)); // was acc
 
 - **The payload of a record keyed by a pattern carries `SealedKeys` too.** The default seal takes the object the custom seal received, a sealed
   record of the same type, or entries. Only a record whose key type includes `string` has no mark, because any string is one of its keys
+- **`schema`** compares the output's keys with the pattern, as it does with a key Val
 - **Breaking change.** On a record keyed by a pattern, a custom seal that builds a new object, as `{ ...headers, "x-a": 1 }`, or that takes a wider type such as `Record<string, unknown>`, must pass entries instead. The wider type itself is rejected since later that day (§6.7). `Object.entries` types a key as a `string`, so the custom seal casts the key or checks it with a type guard
 - **A custom seal cannot pass its payload to a function whose parameter has only optional listed keys,** such as `{ "x-a"?: number }`, because TypeScript finds no property in common between that type and the mark, which has a protected field.
   A function that takes ``{ "x-a"?: number; [key: `x-${string}`]: number }`` accepts it

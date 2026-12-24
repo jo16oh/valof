@@ -57,7 +57,7 @@ export const User = Val.companion<User>()
   .impl({ greet(u) { … } });
 ```
 
-A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. `patterns.md` has the helper, and §6.7 has the types that let its seal return the Val (2026-12-23).
+A project with many such Vals used to write a helper, `.implSeal(bySchema(UserSchema))`, which `patterns.md` had. §6.7 has the types that let its seal return the Val (2026-12-23). `schema` (§22) replaced the helper on 2026-12-24. The entries below about the helper and the book's examples are the earlier record.
 
 **`Val.Record<B, R>` takes the record type, 2026-12-24** (user). It replaces `Val.Record<B, K, V>` and `Val.Record.From<B, R>`, which was never released:
 
@@ -148,7 +148,7 @@ undeclared keys. The schema's definition decides whether an undeclared key is an
 makes of the schema's output, but the subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects,
 such as `z.unknown()`. `no-bypassed-companion` reports the `Val.of.nocopy` call. The use is too narrow for the book. A Valibot or Zod user passes the schema to the helper, and accepts the cost of the copy that the check makes.
 
-**Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. It would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
+**Rejected: an API or an adapter for schema libraries, 2026-12-23** (user), such as a companion built from a schema. **Overturned by `schema` (§22), 2026-12-24.** The reasons were: it would have to follow the releases of each library, and the helper is a few lines. An API that derives the type from the companion also makes a member circular where it writes that type.
 
 Validation in the seal is where valof differs from zod's `.brand()`. zod checks once, at parse time, and a value derived from the result, such as `{ ...user, name: "" }`, keeps the branded type without being checked again. valof's `patch` goes through the seal again. **The README does not spell out this comparison.** It goes too far into detail, so the README gets one line ("the schema runs on every derived value"), and the comparison goes to a promotional article.
 

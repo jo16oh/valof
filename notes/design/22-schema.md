@@ -1,0 +1,65 @@
+# 22. Schemas: `schema` and `fromRaw`
+
+2026-12-24. `schema(standard, to?)` is a plugin (§21) that builds a seal and `fromRaw` from a Standard Schema.
+
+```ts
+const User = Val.companion<User>().use(schema(UserSchema, toResult)).build();
+
+User.seal(payload); // checks
+User.fromRaw(input); // normalizes
+```
+
+It takes a Val, a `Val.Record` or an enum's variant.
+
+## `seal` checks, and `fromRaw` normalizes (user, 2026-12-23)
+
+- `seal` returns an issue where the schema's output differs from the payload, a dropped key included. The helper that `patterns.md` used to show ignored the output. With a schema that trims a string, its seal then sealed the untrimmed string, which no check had accepted
+- `seal` seals the payload, not the output, so the subtrees a patch did not touch keep their identity (§8.3)
+- `fromRaw` brands the schema's output. It does not compare the output with the input, and does not check it again. The schema is responsible for its output. The output can share objects with the input, so `fromRaw` copies it, and `fromRaw.nocopy` does not
+- `to` converts the result of both. Without it, they return `{ value }` or `{ issues }`
+
+**Rejected: `sealRaw`, 2026-12-23** (user), which gave the public seal and the registered one different parameters (#314). `fromRaw` replaces it.
+
+**Rejected: a seal function, `.implSeal(withSchema(UserSchema))`, 2026-12-23** (user). A seal cannot add `fromRaw`.
+
+**Rejected: `companionWithSchema`, and a `.map` that converts the result, 2026-12-23** (user). `use` and `to` make both unnecessary.
+
+**Rejected: the name `useSchema`** (user). React's lint rules treat it as a hook. `withSchema` was the working name.
+
+## The checks on the schema's types
+
+The payload must fit the schema's input as it is, because `seal` passes it to the schema. The output must fit the payload.
+
+- The check is on the plugin's own parameter, `Steps<S> & Fitting<…>`. TypeScript infers `S` from the builder, then resolves the check, and the error appears at `.use`. `Pluggable` needs no case for this check
+- `S["payload"]` is deep-readonly, and a schema's input declares mutable arrays. `Thawed` removes the `readonly` before the comparison. **Rejected: compare with `PayloadOf`.** It keeps a `readonly` written in the declaration, so `Val<"Post", { tags: readonly string[] }>` rejected every schema
+- `Thawed` turns a nested Val into the intersection of the Val and its payload, so a schema can take either
+- `Thawed` reads a nested Val's payload through `SeedOf`. **Rejected: `PayloadOf` here.** It adds `undefined` to a record's values, so it rejected a schema that takes a nested `Val.Record` as a plain object
+- A schema with an optional key is rejected on a payload that declares the key as `T | undefined`, because the output can lack a key the payload requires. The book says to declare the key as required
+- `Fitting` stays unresolved inside a plugin generic over `S`, so such a plugin cannot call `schema` with a schema of its own. A wrapper that shares one `to` declares `S` and passes it to `schema`: `<S extends Val.CompanionBuilderState & { readonly kind: "val" | "record" }, I, O>(s: StandardSchemaV1<I, O>) => schema<S, I, O, Out<S["val"]>>(s, toOut)`, where `toOut` is the shared `to` and `Out<V>` is what it returns
+- `schema(…)` is called inside `.use(…)`. Stored in a variable first, it has no builder to infer `S` from, and `.use` rejects it
+- A union of schemas whose inputs differ is accepted where one of them takes the payload. Where a schema that does not take the payload runs, the seal can return issues
+- A schema that declares no types is rejected, because its output is `unknown`
+- A record keyed by a Val takes a schema whose output is keyed by that Val, such as `Record<Email, number>`, or is the record itself. See §3 "A key Val's seal runs on every key"
+- A record keyed by a pattern takes a schema whose output has only keys that match the pattern. The schema's input can be a `Record<string, number>`. The first version of `schema` wrongly rejected such a schema. See §3 "A key that does not match a pattern does not pass the seal"
+- A schema can declare an output type its values do not have. `type({ "[string]": "number" }).pipe((r): Record<Email, number> => r)` needs no `as`, because TypeScript assigns a `Record<string, number>` to a `Record<Email, number>`. `fromRaw` then brands keys that `Email.seal` never checked. Accepted (user, 2026-12-24), because the schema is responsible for its output
+
+## `fromRaw` is registered apart from `implAssoc`'s members
+
+The `raw` key of `Additions` (`src/lib/plugin.ts`) holds the type of `fromRaw`, apart from `assoc`, for two reasons:
+
+- `implAssoc` ends the first half of the chain, and `implCreate` must stay available after `schema`
+- `Private<"fromRaw">` removes `fromRaw`. `fromRaw` builds the Val from outside, so a caller could use it to pass an id of their own. `PrivateSeal` removed it together with `seal` until `Private` replaced it (§6.12, 2026-12-24)
+
+`Pluggable` still checks the name `fromRaw` along with the names of the plugin's members, so on a Val that declares a trait with a member named `fromRaw`, `.use(schema(…))` is a type error.
+
+At run time `fromRaw` is assigned to the companion, because a member that `implAssoc` returns is bound, and loses `nocopy`.
+
+## An enum takes no schema
+
+`.use(schema(…))` on the enum itself is a type error. A schema of the whole union is not accepted (user). An enum's `fromRaw`, for an enum whose every variant has a schema, is on hold (user).
+
+## Cost
+
+- `schema` adds 332 B to `Val.companion`, so its budget is 352 B. `equals` is 167 B of it. The first version was 378 B
+- `equals` went from 200 to 167 B. It returns the same results
+- **Rejected: a budget of 256 B.** With the shortest message, and the schema's own result passed to `to`, it is still 327 B
