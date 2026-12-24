@@ -101,6 +101,26 @@ constructor. See
 To add the same functions to several companions, with `.impl` or `.implAssoc`, write a
 [plugin](plugins.md).
 
+## Hide a member
+
+`Private` removes a member from the companion. A later step still receives it:
+
+```ts
+import { Val, type Private } from "valof";
+
+type User = Val<"User", { id: string; name: string }>;
+// ---cut---
+const User = Val.companion<User, [Private<"initial">]>()
+  .impl(() => ({ initial: (user) => user.name.slice(0, 1) }))
+  .impl(({ initial }) => ({ badge: (user) => `${initial(user)}-${user.id}` }))
+  .build();
+
+User.badge(User.seal({ id: "a", name: "bob" })); // "b-a"
+```
+
+`.build()` is a type error where `Private` names a member that no `.impl` or `.implAssoc`
+registered. A trait's member cannot be hidden, because [`dyn`](traits.md) still calls it.
+
 ## Call a member with the value last
 
 Vals are plain data, and their companions are collections of members, so companion members cannot be

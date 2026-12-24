@@ -295,8 +295,9 @@ const Order = Enum.companion<
 ```
 
 `VariantOptions<"Shipped", […]>` applies the options in its list to `Shipped` alone.
-`VariantOptions` accepts `Unpatchable`, `Private<"create">` and `Private<"fromRaw">`. It does not
-accept `Private<"seal">`, because `Order.seal` can build any variant from its tag.
+`VariantOptions` accepts `Unpatchable` and `Private`, which removes `create`, `fromRaw` or one of
+the variant's own members. It does not accept `Private<"seal">`, because `Order.seal` can build any
+variant from its tag.
 
 `Private<"seal">` removes `Order.seal` and every variant's `seal`. `Private<"fromRaw">` removes
 every variant's `fromRaw`. In `VariantOptions`, it removes that variant's `fromRaw`.

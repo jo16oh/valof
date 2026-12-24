@@ -40,10 +40,10 @@ receives the members that earlier steps registered, a plugin's included.
 
 `Val.companion` accepts any of these options in its second type argument.
 
-| Option           | Description                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------- |
-| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, `"fromRaw"` or a union of them |
-| `Unpatchable<K>` | makes keys `K` read-only in `patch`                                                         |
+| Option           | Description                                                                                                                                                |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, `"fromRaw"`, the name of a member registered with `.impl` or `.implAssoc`, or a union of them |
+| `Unpatchable<K>` | makes keys `K` read-only in `patch`                                                                                                                        |
 
 ## Val Companion
 
@@ -69,10 +69,10 @@ A `Val.Record`'s builder takes every step of `Val.companion` except `.implTrait`
 declares no trait. Its companion has no `seal` and no `patch`. The seal registered with `.implSeal`
 receives the object the entries fold into. The default seal passed to it takes that object or
 entries. The function passed to `.implCreate` returns entries. `Val.Record.companion` accepts only
-`Private<"create">`, `Private<"fromRaw">` or `Private<"create" | "fromRaw">`, in its second type
-argument. The function passed to `impl` and `implAssoc` receives the members below, `create` where
-`implCreate` registered one, and the members that earlier steps registered. `Prices` stands for a
-`Val.Record`'s companion. It has these members:
+`Private<K>` in its second type argument, and `K` cannot be `"seal"`. The function passed to `impl`
+and `implAssoc` receives the members below, `create` where `implCreate` registered one, and the
+members that earlier steps registered. `Prices` stands for a `Val.Record`'s companion. It has these
+members:
 
 | API                               | Description                                                                                                                                               |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -143,9 +143,9 @@ variant's `seal`, `create` and `patch`, and the members that the variant's earli
 argument. They apply to the enum and every variant. To configure a specific variant's companion, add
 `VariantOptions`:
 
-| Option                 | Description                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------------ |
-| `VariantOptions<N, O>` | adds options `O` for variant `N`: `Private<"create">`, `Private<"fromRaw">` and `Unpatchable<K>` |
+| Option                 | Description                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `VariantOptions<N, O>` | adds options `O` for variant `N`: `Unpatchable<K>`, and `Private<K>` where `K` is not `"seal"` |
 
 ## Enum Companion
 
