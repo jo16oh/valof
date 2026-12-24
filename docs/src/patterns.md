@@ -49,43 +49,83 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 
 ## Schema libraries
 
-In the seal, check the payload with the schema, and ignore the schema's output. `patch` passes the
-whole payload to your seal, so the schema also validates the subtrees of the payload that the patch
-did not touch.
-
-This helper takes a schema from any library that implements
-[Standard Schema](https://standardschema.dev):
+`schema` is a [plugin](plugins.md) that adds a seal and `fromRaw`. It takes a schema from any
+library that implements [Standard Schema](https://standardschema.dev):
 
 ```ts
-import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { type } from "arktype";
-import { Val } from "valof";
+import { schema, Val } from "valof";
+
+const UserSchema = type({ "+": "reject", name: "string.trim", age: "number.integer >= 0" });
+type User = Val<"User", typeof UserSchema.infer>;
+const User = Val.companion<User>().use(schema(UserSchema)).build();
+
+User.seal({ name: "alice", age: 20 }); // { value: { name: "alice", age: 20 } }
+User.seal({ name: "alice", age: -1 }); // { issues: […] }, "must be non-negative"
+User.seal({ name: " alice ", age: 20 }); // { issues: […] }, the schema trims the name
+User.fromRaw({ name: " alice ", age: 20 }); // { value: { name: "alice", age: 20 } }
+```
+
+- `seal` checks the payload. It returns an issue where the schema reports one, or where the schema's
+  output differs from the payload. `create` and `patch` pass their payloads to it.
+- `fromRaw` normalizes. It takes the schema's input, and brands the schema's output without checking
+  it again. `fromRaw.nocopy` does the same without copying the output. `Private<"seal" | "fromRaw">`
+  removes `seal` and `fromRaw` from the companion.
+
+The second argument of `schema` converts what `seal` and `fromRaw` return into your own type:
+
+```ts
+import { type } from "arktype";
+import { schema, Val, type SchemaIssue, type SchemaResult } from "valof";
 
 type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 declare function ok<T>(value: T): Result<T, never>;
 declare function err<E>(error: E): Result<never, E>;
-// ---cut---
-function bySchema(schema: StandardSchemaV1) {
-  return <T, V>(payload: T, seal: () => V): Result<V, readonly StandardSchemaV1.Issue[]> => {
-    const result = schema["~standard"].validate(payload);
-    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(seal());
-  };
-}
-
-const UserSchema = type({ "+": "reject", name: "string", age: "number.integer >= 0" });
+const UserSchema = type({ name: "string.trim", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
-const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
+// ---cut---
+const toResult = <T>(result: SchemaResult<T>): Result<T, readonly SchemaIssue[]> =>
+  result.issues ? err(result.issues) : ok(result.value);
+
+const User = Val.companion<User>().use(schema(UserSchema, toResult)).build();
 
 User.seal({ name: "alice", age: 20 }); // Ok(…)
-User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // Err(…), "must be removed"
-User.seal({ name: "alice", age: -1 }); // Err(…), "must be non-negative"
+User.fromRaw({ name: "alice", age: -1 }); // Err(…)
 ```
+
+The schema must accept the payload as its input. It must also be synchronous, or `seal` and
+`fromRaw` throw. A schema that parses a string into a number is a type error on a Val that holds the
+number. A payload has no optional keys, so a schema with one does not fit. In the schema, declare
+the key as required, with `T | undefined`.
 
 We recommend [ArkType](https://arktype.io), because it validates the input without copying it.
 
-`"+": "reject"` makes undeclared keys an error. To drop them, normalize the input
-[before sealing](custom-constructors.md#normalize-before-sealing).
+`"+": "reject"` makes undeclared keys an error. With `"+": "delete"`, `fromRaw` drops them, and
+`seal` returns an issue where the payload has any.
+
+Where the payload holds another Val, the schema's output must hold that Val, so call its companion
+inside the schema. `MoneySchema` takes a sealed `Money` or its payload:
+
+```ts
+import { type } from "arktype";
+import { schema, Val } from "valof";
+
+type Money = Val<"Money", { yen: number }>;
+const Money = Val.companion<Money>()
+  .implSeal((money, seal) => (money.yen >= 0 ? seal() : undefined))
+  .build();
+// ---cut---
+const MoneySchema = type({ yen: "number" }).pipe(
+  (money, ctx) => Money.seal(money) ?? ctx.error("a valid amount"),
+);
+const ItemSchema = type({ name: "string", price: MoneySchema });
+
+type Item = Val<"Item", { name: string; price: Money }>;
+const Item = Val.companion<Item>().use(schema(ItemSchema)).build();
+
+Item.fromRaw({ name: "apple", price: { yen: 120 } }); // { value: … }
+Item.fromRaw({ name: "apple", price: { yen: -1 } }); // { issues: […] }
+```
 
 ## Return payloads across serialization boundaries
 

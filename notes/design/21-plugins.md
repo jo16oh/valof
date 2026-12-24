@@ -22,10 +22,10 @@ The requirement (user): whatever can be written by hand in a chain can be writte
 - The second type argument is `CompanionBuilderState`'s `kind`, inferred from `C` (2026-12-26): `"val" | "record" | "enum"` when `C` is `unknown`, `"enum"` for a whole enum (`IsWholeEnum`), `"record"` for a `Val.Record` or an indexed type, and `"val"` otherwise. `ValidKind<C>` constrains explicit overrides without circularity by unioning `InferKind<C>` with `"enum"` for non-Val, non-indexed requirements
 - For `"record"`, the first type argument describes the entries, as `Record<string, number>`, and constrains `key` and `readValue`. A `Val.Record` as the argument constrains `val` too, so another record with the same entries is rejected. **Rejected: constrain `val` for every record.** What a record is assignable to depends on its keys: `number | undefined` under a string key, and a class instance for a key Val
 - There is no type argument for the draft (see "A generic plugin cannot write a field")
-- `CompanionBuilderState` and `CompanionBuilder` are exported at the top level (2026-12-26; previously under `Val.*`), for an annotation such as `S["sealed"]`
+- `CompanionBuilderState` and `CompanionBuilder` are exported at the top level (2026-12-26; previously under `Val.*`), for an annotation such as `S["sealed"]` and for a function that wraps `schema` (§22)
 - `CompanionPlugin` is exported as a merged type and namespace (`src/lib/namespace/plugin.ts`), matching `Val`, `Enum` and `Trait` (§18, 2026-12-26). **Withdrawn 2026-12-26: `createCompanionPlugin`**
 
-**Rejected: `Val.plugin`, `Val.Record.plugin` and `Enum.plugin`** (user). Most functions in the `Val` namespace work on a Val, and none works on a companion, as a plugin does.
+**Rejected: `Val.plugin`, `Val.Record.plugin` and `Enum.plugin`** (user). Most functions in the `Val` namespace work on a Val, and none works on a companion, as a plugin does. `schema` is a free function too.
 
 **Rejected: one call, `createCompanionPlugin(f)`.** TypeScript does not infer `F` where the caller gives the first type argument.
 
@@ -114,7 +114,7 @@ The types of `create` and `patch` depend on what the plugin is applied to (2026-
 
 `b.option<Private<"seal"> | Unpatchable<"id">>()` adds options to the companion, as the chain's own `.option` does (§6.12, 2026-12-24).
 
-- **In the plugin, `Private` takes `"seal"`, `"create"` and the names the plugin registered.** The plugin cannot hide a member of the chain, because it is written before the chain is known
+- **In the plugin, `Private` takes `"seal"`, `"create"`, `"fromRaw"` and the names the plugin registered.** The plugin cannot hide a member of the chain, because it is written before the chain is known
 - **`use` checks the rest,** through `Pluggable`: a key of `Unpatchable` that the payload lacks, `Private<"seal">` on a record or a variant, and `Private` with a trait's member. The plugin's own declaration does not compare the keys with `createCompanionPlugin`'s first type argument, so a plugin that gives no type argument can still list `id`
 - **The plugin's later steps, and the plugins it uses, receive a `patch` without the `Unpatchable` keys.** An inline plugin knows the Val, so its recipe could otherwise write them. `Without` reads only what the plugin registered, so it resolves before the Val is known
 - A plugin on a variant adds its options to that variant alone
@@ -184,7 +184,7 @@ What stays open:
 - **Rejected 2026-12-26: `createCompanionRecipe`** (user). It was proposed because "Plugin" sounds too grand for a function that only calls the builder's steps. But the docs have a chapter on plugins, and the title "Plugins" is easier to understand than "Companion Recipes". The function passed to `patch` is also called a recipe
 - **Rejected: `createCompanionPreset`.** A preset suggests default values that the user can override
 - **Rejected: `createCompanionMixin`.** A mixin suggests inheritance, and how a mixin differs from a trait is unclear
-- **Rejected: a plugin named `use…`,** such as `useResult`. React's lint rules treat it as a hook
+- **Rejected: a plugin named `use…`,** such as `useSchema`. React's lint rules treat it as a hook
 
 ## What a plugin cannot be checked for
 

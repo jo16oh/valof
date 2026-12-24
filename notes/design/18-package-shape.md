@@ -85,6 +85,8 @@ path (§15.3) would force a raise anyway.
 
 **The declaration budget goes to 146 kB, from 144 kB, 2026-12-24.** `Val.Record.From` (§8.3) takes `index.d.ts` from 143.93 to 145.51 kB.
 
+**The declaration budget goes to 150 kB, from 146 kB, 2026-12-24.** `schema` (§22) takes `index.d.ts` from 145.93 to 149.54 kB.
+
 ## 18.4 The `internal/*` that users' declaration output references, 2026-10-25
 
 **With `declaration: true`, exporting a companion was enough to make a user's declaration output
