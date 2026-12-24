@@ -109,8 +109,8 @@ User.patch(user, (u) => {
 });
 ```
 
-In a plugin, `Private` takes `"seal"`, `"create"` and the members that the plugin registered. `.use`
-rejects a type that lacks a key listed in `Unpatchable`.
+In a plugin, `Private` takes `"seal"`, `"create"`, `"fromRaw"` and the members that the plugin
+registered. `.use` rejects a type that lacks a key listed in `Unpatchable`.
 
 ## Order the plugins
 
