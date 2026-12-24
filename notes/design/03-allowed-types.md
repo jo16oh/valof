@@ -432,7 +432,8 @@ type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
 - **`From` rejects a listed key that a pattern beside it matches,** as in ``{ "x-a": number; [key: `x-${string}`]: number }``. `keyof` hides such a key, so
   `ListedKeys` maps over the type instead
 - **`From` rejects index signatures of different value types,** as in ``{ [key: `x-${string}`]: number; [key: `y-${string}`]: string }``. A record has
-  one value type, here `number | string`, so a string under an `x-` key would pass
+  one value type, here `number | string`, so a string under an `x-` key would pass. Index signatures over `string` or patterns
+  pass where their value types are the same, because the record's one value type is then the type of each
 - **What stays open.** `` `x-${Mode}` `` passes, because TypeScript reads a literal intersected with a brand inside a template as a pattern. A key
   type of `never` passes, because `never` satisfies every constraint (§1)
 - **Rejected: accept literals held by a key Val.** The branches for literal keys would all stay, for a type a Val can replace
