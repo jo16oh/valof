@@ -71,6 +71,7 @@ import {
   type Primitive,
   type Registered as Steps,
   type Synchronous,
+  type HidesKey,
   type ReadsAny,
   type Takes,
   type UnpatchablePhantom,
@@ -579,9 +580,12 @@ type CheckedSeal<S extends (...args: never[]) => unknown, A extends readonly unk
       R,
       [string] extends [A[0]]
         ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
-        : ReadsAny<A[0]> extends true
-          ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
-          : unknown
+        : HidesKey<
+            A[0],
+            ReadsAny<A[0]> extends true
+              ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
+              : unknown
+          >
     >
   : // See `CheckedSeal` in `val.ts`.
     (

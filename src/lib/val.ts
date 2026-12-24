@@ -1151,8 +1151,8 @@ type Refolded<T, V> = T extends Collection ? V | Gathered<T> | EmptyField : neve
  *
  * {@link SealImpl} fixes the lower bound at `SeedOf<V>`. This is the upper one: the parameter
  * must not accept a string. That rules out `unknown` and `{}`. {@link ReadsAny} rules out
- * `object`, leaving `Record<string, unknown>`. The types cannot tell a payload with a string
- * member from a wire format, so its seal is exempt.
+ * `object`, leaving `Record<string, unknown>`. {@link HidesKey} rules out an optional key. The
+ * types cannot tell a payload with a string member from a wire format, so its seal is exempt.
  *
  * Resolves to `unknown` where the seal passes, because `implSeal` intersects this with the seal's
  * own type.
@@ -1164,14 +1164,18 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
         [Extract<SeedOf<V>, string>] extends [never]
           ? [string] extends [A[0]]
             ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
-            : ReadsAny<A[0]> extends true
-              ? // Each message recommends a parameter type the payload fits. An empty payload has no value to read, so its seal passes.
-                [SeedOf<V>] extends [Record<string, unknown>]
-                ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
-                : [SeedOf<V>] extends [readonly unknown[]]
-                  ? Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
+            : HidesKey<
+                A[0],
+                ReadsAny<A[0]> extends true
+                  ? // Each message recommends a parameter type the payload fits. An empty payload has no
+                    // value to read, so its seal passes.
+                    [SeedOf<V>] extends [Record<string, unknown>]
+                    ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
+                    : [SeedOf<V>] extends [readonly unknown[]]
+                      ? Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
+                      : unknown
                   : unknown
-              : unknown
+              >
           : unknown
       >
     : // Not `SealImpl<V>`. An overload with one fitting signature is assignable to it, and so is
@@ -1182,24 +1186,35 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
       ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
 
 /**
- * Whether a seal's parameter accepts every `object` and reads each of its values as `any`, as
- * `object` and `Record<string, any>` do. `Object.entries` of either gives `any`.
+ * Whether a seal's parameter accepts every `object`, as `object` and `Record<string, any>` do.
+ * `Object.entries` of either gives `any`. An interface whose keys are all optional gives `true` too,
+ * so {@link HidesKey} runs first.
  */
-export type ReadsAny<P> = true extends (P extends unknown ? MemberReadsAny<P> : never)
-  ? true
-  : false;
+export type ReadsAny<P> = [object] extends [P] ? true : false;
 
-// Like `object`, an interface whose keys are all optional accepts every `object` and fits no index
-// signature. Unlike `object`, it gives its values types.
-type MemberReadsAny<P> = [object] extends [P]
-  ? [P] extends [{ readonly [key: string]: infer T }]
-    ? 0 extends 1 & T
-      ? true
-      : false
-    : [keyof P] extends [never]
-      ? true
-      : false
-  : false;
+/**
+ * `Then`, or the message for a seal's parameter with an optional key. A variable typed without the
+ * key fits such a parameter and can hide any value there.
+ */
+// Each member of a union is compared on its own, because `{ a: 1; b?: 2 }` fits `{ a: 1 }`.
+export type HidesKey<P, Then> = true extends (
+  P extends unknown ? ([P] extends [AllRequired<P>] ? never : true) : never
+)
+  ? Invalid<"a key cannot be optional; write `k: T | undefined`">
+  : Then;
+
+// `P` with every key required. A key typed `?: never` is left out, because `NotVal` and an enum's
+// payload use one to exclude a key.
+type AllRequired<P> = P extends Primitive | AnyVal
+  ? P
+  : P extends readonly (infer E)[]
+    ? // A mapped type over an array never ends on a type such as `Json = string | Json[]` (TS2589).
+      number extends P["length"]
+      ? readonly AllRequired<E>[]
+      : { [I in keyof P as I extends "length" | `${number}` ? I : never]: AllRequired<P[I]> }
+    : P extends object
+      ? { [K in keyof P as [Required<P>[K]] extends [never] ? never : K]-?: AllRequired<P[K]> }
+      : P;
 
 export type Synchronous<R, Checked> =
   // `any` is exempt. It matches a promise as it matches everything, so it shows nothing.
@@ -1444,11 +1459,9 @@ type FromEntriesMethod<V extends AnyVal, F> = {
   fromEntries: (entries: EntriesFor<V, F>) => Constructed<V, F>;
 };
 
-// The entries a record's seal takes where one of its parameter's types takes any object. An object
-// type whose keys are all optional is excluded. Any object fits it too, but it declares the types of its
-// values.
+// The entries a record's seal takes where one of its parameter's types takes any object.
 export type AnyEntries<P> = P extends unknown
-  ? [Record<string, unknown>, string] extends [P, keyof P]
+  ? Record<string, unknown> extends P
     ? Iterable<readonly [string, unknown]>
     : never
   : never;
