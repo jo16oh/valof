@@ -5231,6 +5231,7 @@ describe("building", () => {
           toWire: (c, sep) => `${c.id}${sep}`,
         }));
         expectTypeOf(weighed.impl(() => pattern).build).toExtend<Invalid<string>>();
+        expectTypeOf(start.use((b) => b.impl(() => wide)).build).toExtend<Invalid<string>>();
       });
 
       test("nor does an optional member, whose key is listed", () => {

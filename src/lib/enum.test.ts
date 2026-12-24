@@ -662,7 +662,9 @@ describe("implAssoc", () => {
 
     test("closes the variants' steps", () => {
       const assoc = Enum.companion<Shape>().implAssoc(() => ({ sides: () => 4 }));
+      const plugged = Enum.companion<Shape>().use((b) => b.impl(() => ({ tag: (s) => s._tag })));
       expectTypeOf(assoc).not.toHaveProperty("Circle");
+      expectTypeOf(plugged).not.toHaveProperty("Circle");
     });
 
     test("a name is taken once, and a variant's, `match` and the library's are reserved", () => {
@@ -1816,7 +1818,10 @@ describe("a variant's seal", () => {
     expectTypeOf<OnCash<Cash & { readonly note?: string }>>().toExtend<Refused>();
     expectTypeOf<OnCash<{ id: string; yen: number; _tag: "Cash" }>>().toExtend<Refused>();
 
-    builder.Cash.implSeal((_cash: Cash, sealed) => sealed());
+    // @ts-expect-error a plugin's seal is checked too
+    builder.Cash.use((s) => s.implSeal((_cash: unknown, seal) => seal()));
+
+    builder.Cash.implSeal((_cash: Cash, seal) => seal());
     // oxlint-disable-next-line no-explicit-any -- the case under test
     const Loose = builder.Cash.implSeal((_cash: any, sealed) => sealed()).build();
     // @ts-expect-error `id` and `yen` are missing
