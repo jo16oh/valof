@@ -67,6 +67,29 @@ into one, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already
 through `RecordValue`, which rejects `undefined`. `From` cannot go through `ValRecord`, because TypeScript cannot check
 `keyof R` against its key constraint. `R`'s constraint does `ValRecord`'s key and value checks instead.
 
+**An interface keyed by a pattern or a Val, 2026-12-24** (user). `From` accepts one, as it does the same type declared with `type`:
+
+```ts
+interface Headers {
+  [key: `x-${string}`]: string;
+}
+type Sent = Val.Record.From<"Sent", Headers>;
+```
+
+- **The cause.** `R`'s constraint included `Readonly<Record<string, unknown>>`, and TypeScript does not assign an interface to it unless the
+  interface has a `string` index signature. The error did not say that the same type declared with `type` was accepted
+- **The constraint is `CheckedRecord<R>` alone.** It rejects a primitive, `null` and `unknown` too, because none of them has an index signature with string keys. The error now states the fault without mentioning `Readonly<Record<string, unknown>>`
+- **A function that has an index signature is rejected.** `keyof` hides a call signature and a construct signature, so the record would drop them.
+  Before, `From` accepted such a function if it had a `string` index signature
+- **A Val, a Trait or an `Impl` is rejected, alone or intersected with an index signature.** `keyof` hides the brand, so the record would drop it. Before, `From` accepted
+  an intersection with a trait or an empty Val if it had a `string` index signature. A Val alone was rejected already, but the error was about an `undefined` value
+- **The constraint compares the value type with the result of `RecordValue`, under the record's keys.** Before, it compared the record itself with that result. For `{ [key: string]: { at: Date } }`, the error reported `at` as missing from the record, and ``{ [key: `y-${string}`]: { [key: `x-${string}`]: string } }`` was accepted, because TypeScript assigns a type literal to a type
+  with an index signature if no key of the literal matches that signature
+- **Rejected: `object & CheckedRecord<R>`.** It rejects nothing that `CheckedRecord<R>` alone accepts, and `object &` makes the error longer
+- **A class with no public member but index signatures is accepted,** as one with a `string` index signature already was. The record drops a private or protected member. `keyof` hides such a member, and no check like those for a function, a Val and a Trait is known for it
+- **On TypeScript 5.9 and 6.0, the error for a record that holds itself directly is not on the declaration.** With `interface S { [key: string]: Rec<R> }` and `type R = Val.Record.From<"R", S>`, the error is at the first `fromEntries`. TypeScript 7 reports it on the declaration. A record holding itself goes through a Val (§3)
+- **Cost.** `index.d.ts` 153.04 → 153.29 kB. The instantiations do not change, because no fixture uses `From`
+
 valof-lint reads `From` as a Val's declaration. It does not read `R` as a payload literal, but it reports a `readonly` in `R`.
 
 - **Rejected: take any record type.** Taking the keys and values out of it can lose information, as above

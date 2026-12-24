@@ -1115,22 +1115,6 @@
   - `createPlugin` rejects an optional key in its first type argument. Here the constraint is on the user's own type parameter, and `use`
     receives the plugin's result, not its constraint
 
-- [ ] **`Val.Record.From` rejects an interface whose index signature is keyed by a pattern or a Val (2026-12-24, a type hunt).**
-
-  ```ts
-  interface Headers {
-    [key: `x-${string}`]: string;
-  }
-  type A = Val.Record.From<"A", Headers>; // type error: Index signature for type 'string' is missing in type 'Headers'.
-  type B = Val.Record.From<"B", { [K in keyof Headers]: Headers[K] }>; // accepted
-  ```
-
-  - An interface keyed by `string` is accepted. The constraint of `From` includes `Readonly<Record<string, unknown>>`, and TypeScript does not
-    assign an interface to it unless the interface has a `string` index signature
-  - The error does not say that the same type declared with `type` is accepted
-  - Possible fix: constrain `R` with `object & CheckedRecord<R>`. In a probe, it accepts both interfaces, and still rejects an array, a function
-    and listed keys. The tests and the cost are not checked
-
 - [ ] **`Val.Record.From` accepts an intersection whose value type is `never` (2026-12-24, a type hunt).**
 
   ```ts
