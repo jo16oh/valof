@@ -775,6 +775,7 @@ describe("implAssoc", () => {
         { Book: { pages: number } & Labelled; Pen: { ink: string } }
       >;
       Enum.companion<Item>()
+        // @ts-expect-error this name is already taken
         .Book.implAssoc(() => ({ labelled: () => 1 }))
         .Book.implTrait(
           // @ts-expect-error another member already answers to one of these names
@@ -1031,11 +1032,10 @@ describe("traits", () => {
       // `@ts-expect-error` alone would stay green: the call failed before this message existed too.
       // The message is the parameter's type, so passing it fixes the wording.
       const unnamed = "pass the trait's companion, then the members it leaves open";
-      Enum.companion<Row>().implTrait(unnamed).build();
+      Enum.companion<Row>().implTrait(unnamed);
       Enum.companion<Row>()
         // @ts-expect-error the members alone do not say which trait they implement
-        .implTrait({ toWire: (r: { id: string }) => r.id })
-        .build();
+        .implTrait({ toWire: (r: { id: string }) => r.id });
     });
   });
 
@@ -1079,8 +1079,7 @@ describe("traits", () => {
       test("on a variant", () => {
         Enum.companion<Cmd>()
           // @ts-expect-error same, on a variant
-          .Add.impl(() => ({ describe: (a) => `${a.n}` }))
-          .build();
+          .Add.impl(() => ({ describe: (a) => `${a.n}` }));
       });
 
       test("a name no trait answers to stays open", () => {
@@ -1182,13 +1181,18 @@ describe("traits", () => {
       expectTypeOf<Parameters<typeof Mixed.A.dyn<Named & Counted>>[0]>().toEqualTypeOf<
         Invalid<"the enum and the variant each declare some of these traits; box them separately">
       >();
-      // Declared but not implemented on the variant: its companion has nothing to box.
-      const Bare = Enum.companion<Mixed>()
-        .implTrait(Counted, () => ({ counted: (m) => m._tag.length }))
-        .build();
-      expectTypeOf(Bare.A).not.toHaveProperty("dyn");
-      // Nor has the enum's, until `implTrait` registers the enum's trait.
-      expectTypeOf(Enum.companion<Mixed>().build()).not.toHaveProperty("dyn");
+      // Each `implTrait` is needed before `build`, the variant's as well as the enum's.
+      const bare = Enum.companion<Mixed>();
+      expectTypeOf(bare.build).toEqualTypeOf<
+        Invalid<
+          | 'the companion does not implement the trait "Counted"; add `.implTrait`'
+          | 'the companion does not implement the trait "A.Named"; add `.implTrait`'
+        >
+      >();
+      const counted = bare.implTrait(Counted, () => ({ counted: (m) => m._tag.length }));
+      expectTypeOf(counted.build).toEqualTypeOf<
+        Invalid<'the companion does not implement the trait "A.Named"; add `.implTrait`'>
+      >();
     });
 
     test("is implemented on the variant, and boxes through its frame", () => {
@@ -1207,8 +1211,7 @@ describe("traits", () => {
       expect("dyn" in Item).toBe(false);
       Enum.companion<Item>()
         // @ts-expect-error a variant declares this trait, so it implements the trait itself
-        .implTrait(Named, () => ({ named: (i) => i._tag }))
-        .build();
+        .implTrait(Named, () => ({ named: (i) => i._tag }));
     });
 
     test("its member may take the name of a field the variant holds", () => {
@@ -1235,8 +1238,7 @@ describe("traits", () => {
     test("another variant does not declare it", () => {
       Enum.companion<Item>()
         // @ts-expect-error the type does not declare this trait
-        .Pen.implTrait(Named, () => ({ named: (p) => p.ink }))
-        .build();
+        .Pen.implTrait(Named, () => ({ named: (p) => p.ink }));
     });
 
     // Both would hold their own implementation, and `dyn` picks one by the companion it is passed,
@@ -2329,9 +2331,9 @@ describe("build", () => {
           input["_tag"] === "Heads" ? seal(input as never) : new TypeError("tag"),
         )
         .implCreate(() => ({ _tag: "Tails" as const, id: "t", n: 0 }));
-      const members = gated.impl(() => ({ double: (c) => c.n * 2 })).build();
-      const traits = gated.implTrait(Named, () => ({ named: (c) => c.id })).build();
-      for (const Coin of [members, traits]) {
+      const traits = gated.implTrait(Named, () => ({ named: (c) => c.id }));
+      const members = traits.impl(() => ({ double: (c) => c.n * 2 })).build();
+      for (const Coin of [members, traits.build()]) {
         expect(Coin.seal({ _tag: "Bogus" })).toBeInstanceOf(TypeError);
         expect(Coin.create()).toBeInstanceOf(TypeError);
       }
@@ -2341,6 +2343,7 @@ describe("build", () => {
       const Coin = Enum.companion<Coin>()
         .Heads.implSeal((p, seal) => (p.id ? seal(p) : new RangeError("id must not be empty")))
         .Tails.impl(() => ({ flipped: (t) => t.n }))
+        .implTrait(Named, () => ({ named: (c) => c.id }))
         .build();
       expect(Coin.Heads.create({ id: "", n: 1 })).toBeInstanceOf(RangeError);
     });

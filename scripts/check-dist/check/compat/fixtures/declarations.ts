@@ -120,7 +120,10 @@ export const priced = Prices.fromEntries([["a", 1]]);
 export type Titled = Val<"Titled", { id: string }, Greetable>;
 export const Titled = Val.companion<Titled>().implSeal(sealing()).implTrait(Greetable).build();
 export const titled = Titled.seal({ id: "a", name: "alice" });
-export const SealedCircle = Enum.companion<Shape>().Circle.implSeal(sealing()).build();
+export const SealedCircle = Enum.companion<Shape>()
+  .Circle.implSeal(sealing())
+  .implTrait(Greetable, () => ({ greet: (s) => s.name }))
+  .build();
 export const sealedCircle = SealedCircle.Circle.seal({ r: 1, name: "c", _tag: "Circle" });
 
 // Its type references `AnyVal`, which the root does not export.
