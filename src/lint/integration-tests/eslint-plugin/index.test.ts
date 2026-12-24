@@ -198,6 +198,8 @@ test("names every rule, under the plugin's own name", () => {
     // The members work, but what the step declares gives them state they share and no reader sees.
     "valof/no-hidden-shared-state-in-impl": "warn",
     "valof/no-aliased-draft": "error",
+    // Each Val is still valid; what it costs is that `seal` returns a value other than its argument.
+    "valof/no-changed-payload-in-seal": "warn",
     "valof/no-hidden-optional": "error",
     "valof/no-detached-variant": "warn",
     // The payload is readonly either way; what the spelling costs is the copy `Val.unwrap` returns.
