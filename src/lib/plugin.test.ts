@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
 import { createPlugin, Enum, schema, Trait, Val } from "./index.ts";
 import type { Impl, Private, Self, Unpatchable, VariantOf } from "./index.ts";
+import type { Requirable } from "./plugin.ts";
 import type { Invalid } from "./val.ts";
 
 type Ok<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
@@ -712,9 +713,101 @@ describe("`createPlugin`", () => {
     Enum.companion<Shape>().use(tagged);
     Enum.companion<Shape>().Circle.use(tagged);
 
-    const numbers = createPlugin<Record<string, number>, "val" | "record">()((b) => b);
+    const recordTagged = createPlugin<{ readonly _tag: string }, "val" | "record">()((b) =>
+      b.impl(() => ({ tag: (self) => self._tag })),
+    );
+    Enum.companion<Shape>().Circle.use(recordTagged);
+
     // @ts-expect-error with another kind, the requirement does not describe a record's entries
-    Val.Record.companion<Scores>().use(numbers);
+    createPlugin<Record<string, number>, "val" | "record">();
+  });
+
+  test("a requirement follows the rules of a payload", () => {
+    type Dollar = Val<"PluginDollar", { n: number }>;
+
+    // @ts-expect-error a key cannot be optional
+    createPlugin<{ name: string; nick?: string }>();
+    // @ts-expect-error nor in a nested object
+    createPlugin<{ at: { city?: string } }>();
+    // @ts-expect-error nor in an array's element
+    createPlugin<{ tags: { q?: string }[] }>();
+    // @ts-expect-error nor where its value is `unknown`
+    createPlugin<{ at: { nick?: unknown } }>();
+    // @ts-expect-error nor beside an index signature
+    createPlugin<{ at: { city?: string; [key: string]: unknown } }>();
+    // @ts-expect-error nor beside a trait
+    createPlugin<Impl<Greet> & { nick?: string }>();
+    // @ts-expect-error nor beside a Val
+    createPlugin<Dollar & { nick?: string }>();
+    // @ts-expect-error nor beside a Val in a field
+    createPlugin<{ price: Dollar & { nick?: string } }>();
+    // @ts-expect-error a tuple element cannot be optional
+    createPlugin<{ pair: [string, number?] }>();
+    // @ts-expect-error a union of objects
+    createPlugin<{ a: string } | { b: string }>();
+    // @ts-expect-error nor for an enum, where `"r" in self` could read a Square's `r` as a number
+    createPlugin<{ _tag: "Circle"; r: number } | { _tag: "Square" }, "enum">();
+    // @ts-expect-error nor a union of Vals in a field, where `"s" in self.price` could do the same
+    createPlugin<{ price: Dollar | Val<"PluginYen", { n: number; s: string }> }>();
+    // @ts-expect-error an index signature hides entries
+    createPlugin<{ at: Record<string, number> }>();
+    // @ts-expect-error no Val has an index signature
+    createPlugin<Record<string, unknown>>();
+    // @ts-expect-error nor one keyed by a pattern
+    createPlugin<{ id: string; [key: `x-${string}`]: unknown }>();
+    expectTypeOf<Requirable<Record<string, number>, "val">>().toEqualTypeOf<
+      Invalid<'no Val has an index signature; for a record, pass "record" as the second type argument'>
+    >();
+    // @ts-expect-error a class instance
+    createPlugin<{ at: Date }>();
+    // @ts-expect-error a function
+    createPlugin<{ run: () => void }>();
+    // @ts-expect-error a trait, where its `Impl` is meant
+    createPlugin<Greet>();
+  });
+
+  test("a record's requirement follows the rules of its keys and values", () => {
+    // @ts-expect-error a value's key cannot be optional
+    createPlugin<Record<string, { n?: number }>, "record">();
+    // @ts-expect-error a value cannot be undefined
+    createPlugin<Record<string, number | undefined>, "record">();
+    // @ts-expect-error a key cannot be a literal
+    createPlugin<{ n: number }, "record">();
+    expectTypeOf<Requirable<{ n?: number }, "record">>().toEqualTypeOf<{
+      n: Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">;
+    }>();
+
+    createPlugin<Record<string, unknown>, "record">();
+    const cities = createPlugin<Record<string, Readonly<Record<string, unknown>>>, "record">()(
+      (b) => b,
+    );
+    Val.Record.companion<Val.Record<"PluginCities", string, { at: string }>>().use(cities);
+  });
+
+  test("a requirement may describe a part of the payload", () => {
+    type Dollar = Val<"PluginPartDollar", { n: number }>;
+    type Item = Val<
+      "PluginItem",
+      {
+        id: string;
+        price: Dollar;
+        owner: Pet;
+        shape: Shape;
+        scores: Scores;
+        tags: string[];
+        at: { city: string };
+      }
+    >;
+    const item = Val.companion<Item>();
+
+    item.use(createPlugin<{ id: unknown }>()((b) => b));
+    item.use(createPlugin<{ at: { city: unknown } }>()((b) => b));
+    item.use(createPlugin<{ tags: readonly unknown[] }>()((b) => b));
+    item.use(createPlugin<{ at: Readonly<Record<string, unknown>> }>()((b) => b));
+    item.use(createPlugin<{ owner: Impl<Greet> }>()((b) => b));
+    item.use(createPlugin<{ shape: Shape | null; scores: Scores }>()((b) => b));
+    // A trait that requires a primitive.
+    createPlugin<{ word: Impl<Trait<"PluginWordy", string, { size: (self: Self) => number }>> }>();
   });
 
   test("takes an annotation, a parameter around it, and other plugins", () => {

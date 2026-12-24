@@ -1,14 +1,13 @@
 import { createPlugin, Val } from "valof";
 
 type Named = { readonly name: string };
-type Optional = { readonly name?: string };
+type Optional = Val.BuilderState & { kind: "val"; payload: { readonly name?: string } };
 declare function log(value: Named): void;
 
 export const copied = createPlugin<Named>()((b) => b.implSeal((v, seal) => seal({ ...v })));
 
-export const defaulted = createPlugin<Optional>()((b) =>
-  b.implSeal((v, seal) => seal({ name: "x", ...v })),
-);
+export const defaulted = <S extends Optional>(b: Val.Steps<S>) =>
+  b.implSeal((v, seal) => seal({ name: "x", ...v }));
 
 export const logged = createPlugin<Named>()((b) =>
   b.implSeal((v, seal) => {
@@ -29,9 +28,8 @@ export const User = Val.companion<User>()
   .build();
 
 const DEFAULTS = { name: "x" };
-export const restored = createPlugin<Optional>()((b) =>
-  b.implSeal((v, seal) => seal({ ...DEFAULTS, name: "y", ...v })),
-);
+export const restored = <S extends Optional>(b: Val.Steps<S>) =>
+  b.implSeal((v, seal) => seal({ ...DEFAULTS, name: "y", ...v }));
 
 type Row = Val<"Row", { name: string; n: number }>;
 const Row = Val.companion<Row>().build();
