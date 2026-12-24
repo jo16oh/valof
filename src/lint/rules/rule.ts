@@ -24,7 +24,7 @@ export type Kind = Val<"Kind", string>;
 export const Kind = Val.companion<Kind>().build();
 
 /** Rule kinds, as a set. */
-export type KindSet = Val.Record<"KindSet", Kind, true>;
+export type KindSet = Val.Record<"KindSet", { [kind: Kind]: true }>;
 export const KindSet = Val.Record.companion<KindSet>()
   .implCreate((kinds: Iterable<Kind>) => [...kinds].map((kind) => [kind, true] as const))
   .impl(() => ({

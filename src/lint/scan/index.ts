@@ -161,15 +161,15 @@ export type CompanionBinding = Val<
 export const CompanionBinding = Val.companion<CompanionBinding>().build();
 
 /** Keys read off one name. */
-export type Keys = Val.Record<"Keys", string, true>;
+export type Keys = Val.Record<"Keys", { [key: string]: true }>;
 export const Keys = Val.Record.companion<Keys>().build();
 
 /** The keys read off each name. */
-export type KeySets = Val.Record<"KeySets", string, Keys>;
+export type KeySets = Val.Record<"KeySets", { [name: string]: Keys }>;
 export const KeySets = Val.Record.companion<KeySets>().build();
 
 /** Export name -> the local or source-module symbol it exposes. */
-export type Refs = Val.Record<"Refs", string, SymbolRef>;
+export type Refs = Val.Record<"Refs", { [name: string]: SymbolRef }>;
 export const Refs = Val.Record.companion<Refs>().build();
 
 /**
@@ -252,7 +252,7 @@ export const Scan = Val.companion<Scan>()
  * What each module of a run exports, keyed by the reference an export makes: a re-export points on
  * to the symbol it exposes.
  */
-export type Exports = Val.Record<"Exports", string, SymbolRef>;
+export type Exports = Val.Record<"Exports", { [name: string]: SymbolRef }>;
 export const Exports = Val.Record.companion<Exports>()
   .implAssoc(({ fromEntries }) => ({
     from: (scans: readonly Scan[]): Exports =>
@@ -296,7 +296,7 @@ export function reserved<const N extends readonly Reserved[]>(
 type Sample = Enum<"Sample", { A: { a: 1 } }>;
 
 /** A record to read its companion's keys from. */
-type SampleRecord = Val.Record<"SampleRecord", string, true>;
+type SampleRecord = Val.Record<"SampleRecord", { [key: string]: true }>;
 
 /** The {@link Reserved} names with no pattern. */
 type Unlisted<N extends string> = Reserved extends infer R

@@ -1,6 +1,7 @@
 import { dirname, extname, normalize, resolve } from "node:path";
 
 import { Val } from "../../lib/index.ts";
+import type { Node } from "../parse/ast.ts";
 import type { FilePath } from "../shared/files.ts";
 
 /** What an import binds a local name to: the exporting module and the name it exports. */
@@ -12,7 +13,7 @@ export const ImportBinding = Val.companion<ImportBinding>().build();
  *
  * Looked up by own key, since a local name can be `constructor` or `toString`.
  */
-export type ImportMap = Val.Record<"ImportMap", string, ImportBinding>;
+export type ImportMap = Val.Record<"ImportMap", { [local: string]: ImportBinding }>;
 export const ImportMap = Val.Record.companion<ImportMap>()
   .impl(() => ({
     get: (imports, local: string) => own(imports, local),
@@ -22,7 +23,7 @@ export const ImportMap = Val.Record.companion<ImportMap>()
   .build();
 
 /** Names keyed by names: a local name's module, or an export's name at its declaration. */
-export type Names = Val.Record<"Names", string, string>;
+export type Names = Val.Record<"Names", { [local: string]: string }>;
 export const Names = Val.Record.companion<Names>().build();
 
 /** A Val or Trait name together with its comparison identity. */
@@ -76,6 +77,20 @@ export const Bindings = Val.companion<Bindings>()
     },
     /** Whether a local holds a record's builder. */
     holdsRecord: (bound, local: string) => own(bound.builders, local) === "Val.Record",
+    /**
+     * The local name of `Val` in a type name `Val.Record`, which declares a Val. `undefined` for any
+     * other type name.
+     */
+    recordValOf: (bound, typeName: Node): string | undefined => {
+      if (typeName.type !== "TSQualifiedName") return undefined;
+      const { left: val, right } = typeName;
+      return val.type === "Identifier" &&
+        right.type === "Identifier" &&
+        right.name === "Record" &&
+        ImportMap.nameOf(bound.imported, val.name) === "Val"
+        ? val.name
+        : undefined;
+    },
     /** The name the exporting module uses, or the local one when it was not imported. */
     originalName: (bound, local: string) => ImportMap.nameOf(bound.imported, local),
     /**
@@ -129,7 +144,7 @@ export const Modules = Val.companion<Modules>()
   .build();
 
 /** The resolved paths of the files in a run. */
-type KnownFiles = Val.Record<"KnownFiles", string, true>;
+type KnownFiles = Val.Record<"KnownFiles", { [path: string]: true }>;
 const KnownFiles = Val.Record.companion<KnownFiles>().build();
 
 /** An own entry of a record, never one inherited from `Object.prototype`. */
