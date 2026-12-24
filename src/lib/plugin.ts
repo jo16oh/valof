@@ -1,7 +1,16 @@
 import type { Arity, Dual, LooseArity } from "./dual/index.ts";
 import type { Added, DraftKey, NoSeal } from "./keys.ts";
-import type { AnyImpl, LoneTrait, MembersOf, NamesOf, Implement, Unbound } from "./trait.ts";
 import type {
+  AnyImpl,
+  AnyTrait,
+  LoneTrait,
+  MembersOf,
+  NamesOf,
+  Implement,
+  Unbound,
+} from "./trait.ts";
+import type {
+  Allowed,
   AnyEntries,
   AnyFn,
   AnyVal,
@@ -16,13 +25,17 @@ import type {
   NonFn,
   Own,
   Passes,
+  Primitive,
   Prior,
   Private,
+  RecordKey,
+  RecordValue,
   Same,
   Sync,
   UnpatchableKeys,
   UnpatchablePhantom,
   Unsealed,
+  Validate,
   Without,
 } from "./val.ts";
 
@@ -465,6 +478,59 @@ export type StateFor<C, Kind extends BuilderState["kind"]> = BuilderState & {
           payload: C extends AnyVal | AnyImpl ? Unbranded<C> : C;
         });
 
+// The rules of a payload, applied to what a plugin requires. `C` is read through `infer`,
+// because a constraint that passes `C` itself to a conditional is circular.
+export type Requirable<C, Kind> = [C] extends [infer X]
+  ? unknown extends X
+    ? unknown
+    : [X] extends [AnyVal]
+      ? Validate<X>
+      : [Kind] extends ["record"]
+        ? {
+            [K in keyof X]-?: unknown extends RecordKey<K>
+              ? RecordValue<Loose<X[K]>>
+              : RecordKey<K>;
+          }
+        : true extends Indexed<keyof X>
+          ? Invalid<'no Val has an index signature; for a record, pass "record" as the second type argument'>
+          : [Loose<X>] extends [Allowed<Loose<X>, "Payload">]
+            ? unknown
+            : Allowed<Loose<X>, "Payload">
+  : never;
+
+// `true` where a key is `string` or a pattern. The `number` of an array or a `string` does not count.
+type Indexed<K> = K extends string
+  ? Record<never, never> extends Record<K, never>
+    ? true
+    : never
+  : never;
+
+// `T` without the parts a payload cannot declare and a requirement can: `unknown`, an index
+// signature of `unknown`, and an `Impl`. A Val satisfies each, and none hides a value.
+type Loose<T> = unknown extends T
+  ? {}
+  : T extends AnyVal
+    ? T
+    : T extends Primitive
+      ? T extends AnyImpl
+        ? {}
+        : T
+      : T extends readonly unknown[]
+        ? { [I in keyof T]: Loose<T[I]> }
+        : T extends AnyFn | AnyTrait
+          ? T
+          : T extends object
+            ? {
+                [
+                  K in keyof T as unknown extends T[K]
+                    ? Record<never, never> extends Record<K, never>
+                      ? never
+                      : K
+                    : K
+                ]: Loose<T[K]>;
+              }
+            : T;
+
 /**
  * Creates a plugin, which `.use` applies to a companion:
  *
@@ -483,6 +549,6 @@ export type StateFor<C, Kind extends BuilderState["kind"]> = BuilderState & {
 // `F` is the function as written, generic over `S`, so what it registers depends on the companion
 // it is applied to.
 export const createPlugin =
-  <C = unknown, Kind extends BuilderState["kind"] = "val">() =>
+  <C extends Requirable<C, Kind> = unknown, Kind extends BuilderState["kind"] = "val">() =>
   <F extends <S extends StateFor<C, Kind>>(steps: Steps<S>) => Plugged<unknown>>(plugin: F): F =>
     plugin;

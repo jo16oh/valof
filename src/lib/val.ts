@@ -298,7 +298,7 @@ type Collision = "a union cannot hold objects `equals` cannot tell apart; declar
  * Resolves an allowed payload to `T` itself, which {@link Payload} relies on. `Owner` is what the
  * payload is declared for, read at the root alone.
  */
-type Validate<T, Root extends boolean = true, Owner extends "Val" | "Payload" = "Val"> =
+export type Validate<T, Root extends boolean = true, Owner extends "Val" | "Payload" = "Val"> =
   // Vals of different types with the same fields hold the same payload, so `equals` and a JSON
   // round trip cannot distinguish them. A Val with a boolean payload is a union of two types with
   // one brand, and an enum a union of variants with one name, so the check compares brands, or enum
