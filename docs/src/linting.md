@@ -23,6 +23,7 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-internal-import`             | an import or a re-export from `valof/internal/*`                                                                                                 | error   |
 | `no-hidden-shared-state-in-impl` | state declared in a function passed to `.impl`, `.implTrait` or `.implAssoc`                                                                     | warning |
 | `no-aliased-draft`               | a recipe's draft passed to a function, bound to a name, put in an array or an object, or copied by a rest element; a recipe with type parameters | error   |
+| `no-changed-payload-in-seal`     | a value that a [custom seal](custom-constructors.md#validate-in-the-seal) passes to the default `seal` in place of the one it receives           | warning |
 | `no-detached-variant`            | a variant bound to a local name without the name of its enum                                                                                     | warning |
 | `no-readonly-payload`            | `readonly`, `Readonly<…>` or `ReadonlyArray<…>` in a Val's or a variant's payload                                                                | warning |
 | `no-hidden-optional`             | a default or rest parameter that a member's type annotation hides                                                                                | error   |

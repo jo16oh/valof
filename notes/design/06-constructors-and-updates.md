@@ -528,7 +528,8 @@ The book recommends an `.implAssoc` member named `from*` for it. That is a recom
   `equals`
 - A `patch` that breaks the canonical form returns the seal's failure, where a normalizing seal would have corrected it
 - A seal that does not rebuild the payload keeps the identity of the subtrees a patch did not touch (§8.3)
-- The types cannot reject a seal that changes the payload. The runtime is unchanged, and development still throws where the seal under
+- The types cannot reject a seal that changes the payload. `no-changed-payload-in-seal` reports a
+  custom seal that passes the default `seal` a value other than the one the custom seal receives (§14.32). The runtime is unchanged, and development still throws where the seal under
   `.implCreate.noseal` changes the payload
 
 **`Val.of` or `Val.of.nocopy` in the member avoids the second validation** (user). A schema that normalizes has already validated its output, and the seal validates it
