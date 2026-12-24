@@ -1853,38 +1853,28 @@ export const equals: <V extends AnyVal>(a: V, b: NoInfer<V>) => boolean = functi
   if (a === b) return true;
   // `-0` and `0` are already equal via `===`, which matches JSON round-tripping
   // (`JSON.stringify(-0)` is `"0"`), so only NaN is left to handle.
-  if (typeof a === "number" && typeof b === "number") {
-    return Number.isNaN(a) && Number.isNaN(b);
-  }
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
-    return false;
-  }
+  if (!isObject(a) || !isObject(b)) return Number.isNaN(a) && Number.isNaN(b);
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
 
-  const aIsArray = Array.isArray(a);
-  if (aIsArray !== Array.isArray(b)) return false;
-
-  if (aIsArray) {
-    const x = a as readonly unknown[];
-    const y = b as readonly unknown[];
-    if (x.length !== y.length) return false;
-    for (let i = 0; i < x.length; i++) {
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  if (Array.isArray(a)) {
+    if (a.length !== y["length"]) return false;
+    for (let i = 0; i < a.length; i++) {
       if (!equals(x[i], y[i])) return false;
     }
     return true;
   }
 
-  const x = a as Record<string, unknown>;
-  const y = b as Record<string, unknown>;
-  const xKeys = Object.keys(x).filter((k) => x[k] !== undefined);
-  const yKeys = Object.keys(y).filter((k) => y[k] !== undefined);
-  if (xKeys.length !== yKeys.length) return false;
-
-  for (const k of xKeys) {
-    if (!Object.hasOwn(y, k)) return false;
-    if (!equals(x[k], y[k])) return false;
-  }
-  return true;
+  const keys = definedKeys(x);
+  return (
+    keys.length === definedKeys(y).length &&
+    keys.every((k) => Object.hasOwn(y, k) && equals(x[k], y[k]))
+  );
 };
+
+const definedKeys = (value: Record<string, unknown>): string[] =>
+  Object.keys(value).filter((k) => value[k] !== undefined);
 
 // Public callers compare Vals. Custom-seal checks compare snapshots whose children are unknown.
 const equalsUnknown = equals as (a: unknown, b: unknown) => boolean;
