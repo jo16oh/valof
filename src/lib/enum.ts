@@ -510,7 +510,7 @@ export type SealedPayload<E extends AnyEnum> = {
   [N in HeldTags<E>]: Tagged<E, N>;
 }[HeldTags<E>];
 
-/** The tags `E` holds. {@link VariantsOf} of one variant is every variant the enum declares. */
+/** The tags `E` holds. {@link VariantsOf} of one variant still lists every variant the enum declares. */
 type HeldTags<E extends AnyEnum> = keyof VariantsOf<E> & E[TagOf<E> & keyof E];
 
 /** One handler per variant, its argument narrowed. */

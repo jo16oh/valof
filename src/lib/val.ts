@@ -1227,8 +1227,8 @@ export type ReadsAny<P> = true extends (P extends unknown ? MemberReadsAny<P> : 
   ? true
   : false;
 
-// An interface whose keys are all optional accepts every `object` and fits no index signature, as
-// `object` does, but its values have types.
+// Like `object`, an interface whose keys are all optional accepts every `object` and fits no index
+// signature. Unlike `object`, it gives its values types.
 type MemberReadsAny<P> = [object] extends [P]
   ? [P] extends [{ readonly [key: string]: infer T }]
     ? 0 extends 1 & T
