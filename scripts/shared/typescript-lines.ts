@@ -12,6 +12,10 @@ export function version(alias: string): string {
   return (JSON.parse(readFileSync(manifest, "utf8")) as { version: string }).version;
 }
 
-export function tsc(alias: string): Tsc {
-  return (args, cwd = ROOT) => run(join(ROOT, "node_modules", alias, "bin/tsc"), args, { cwd });
+/** `memory` raises Node's heap limit, in megabytes. */
+export function tsc(alias: string, memory?: number): Tsc {
+  const heap = memory === undefined ? [] : [`--max-old-space-size=${memory}`];
+  const bin = join(ROOT, "node_modules", alias, "bin/tsc");
+
+  return (args, cwd = ROOT) => run(process.execPath, [...heap, bin, ...args], { cwd });
 }
