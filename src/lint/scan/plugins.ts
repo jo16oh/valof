@@ -122,14 +122,36 @@ function inPlugin(node: Node, bound: Bindings, found: Set<number>): void {
     const fn = unparenthesized(node.arguments[SEALING_STEPS.get(step) ?? -1]);
     const names = suppliedNames(step, fn);
     if (fn && names.size > 0) {
+      const gates = new Set([...GATES].filter((gate) => !registers(node.callee, gate)));
       for (const child of fn.children) {
-        inStep(child, names, found);
+        inStep(child, names, gates, found);
       }
     }
   }
   for (const child of node.children) {
     inPlugin(child, bound, found);
   }
+}
+
+/**
+ * Whether a step before this one registers a member of this name, as in
+ * `.impl(() => ({ set: … }))`. A record's companion rejects a member named `set`, so a plugin that
+ * registers one receives its own.
+ */
+function registers(callee: Node, name: string): boolean {
+  if (callee.type !== "MemberExpression") return false;
+  const before = unparenthesized(callee.object);
+  if (before?.type !== "CallExpression") return false;
+
+  const fn = unparenthesized(before.arguments[0]);
+  const body = fn?.type === "ArrowFunctionExpression" ? unparenthesized(fn.body) : undefined;
+  const named =
+    body?.type === "ObjectExpression" &&
+    body.properties.some(
+      (one) => one.type === "Property" && keyName(one.key, one.computed) === name,
+    );
+
+  return named || registers(before.callee, name);
 }
 
 /** The local names a step's function gives to what the step passes, each with what it stands for. */
@@ -158,12 +180,17 @@ function destructured(pattern: Node | undefined): (readonly [string, string])[] 
 }
 
 /**
- * Finds each value passed to a gate. `names` holds what a local name stands for: a gate, by its
+ * Finds each value passed to one of `gates`. `names` holds what a local name stands for: a gate, by its
  * name, or a const, by the node it was initialized with.
  */
-function inStep(node: Node, names: ReadonlyMap<string, Node | string>, found: Set<number>): void {
+function inStep(
+  node: Node,
+  names: ReadonlyMap<string, Node | string>,
+  gates: ReadonlySet<string>,
+  found: Set<number>,
+): void {
   const scope = scopeOf(node, names);
-  if (node.type === "CallExpression" && gateOf(node.callee, scope) !== undefined) {
+  if (node.type === "CallExpression" && gates.has(gateOf(node.callee, scope) ?? "")) {
     const sealed = node.arguments.at(-1);
     const at = sealed && override(sealed, scope, { at: undefined, spread: false }).at;
     if (at !== undefined) {
@@ -171,7 +198,7 @@ function inStep(node: Node, names: ReadonlyMap<string, Node | string>, found: Se
     }
   }
   for (const child of node.children) {
-    inStep(child, scope, found);
+    inStep(child, scope, gates, found);
   }
 }
 
