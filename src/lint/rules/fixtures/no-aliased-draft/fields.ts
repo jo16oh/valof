@@ -15,6 +15,10 @@ Order.patch(order, (d) => {
   const copy = { ...d };
   copy.id = "z";
   [1].forEach((d) => audit(d));
+  function log(d: number) {
+    audit(d);
+  }
+  log(d.total);
   const shape = { d: 1 };
   shape.d = 2;
 });
