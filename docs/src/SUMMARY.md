@@ -12,6 +12,7 @@
   - [Records](records.md)
 - [Enums](enums.md)
 - [Traits](traits.md)
+- [Plugins](plugins.md)
 - [Other Functions](utilities.md)
 - [Linting](linting.md)
 - [Patterns](patterns.md)

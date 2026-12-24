@@ -438,7 +438,7 @@ type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
   type of `never` passed until `Val.Record` took a record type (§8.3). `Record<never, V>` is `{}`, which has no index signature
 - **Rejected: accept literals held by a key Val.** The branches for literal keys would all stay, for a type a Val can replace
 - **Breaking change.** No record in the scripts, valof-lint or the book had a literal key
-- **Cost.** core 14,059 → 14,035, trait 29,203 → 28,389, enum 65,454 → 64,665 instantiations,
+- **Cost.** core 14,059 → 14,035, trait 29,203 → 28,389, enum 65,454 → 64,665, plugin 65,960 → 65,146 instantiations,
   `index.d.ts` 153.30 → 152.18 kB
 
 ### A key Val holding literals keeps its keys, 2026-12-22. Withdrawn 2026-12-24
