@@ -18,6 +18,10 @@ const DIRECTORY = join(ROOT, "docs/.generated/ts-compatibility");
 
 const SCRIPTS = join(DIRECTORY, "scripts");
 
+// The heap of one compiler, in megabytes. The round trip expands every builder in full, which takes
+// more than Node's default limit.
+const HEAP = 6144;
+
 export class StalePinError extends ErrorFactory({
   name: "StalePinError",
   message: ({ pin }) =>
@@ -288,7 +292,7 @@ async function typecheck(
   exports: SourceExports,
   current: boolean,
 ): Promise<string[]> {
-  const run = tsc(alias);
+  const run = tsc(alias, HEAP);
   const dts = join(DIRECTORY, "dts", alias);
   const own = join(SCRIPTS, "dts", alias);
   try {
