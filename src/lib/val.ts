@@ -155,7 +155,10 @@ export type CheckedRecord<R> = [R] extends [infer X]
           ? // TypeScript has dropped the value under a key Val that holds a literal.
             unknown extends RecordKey<keyof X & string>
             ? [Narrower<X>] extends [never]
-              ? RecordValue<X[keyof X]>
+              ? RecordValue<X[keyof X]> extends Invalid<string>
+                ? RecordValue<X[keyof X]>
+                : // Under the keys, so the constraint compares the value, not the record, with it.
+                  { [K in keyof X]: RecordValue<X[keyof X]> }
               : Invalid<"a record has one value type; declare `From` with index signatures of the same value type">
             : RecordKey<keyof X & string>
           : Invalid<"declare `From` with a record type whose string keys are an index signature; for listed keys, declare a Val">
