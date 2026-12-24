@@ -29,6 +29,12 @@ test("reports readonly in a Val's payload, a record's value, a variant, an enum'
   );
 });
 
+test("reads a record's value type written through a namespace import", async () => {
+  expect(await lint("namespace-import")).toEqual([
+    { rule: ReadonlyPayload, at: "namespace-import.ts:3:64" },
+  ]);
+});
+
 test("says what to write for each spelling", async () => {
   const said = await messages("written");
   expect([said[0], said[2], said[4]]).toEqual([
