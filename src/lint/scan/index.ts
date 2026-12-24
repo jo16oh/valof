@@ -38,7 +38,7 @@ import {
 import { directives, type Directive } from "./directives.ts";
 import { models, type Models } from "./models.ts";
 import { overriddenFields, pluginSteps } from "./plugins.ts";
-import { changedPayloads, type ChangedPayload } from "./seals.ts";
+import { changedPayloads } from "./seals.ts";
 
 // The pieces a `Scan` is made of, for the rules to read off it.
 export { ImportMap } from "./bindings.ts";
@@ -58,8 +58,6 @@ export type {
 export type { CompanionSite, Lift } from "./chains.ts";
 
 export { Directive, DirectiveMap } from "./directives.ts";
-
-export type { ChangedPayload } from "./seals.ts";
 
 export type { Model, Models, Shape, TypeUse } from "./models.ts";
 
@@ -207,8 +205,8 @@ export type Scan = Val<
     restDrafts: Position[];
     /** Fields a generic plugin writes after a spread, in an object it passes to `seal` or `set`. */
     overriddenFields: Position[];
-    /** Payloads an `implSeal` changes, or may change, before it passes them to `seal`. */
-    changedPayloads: ChangedPayload[];
+    /** Values an `implSeal` passes to `seal` in place of the one it receives. */
+    changedPayloads: Position[];
     /** Where each import and re-export from `valof/internal/*` names its module. */
     internalImports: Position[];
     /** Keys read off a local name, each a set. */
@@ -665,7 +663,7 @@ function scan(
     genericRecipes,
     restDrafts,
     overriddenFields: overriddenFields(inPlugins).map((start) => Lines.at(lines, start)),
-    changedPayloads: changedPayloads(program, inPlugins, lines),
+    changedPayloads: changedPayloads(program, inPlugins).map((start) => Lines.at(lines, start)),
     internalImports,
     hiddenParameters: hidden(program, file, bound, lines),
     memberSources,

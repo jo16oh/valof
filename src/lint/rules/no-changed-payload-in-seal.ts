@@ -2,34 +2,28 @@ import { Val } from "../../lib/index.ts";
 import type { Scan } from "../scan/index.ts";
 import { Finding, Kind, Rule } from "./rule.ts";
 
-/** Where to make the change instead. Both messages end a clause with it. */
-const FIX =
-  "before the seal, such as in an `.implAssoc` member, and let the seal reject a payload that still needs the change";
-
-/** A payload that an `implSeal` changes, or may change, before it passes it to `seal`. */
+/** A value that an `implSeal` passes to `seal` in place of the one it receives. */
 export type ChangedPayloadInSeal = Val<"ChangedPayloadInSeal", Record<never, never>, Rule>;
 export const ChangedPayloadInSeal = Val.companion<ChangedPayloadInSeal>()
   .implCreate(() => ({
     kind: Kind.seal("no-changed-payload-in-seal"),
     description:
-      "a payload that the function passed to `.implSeal` changes, or may change, before sealing it",
+      "a value passed to `seal` in `.implSeal`, other than the one its function receives",
     warns: true,
     optIn: false,
   }))
   .implTrait(Rule, () => ({ run: (rule, scans) => findings(rule, scans) }))
   .build();
 
-/** Reports each value passed to `seal` once, at the change or at the first changed field. */
 function findings({ kind }: ChangedPayloadInSeal, scans: readonly Scan[]): Finding[] {
   return scans.flatMap(({ file, changedPayloads }) =>
-    changedPayloads.map(({ at, unread }) =>
+    changedPayloads.map((at) =>
       Finding.seal({
         kind,
         file,
         at,
-        message: unread
-          ? `a seal must not change its payload, and this function may; if it does, call it ${FIX}; if it does not, hold its result in a const and pass the const`
-          : `a seal must not change its payload; change it ${FIX}`,
+        message:
+          "a seal must pass the value it receives to the default `seal`, as in `(value, seal) => seal(value)`; build any other payload before calling the seal, in an `.implAssoc` member or `.implCreate`",
       }),
     ),
   );

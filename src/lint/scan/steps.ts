@@ -3,13 +3,10 @@ import type { Bindings } from "./bindings.ts";
 import { chainRoot, stepOf } from "./chains.ts";
 
 /** The value `implSeal` passes to its function. */
-export const RECEIVED = "received";
+const RECEIVED = "received";
 
-/** Part of that value: a field, or a rest element, which lacks the fields taken out before it. */
-export const PART = "part";
-
-/** A name the step declares, whose value the scan does not follow. */
-export const LOCAL = "local";
+/** A name whose value the scan does not follow. */
+const LOCAL = "local";
 
 /** The steps whose function can seal a value, and which argument holds the function. */
 const SEALING_STEPS: ReadonlyMap<string, number> = new Map([
@@ -61,6 +58,13 @@ export function eachSealed(step: Node, each: (sealed: Node, names: StepNames) =>
   }
 }
 
+/** Whether a value is the one `implSeal` passes to its function, under any name. */
+export function isReceived(written: Node, names: StepNames): boolean {
+  const node = valueOf(written);
+
+  return node.type === "Identifier" && names.get(node.name) === RECEIVED;
+}
+
 /** Removes what leaves a value as it is: parentheses, a type assertion, and the `?.` wrapper. */
 export function valueOf(written: Node): Node {
   const node = unparenthesized(written) ?? written;
@@ -71,30 +75,6 @@ export function valueOf(written: Node): Node {
     (TYPE_ONLY.has(node.nodeType) || node.nodeType === "ChainExpression")
     ? valueOf(inner)
     : node;
-}
-
-/**
- * The state of an object after one of two branches, where either may have run. `at` is the first
- * field reported so far, and `spread` says whether a value the step did not write has been spread.
- */
-export function either<At>(
-  one: { at: At | undefined; spread: boolean },
-  other: { at: At | undefined; spread: boolean },
-): { at: At | undefined; spread: boolean } {
-  return { at: one.at ?? other.at, spread: one.spread || other.spread };
-}
-
-/** The parts of an object in the order they are written: `{ … }`, or `Object.assign(…)`. */
-export function partsOf(node: Node): readonly Node[] | undefined {
-  if (node.type === "ObjectExpression") return node.properties;
-
-  return node.type === "CallExpression" &&
-    node.callee.type === "MemberExpression" &&
-    node.callee.object.type === "Identifier" &&
-    node.callee.object.name === "Object" &&
-    keyName(node.callee.property, node.callee.computed) === "assign"
-    ? node.arguments
-    : undefined;
 }
 
 /**
@@ -128,7 +108,7 @@ function suppliedNames(step: string, fn: Node | undefined): StepNames {
     if (!value || seal?.type !== "Identifier") return new Map();
     return new Map([
       ...boundNames(value).map(
-        (name) => [name, value.type === "Identifier" ? RECEIVED : PART] as const,
+        (name) => [name, value.type === "Identifier" ? RECEIVED : LOCAL] as const,
       ),
       [seal.name, "seal"],
     ]);
@@ -203,33 +183,23 @@ function scopeOf(node: Node, names: StepNames): StepNames {
     if (one.type !== "VariableDeclaration") continue;
     for (const declarator of one.declarations) {
       if (declarator.type !== "VariableDeclarator") continue;
-      // Read before the declaration shadows a name the initializer uses.
-      const taken = declarator.init ? receivedMark(declarator.init, scope) : undefined;
       shadow(scope, declarator.id);
       if (one.kind === "const" && declarator.init) {
-        bind(scope, declarator.id, declarator.init, taken);
+        bind(scope, declarator.id, declarator.init);
       }
     }
   }
   return scope;
 }
 
-/** Records what a const stands for: part of the received value, a gate, what the step passes, or the value it holds. */
-function bind(
-  scope: Map<string, Node | string>,
-  id: Node,
-  init: Node,
-  taken: string | undefined,
-): void {
+/** Records what a const stands for: the received value, a gate, what the step passes, or the value it holds. */
+function bind(scope: Map<string, Node | string>, id: Node, init: Node): void {
   const supplied = init.type === "Identifier" && scope.get(init.name) === SUPPLIED;
-  if (taken) {
-    for (const name of boundNames(id)) {
-      scope.set(name, id.type === "Identifier" ? taken : PART);
-    }
-    return;
-  }
   if (id.type === "Identifier") {
-    scope.set(id.name, supplied ? SUPPLIED : (gateOf(init, scope) ?? init));
+    scope.set(
+      id.name,
+      isReceived(init, scope) ? RECEIVED : supplied ? SUPPLIED : (gateOf(init, scope) ?? init),
+    );
     return;
   }
   if (!supplied) return;
@@ -237,16 +207,6 @@ function bind(
   for (const [name, key] of destructured(id)) {
     scope.set(name, key);
   }
-}
-
-/** The mark of a value that is what `implSeal` passed, or a field read off it: `v`, `v.name`. */
-function receivedMark(written: Node, names: StepNames): string | undefined {
-  const node = valueOf(written);
-  if (node.type === "MemberExpression")
-    return receivedMark(node.object, names) === undefined ? undefined : PART;
-  const mark = node.type === "Identifier" ? names.get(node.name) : undefined;
-
-  return mark === RECEIVED || mark === PART ? mark : undefined;
 }
 
 /** Makes every name a pattern binds stand for a value the scan does not follow. */

@@ -1,6 +1,6 @@
 import { keyName, paramsOf, unparenthesized, type Node } from "../parse/ast.ts";
 import { Bindings } from "./bindings.ts";
-import { eachSealed, either, partsOf, sealingSteps, valueOf, type StepNames } from "./steps.ts";
+import { eachSealed, sealingSteps, valueOf, type StepNames } from "./steps.ts";
 
 /**
  * Each step that can seal a value in a generic plugin, the ones inside a nested `.use` included. A
@@ -30,7 +30,7 @@ export function overriddenFields(steps: ReadonlySet<Node>): number[] {
   const found = new Set<number>();
   for (const step of steps) {
     eachSealed(step, (sealed, names) => {
-      const { at } = override(sealed, names, { at: undefined, spread: false });
+      const at = overriddenField(sealed, names);
       if (at !== undefined) {
         found.add(at);
       }
@@ -38,6 +38,11 @@ export function overriddenFields(steps: ReadonlySet<Node>): number[] {
   }
 
   return [...found];
+}
+
+/** Where a sealed object first writes a field after a spread. */
+export function overriddenField(sealed: Node, names: StepNames): number | undefined {
+  return override(sealed, names, { at: undefined, spread: false }).at;
 }
 
 /** The function in `createPlugin<C>()(f)`. */
@@ -145,4 +150,28 @@ function override(
   }
 
   return { at: undefined, spread: true };
+}
+
+/**
+ * The state of an object after one of two branches, where either may have run. `at` is the first
+ * field reported so far, and `spread` says whether a value the step did not write has been spread.
+ */
+function either(
+  one: { at: number | undefined; spread: boolean },
+  other: { at: number | undefined; spread: boolean },
+): { at: number | undefined; spread: boolean } {
+  return { at: one.at ?? other.at, spread: one.spread || other.spread };
+}
+
+/** The parts of an object in the order they are written: `{ … }`, or `Object.assign(…)`. */
+function partsOf(node: Node): readonly Node[] | undefined {
+  if (node.type === "ObjectExpression") return node.properties;
+
+  return node.type === "CallExpression" &&
+    node.callee.type === "MemberExpression" &&
+    node.callee.object.type === "Identifier" &&
+    node.callee.object.name === "Object" &&
+    keyName(node.callee.property, node.callee.computed) === "assign"
+    ? node.arguments
+    : undefined;
 }
