@@ -449,6 +449,58 @@ passed. The fix mapped the value, its seal and `PayloadOf` over the literals the
 
 - **`PayloadOf` maps over the string a key Val holds,** as it opens every other Val. This stays
 
+### A key Val's seal runs on every key, 2026-12-24
+
+TypeScript assigns a `Record<string, V>` to a record keyed by a branded string, anywhere in the code. The default seal took such an
+object, so a key that `Email.seal` rejects became an `Email`. It also took a variable typed `{ a: string }` as a record of numbers, because
+the key `a` does not match the branded index signature, so TypeScript never compares its value.
+
+```ts
+Val.Record.companion<Scores>().implSeal(
+  (input: Record<string, unknown>, seal) => seal(input as Record<string, number>), // was accepted
+);
+```
+
+- **The payload of a record keyed by a Val carries a mark, `SealedKeys`.** The default seal takes the marked object the custom seal received,
+  a sealed record of the same type, or entries. `{}` passes too, since it holds no key. A spread drops the mark, because it drops a protected field. An entry's key is a `readonly [K, V]`
+  element, where TypeScript does check the brand
+- **The default seal of every record takes entries.** At run time the companion cannot tell whether the key is a Val. The default seal folds a value that has
+  `Symbol.iterator`, which no record has
+- **The mark has a `string` index signature.** Without one, `Object.entries` of the payload reads each value as `any`, as it does from any
+  class instance
+- **The mark is protected, not private.** Declaration emit erases the type of a private field, and in the published types a payload with
+  another key Val would fit
+- **Withdrawn 2026-12-24 (§6.7): `fromEntries` still takes `string` keys where the seal takes a `Record<string, unknown>`.** That seal can pass the default seal only keys that are already sealed
+- **What stays open.** A spread of a type parameter keeps the mark, because TypeScript types it as `T & { a: number }`. `Object.assign({}, scores, o)` keeps it too.
+- **A read of a key the payload does not list is no longer an error in a custom seal,** because of the `string` index signature
+- **Breaking change.** On a record keyed by a Val, a custom seal that builds a new object, or that takes a wider type such as `Record<string, unknown>`, must pass entries instead. The wider type itself is rejected since later that day (§6.7). A seal that takes the record's own payload and passes it to the default seal does not change
+- **Rejected: the default seal takes entries alone.** Every seal that passes the object it received to the default seal would change, and would have to seal each key again
+- **Rejected: check the keys of the argument's type (`keyof`) in the default seal.** It needs no change at run time, but a variable
+  typed `Record<Email, number>` that was assigned a `Record<string, number>` still passes
+- **Rejected, then adopted on 2026-12-24 (§6.7): `fromEntries` takes keys typed `K` even where the seal takes any object.** A seal that rebuilds the object would still pass unsealed keys
+- **Cost.** core 13,934 → 13,970, trait 28,739 → 28,772 instantiations, `index.d.ts` 149.54 → 151.34 kB. A production bundle that holds `Val.Record.companion` grows by about 40 B gzipped. The others do not change
+
+### A key that does not match a pattern does not pass the seal, 2026-12-24
+
+TypeScript compares an object's property with a pattern index signature only where the key matches the pattern. A variable typed `{ z: string }`
+therefore fits a ``Record<`x-${string}`, number>``, and the default seal took it:
+
+```ts
+type Headers = Val.Record<"Headers", { [name: `x-${string}`]: number }>;
+const o = { z: "s" };
+Val.Record.companion<Headers>().implSeal((headers, seal) => seal(o)); // was accepted
+```
+
+- **The payload of a record keyed by a pattern carries `SealedKeys` too.** The default seal takes the object the custom seal received, a sealed
+  record of the same type, or entries. Only a record whose key type includes `string` has no mark, because any string is one of its keys
+- **Breaking change.** On a record keyed by a pattern, a custom seal that builds a new object, as `{ ...headers, "x-a": 1 }`, or that takes a wider type such as `Record<string, unknown>`, must pass entries instead. The wider type itself is rejected since later that day (§6.7). `Object.entries` types a key as a `string`, so the custom seal casts the key or checks it with a type guard
+- **A custom seal cannot pass its payload to a function whose parameter has only optional listed keys,** such as `{ "x-a"?: number }`, because TypeScript finds no property in common between that type and the mark, which has a protected field.
+  A function that takes ``{ "x-a"?: number; [key: `x-${string}`]: number }`` accepts it
+- **Rejected: a mark that a spread keeps,** so that `seal({ ...headers, "x-a": 1 })` passes. `seal({ ...headers, ...o })` would pass too
+- **Rejected: check the keys of the argument's type (`keyof`),** for the reasons in "A key Val's seal runs on every key". A variable typed
+  ``Record<`x-${string}`, number>`` may already hold `z`
+- **Cost.** core 14,361 → 14,369, trait 28,355 → 28,346 instantiations, `index.d.ts` 151.67 → 152.08 kB. No bundle changes
+
 ## 3.6 Forbid unions of objects
 
 `patch` merges into the node that already exists. With a different variant, there is nothing to merge into, and the old variant's keys remain.

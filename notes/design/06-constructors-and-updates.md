@@ -575,6 +575,7 @@ A parameter with `nick?: never` had the same hole. Before the change, the wide t
 
 - A seal that narrows, `(s: string, seal) => (isHex(s) ? seal(s) : undefined)`, and one that reads part of the payload, as `(u: { id: string }) => …`, are rejected. Remove the annotation
 - The companion's `seal` no longer takes a `string` or a `Record<string, unknown>`, and `fromEntries` no longer takes untyped entries, which reverses a decision of 2026-11-18 (§3.5). An `.implAssoc` member replaces both
+- A record keyed by a Val or a pattern accepts only `SeedOf<R>` as an annotation, because its payload carries a mark (§3)
 
 Cost: core 14,369 → 14,532, enum 63,126 → 63,401 instantiations, `index.d.ts` 153.29 → 150.07 kB. The core budget goes from 14,370 to 14,540, and the `index.d.ts` budget from 154 to 151 kB. No bundle changes.
 
