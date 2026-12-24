@@ -75,6 +75,20 @@ test("reports classes, constraints and types taken out of values, each only when
   ]);
 });
 
+test("spares an intersection with Val.BuilderState, in a constraint or a named type", async () => {
+  expect(await reported({ constraints: true }, "plugin")).toEqual([
+    "14:33 this constraint declares a data shape; write a Trait or an Enum",
+    `18:13 ${data("Pair")}`,
+    `21:50 ${data("Foreign")}`,
+  ]);
+});
+
+test("spares the type argument of createPlugin", async () => {
+  expect(
+    await reported({ classes: true, constraints: true, extraction: true }, "create-plugin"),
+  ).toEqual([]);
+});
+
 test("reads a nested object in a variant, beside an intersected base, in an array and in a mapped type", async () => {
   const nests = (name: string): string =>
     `${name} nests an object that is not a Val; nest a Val instead`;
