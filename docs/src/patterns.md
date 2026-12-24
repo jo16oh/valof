@@ -54,8 +54,8 @@ to your seal, so the schema also validates the subtrees of the payload that the 
 Sealing a deep copy that the schema returns breaks the structural sharing that `patch` ensures, so a
 dependency array detects a change where nothing changed.
 
-Check the input with the schema, and ignore the schema's output. This helper takes a schema from any
-library that implements [Standard Schema](https://standardschema.dev):
+Check the payload with the schema, and ignore the schema's output. This helper takes a schema from
+any library that implements [Standard Schema](https://standardschema.dev):
 
 ```ts
 import type { StandardSchemaV1 } from "@standard-schema/spec";
@@ -66,14 +66,14 @@ type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 declare function ok<T>(value: T): Result<T, never>;
 declare function err<E>(error: E): Result<never, E>;
 // ---cut---
-function bySchema<T>(schema: StandardSchemaV1<T, T>) {
-  return <V>(
-    input: Record<string, unknown>,
+function bySchema(schema: StandardSchemaV1) {
+  return <T, V>(
+    payload: T,
     seal: (payload: T) => V,
   ): Result<V, readonly StandardSchemaV1.Issue[]> => {
-    const result = schema["~standard"].validate(input);
+    const result = schema["~standard"].validate(payload);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(seal(input as T));
+    return result.issues ? err(result.issues) : ok(seal(payload));
   };
 }
 
@@ -205,10 +205,56 @@ const more = Tags.set(tags, "rare", true);
 > `new Map(…)`. Build entries from sealed values, such as another record's `entries`, and check each
 > entry of external data, such as parsed JSON.
 
-To take data from outside, register a seal that takes a `Record<string, unknown>`, as on a Val
-([Validate in the seal](custom-constructors.md#validate-in-the-seal)). `fromEntries` then takes
-entries with any string key and any value, and the seal has to check each value. Where the record's
-key type is narrower than `string`, the seal has to check each key too.
+`fromEntries` takes entries of the record's own key and value types. To take data from outside, add
+an [`.implAssoc`](custom-constructors.md#define-other-constructors-with-implassoc) member that
+checks each entry and passes the entries to `fromEntries`. Where the key is a Val, seal each key
+with that Val's companion:
+
+```ts
+import { Val } from "valof";
+
+type Email = Val<"Email", string>;
+const Email = Val.companion<Email>()
+  .implSeal((text, seal) => (text.includes("@") ? seal(text) : undefined))
+  .build();
+// ---cut---
+type Scores = Val.Record<"Scores", Email, number>;
+const Scores = Val.Record.companion<Scores>()
+  .implAssoc(({ fromEntries }) => ({
+    parse: (input: Record<string, unknown>): Scores | undefined => {
+      const entries: [Email, number][] = [];
+      for (const [key, score] of Object.entries(input)) {
+        const email = Email.seal(key);
+        if (!email || typeof score !== "number") return undefined;
+        entries.push([email, score]);
+      }
+      return fromEntries(entries);
+    },
+  }))
+  .build();
+
+Scores.parse({ "alice@example.com": 1 }); // { "alice@example.com": 1 }
+Scores.parse({ alice: 1 }); // undefined
+```
+
+To normalize the entries, define an `.implAssoc` member that passes the normalized entries to
+`fromEntries`, as in [Normalize before sealing](custom-constructors.md#normalize-before-sealing):
+
+```ts
+import { Val } from "valof";
+
+// ---cut---
+type HeaderName = `x-${string}`;
+type Headers = Val.Record<"Headers", HeaderName, string>;
+const Headers = Val.Record.companion<Headers>()
+  .implAssoc(({ fromEntries }) => ({
+    fromRawEntries: (entries: readonly (readonly [HeaderName, string])[]) =>
+      fromEntries(entries.map(([key, value]) => [key, value.trim()] as const)),
+  }))
+  .build();
+
+Headers.fromRawEntries([["x-id", " a1 "]]); // { "x-id": "a1" }
+```
 
 A record cannot reference itself with `Rec`. Put the record in a Val's field, and reference that
 Val:

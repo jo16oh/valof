@@ -37,7 +37,7 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library can check a wider input before calling the default seal:[^input]
+A schema library can check the payload before the seal calls the default one:
 
 ```ts
 import { type } from "arktype";
@@ -46,10 +46,10 @@ import { Val } from "valof";
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal) => {
-    const result = UserSchema["~standard"].validate(input);
+  .implSeal((user, seal) => {
+    const result = UserSchema["~standard"].validate(user);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ?? seal(input as typeof UserSchema.infer);
+    return result.issues ?? seal(user);
   })
   .build();
 
@@ -61,6 +61,9 @@ libraries implement.
 
 The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,
 write a helper like the one in [Patterns](patterns.md#schema-libraries).
+
+The custom seal's first parameter is the payload, and the companion's `seal` takes the payload too.
+To take any other input, add an [`.implAssoc`](#define-other-constructors-with-implassoc) member.
 
 ## Generate fields with `create`
 
@@ -295,12 +298,6 @@ into practice. They return a validated Val instead of returning facts about the 
 includes validation, but preserves its result in a more precise type. In Takuto Wada's words,
 [parse, don't **(just)** validate](https://speakerdeck.com/twada/growing-reliable-code-php-conference-fukuoka-2025?slide=101).
 The `Interval` type can now represent only valid intervals.
-
-[^input]:
-    Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the
-    seal checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor
-    can it be `object`, because `Object.entries` and `Object.values` type each of its values as
-    `any`.
 
 [^revalidate]:
     When the member also validates the payload, as with a schema that normalizes, the seal validates

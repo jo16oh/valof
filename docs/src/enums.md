@@ -214,9 +214,13 @@ Shape.Circle.create({ r: 2 }); // VariantOf<Shape, "Circle"> | Error
 Shape.Square.create({ side: 1 }); // VariantOf<Shape, "Square">
 ```
 
-Register the enum's `.implSeal` to check a payload that has not been validated, such as an object
-from `JSON.parse`. It runs in `Shape.seal` before the tag selects a variant, so it can also reject a
-tag that selects no variant:
+The enum's `.implSeal` adds a seal. `Shape.seal` runs it before the tag selects a variant. The
+`seal` that it receives selects the variant and runs that variant's seal. A variant's own `seal`,
+`create` and `patch` do not run the enum's `.implSeal`.
+
+To check data from outside, such as an object from `JSON.parse`, add an
+[`.implAssoc`](custom-constructors.md#define-other-constructors-with-implassoc) member that
+validates it with a schema. The schema also rejects a tag that selects no variant:
 
 ```ts
 import { type } from "arktype";
@@ -230,18 +234,17 @@ const ShapeSchema = type({ _tag: "'Circle'", r: "number" }).or({
 });
 
 const Shape = Enum.companion<Shape>()
-  .implSeal((input: Record<string, unknown>, seal) => {
-    const result = ShapeSchema["~standard"].validate(input);
-    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ?? seal(input as typeof ShapeSchema.infer);
-  })
+  .implAssoc(({ seal }) => ({
+    parse: (input: unknown) => {
+      const result = ShapeSchema["~standard"].validate(input);
+      if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
+      return result.issues ?? seal(result.value);
+    },
+  }))
   .build();
 
-Shape.seal(JSON.parse('{ "_tag": "Triangle" }')); // readonly StandardSchemaV1.Issue[]
+Shape.parse(JSON.parse('{ "_tag": "Triangle" }')); // readonly StandardSchemaV1.Issue[]
 ```
-
-The `seal` that the enum's `.implSeal` receives selects the variant and runs that variant's seal. A
-variant's own `seal`, `create` and `patch` do not run the enum's `.implSeal`.
 
 ## Create a payload
 

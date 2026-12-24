@@ -1,9 +1,6 @@
 # 9. Open questions / to confirm
 
 - [ ] **Seals that `implSeal` accepts, found by the type hunt of 2026-12-23 (§6.7).**
-  - **An optional `seal` parameter stays on the public `seal`.** With `(u, seal?) => …`, `User.seal(raw, other)` passes, and
-    `other` is ignored at run time. `WithoutDefaultSeal` removes the parameter only where the seal
-    takes exactly two, both required. With an optional third parameter, as in `(u, seal, x?) => …`, `User.seal(raw)` is a type error
   - **A seal that declares `this` is accepted.** `this` is `undefined` at run time. `this: void` in `SealImpl` might reject it
 
 - [ ] **An enum's `seal` accepts another variant's key inside a nested object (2026-12-24, §15.2).** `Exclusive` compares only
@@ -415,8 +412,7 @@
   - **The value type stays `{}`.** A Trait's shape also goes through `DeepReadonly` without `Arg`. Narrowing it there would stop a
     Val with a string payload from implementing a Trait with an empty shape (`tests/trait.test.ts` fails)
   - **The seal argument check (`CheckedSeal`) now applies to an empty payload too.** Before, it was excluded because a string is assignable to `{}`.
-    A seal that takes `unknown` fails with "a seal takes the payload, not a wire
-    format"
+    A seal that takes `unknown` fails with "a seal takes the payload, not a wire format" (another message since 2026-12-24, §6.7)
   - **Run time: check a Variant's payload before the spread that adds the tag.** The copy runs after the spread, so
     even development checked nothing. A string became an object keyed by its indices, and a class
     instance silently lost its prototype. A non-object throws in production too
