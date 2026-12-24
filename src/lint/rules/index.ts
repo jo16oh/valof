@@ -3,6 +3,7 @@ import { DataTypeSettings, type Options } from "../shared/options.ts";
 import { AliasedDraft } from "./no-aliased-draft.ts";
 import { BrandMismatch } from "./no-brand-mismatch.ts";
 import { BypassedCompanion } from "./no-bypassed-companion.ts";
+import { ChangedPayloadInSeal } from "./no-changed-payload-in-seal.ts";
 import { CompanionMismatch } from "./no-companion-mismatch.ts";
 import { DataTypeOutsideValof } from "./no-data-type-outside-valof.ts";
 import { DetachedVariant } from "./no-detached-variant.ts";
@@ -33,6 +34,7 @@ export {
   UnnecessaryAlias,
   BrandMismatch,
   BypassedCompanion,
+  ChangedPayloadInSeal,
   CompanionMismatch,
   DuplicateBrand,
   VagueDisable,
@@ -59,6 +61,7 @@ export const RULES = [
   InternalImport.dyn<Rule>(InternalImport.create()),
   HiddenSharedStateInImpl.dyn<Rule>(HiddenSharedStateInImpl.create()),
   AliasedDraft.dyn<Rule>(AliasedDraft.create()),
+  ChangedPayloadInSeal.dyn<Rule>(ChangedPayloadInSeal.create()),
   DataTypeOutsideValof.dyn<Rule>(DataTypeOutsideValof.create(DataTypeSettings.create())),
   HiddenOptional.dyn<Rule>(HiddenOptional.create()),
   DetachedVariant.dyn<Rule>(DetachedVariant.create()),
