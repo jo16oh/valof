@@ -197,8 +197,8 @@ With a schema that normalizes, [`schema`](patterns.md#schema-libraries) adds suc
 
 ## Restrict the companion with options
 
-Options in the second type argument of `Val.companion` restrict what the companion offers callers.
-Any of them can be combined.
+`.option` restricts what the companion offers callers. It takes an option as its type argument, or
+several joined with `|`.
 
 `create` can generate an id. `Private<"seal">` removes `seal` from the companion, so a caller cannot
 pass it an id of their own. On a type with a [schema](patterns.md#schema-libraries), `fromRaw`
@@ -214,7 +214,8 @@ declare const user: User;
 // ---cut---
 type User = Val<"User", { id: string; name: string }>;
 
-const User = Val.companion<User, [Private<"seal">, Unpatchable<"id">]>()
+const User = Val.companion<User>()
+  .option<Private<"seal"> | Unpatchable<"id">>()
   .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
   .build();
 
@@ -230,8 +231,11 @@ User.patch(user, (u) => {
 through `seal` or other functions, not `create`. It protects no field, because callers can still
 pass every field to `seal`.
 
-The function passed to `.impl`, [`.implTrait`](traits.md#implement-it-on-a-val) and `.implAssoc`
-still receives `seal` and `create`, so the companion's own members can build the type.
+`.option` can be written anywhere in the chain, any number of times. The function passed to `.impl`,
+[`.implTrait`](traits.md#implement-it-on-a-val) and `.implAssoc` receives `seal` and `create` even
+where `Private` removes them, so the companion's own members can build the type. In a member,
+`patch` rejects the `Unpatchable` keys only where `.option` is written before the step that adds the
+member, so write `Unpatchable` before the members.
 
 ## Parse, don't validate
 

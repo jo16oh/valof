@@ -142,10 +142,9 @@ git diff -U0 HEAD -- '*.md' | grep '^+' | grep -nE 'is yours|are yours|yours to|
   default does something, say so: `The default create writes the tag`. A reference page describes,
   so it does not switch to the imperative mid-paragraph: `Return through the default seal` →
   `The custom seal brands the payload through the default seal`.
-- **An option no sentence on the page has as its subject.**
-  `VariantOptions<Unpatchable<"shippedAt">>` appears in a sample, and no sentence says what
-  `VariantOptions` does. Write one with it as the subject. A sentence about the sample does not
-  replace it.
+- **An option no sentence on the page has as its subject.** `.option<Unpatchable<"shippedAt">>()`
+  appears in a sample, and no sentence says what `Unpatchable` does. Write one with it as the
+  subject. A sentence about the sample does not replace it.
 - **One sentence carrying two facts, or an elided relative pronoun that reads as a new clause.**
   `adds a seal E.seal runs before the tag selects a variant` →
   `adds a seal. E.seal runs it before the tag selects a variant`. Where the reader acts on two facts

@@ -13,23 +13,24 @@
 
 ## Val Companion Builder
 
-| Step                            | Description                                                   |
-| ------------------------------- | ------------------------------------------------------------- |
-| `Val.companion<V, O?>()`        | starts a companion, with the default seal and the options `O` |
-| `Val.Record.companion<R, O?>()` | starts a `Val.Record`'s companion                             |
-| `.implSeal(f)`                  | registers a custom seal                                       |
-| `.implCreate(f)`                | registers a function that creates a payload                   |
-| `.implCreate.noseal(f)`         | the same, bypassing the seal for a payload it always accepts  |
-| `.impl(f)`                      | adds the members `f` returns                                  |
-| `.implTrait(Tr, f?)`            | implements a trait the type declares                          |
-| `.implAssoc(f)`                 | adds the members `f` returns, which do not take the Val first |
-| `.use(plugin)`                  | applies a [plugin](plugins.md)                                |
-| `.build()`                      | ends the chain, and returns the companion                     |
+| Step                        | Description                                                   |
+| --------------------------- | ------------------------------------------------------------- |
+| `Val.companion<V>()`        | starts a companion, with the default seal                     |
+| `Val.Record.companion<R>()` | starts a `Val.Record`'s companion                             |
+| `.implSeal(f)`              | registers a custom seal                                       |
+| `.implCreate(f)`            | registers a function that creates a payload                   |
+| `.implCreate.noseal(f)`     | the same, bypassing the seal for a payload it always accepts  |
+| `.impl(f)`                  | adds the members `f` returns                                  |
+| `.implTrait(Tr, f?)`        | implements a trait the type declares                          |
+| `.implAssoc(f)`             | adds the members `f` returns, which do not take the Val first |
+| `.use(plugin)`              | applies a [plugin](plugins.md)                                |
+| `.option<O>()`              | adds the [options](#val-companion-options) `O`                |
+| `.build()`                  | ends the chain, and returns the companion                     |
 
 Write `implSeal` first, then `implCreate`. `impl`, `implTrait` and `implAssoc` come next, in any
 order. `implSeal` and `implCreate` are written once, `implTrait` once per trait, and `impl` and
 `implAssoc` any number of times. `use` can be written anywhere in the chain, as long as the steps
-the plugin calls fit this order.
+the plugin calls fit this order. `option` can be written anywhere, any number of times.
 
 The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create`, `patch`, and
 the members that earlier steps registered, a plugin's included. It receives them even where
@@ -38,12 +39,13 @@ one, and `patch` only for a Val that holds an object payload.
 
 ## Val Companion Options
 
-`Val.companion` accepts any of these options in its second type argument.
+`option` takes one of the options below as its type argument, or several joined with `|`, as in
+`.option<Private<"seal"> | Unpatchable<"id">>()`.
 
-| Option           | Description                                                                                                                                                |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, `"fromRaw"`, the name of a member registered with `.impl` or `.implAssoc`, or a union of them |
-| `Unpatchable<K>` | makes keys `K` read-only in `patch`                                                                                                                        |
+| Option           | Description                                                                                                                                                           |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, `"fromRaw"`, the name of a member that an earlier `.impl` or `.implAssoc` registered, or a union of them |
+| `Unpatchable<K>` | makes keys `K` read-only in the companion's `patch`, and in the `patch` that later steps receive                                                                      |
 
 ## Val Companion
 
@@ -68,11 +70,10 @@ one, and `patch` only for a Val that holds an object payload.
 A `Val.Record`'s builder takes every step of `Val.companion` except `.implTrait`, because a record
 declares no trait. Its companion has no `seal` and no `patch`. The seal registered with `.implSeal`
 receives the object the entries fold into. The default seal passed to it takes that object or
-entries. The function passed to `.implCreate` returns entries. `Val.Record.companion` accepts only
-`Private<K>` in its second type argument, and `K` cannot be `"seal"`. The function passed to `impl`
-and `implAssoc` receives the members below, `create` where `implCreate` registered one, and the
-members that earlier steps registered. `Prices` stands for a `Val.Record`'s companion. It has these
-members:
+entries. The function passed to `.implCreate` returns entries. `option` accepts only `Private<K>`,
+and `K` cannot be `"seal"`. The function passed to `impl` and `implAssoc` receives the members
+below, `create` where `implCreate` registered one, and the members that earlier steps registered.
+`Prices` stands for a `Val.Record`'s companion. It has these members:
 
 | API                               | Description                                                                                                                                               |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -107,30 +108,33 @@ members:
 
 ## Enum Companion Builder
 
-| Step                                  | Description                                                        |
-| ------------------------------------- | ------------------------------------------------------------------ |
-| `Enum.companion<E, O?>()`             | starts an enum's companion, with the options `O`                   |
-| `.tag(key)`                           | names the tag field the companion writes                           |
-| `.implSeal(f)`                        | adds a seal. `E.seal` runs it before the tag selects a variant     |
-| `.implCreate(f)`                      | registers `E.create`                                               |
-| `.implCreate.noseal(f)`               | the same, bypassing the seal for a payload it always accepts       |
-| `.impl(f)`                            | adds the members `f` returns, which take the union first           |
-| `.implTrait(Tr, f?)`                  | implements a trait the enum declares                               |
-| `.implAssoc(f)`                       | adds the members `f` returns, which do not take the union first    |
-| `.use(plugin)`                        | applies a [plugin](plugins.md) to the enum                         |
-| `.[VariantName].implSeal(f)`          | replaces that variant's seal                                       |
-| `.[VariantName].implCreate(f)`        | replaces that variant's `create`                                   |
-| `.[VariantName].implCreate.noseal(f)` | the same, bypassing the seal for a payload it always accepts       |
-| `.[VariantName].impl(f)`              | adds the members `f` returns, which take that variant              |
-| `.[VariantName].implTrait(Tr, f?)`    | implements a trait that variant declares                           |
-| `.[VariantName].implAssoc(f)`         | adds the members `f` returns, which do not take that variant first |
-| `.[VariantName].use(plugin)`          | applies a [plugin](plugins.md) to that variant                     |
-| `.build()`                            | ends the chain, and returns the companion                          |
+| Step                                  | Description                                                                   |
+| ------------------------------------- | ----------------------------------------------------------------------------- |
+| `Enum.companion<E>()`                 | starts an enum's companion                                                    |
+| `.tag(key)`                           | names the tag field the companion writes                                      |
+| `.implSeal(f)`                        | adds a seal. `E.seal` runs it before the tag selects a variant                |
+| `.implCreate(f)`                      | registers `E.create`                                                          |
+| `.implCreate.noseal(f)`               | the same, bypassing the seal for a payload it always accepts                  |
+| `.impl(f)`                            | adds the members `f` returns, which take the union first                      |
+| `.implTrait(Tr, f?)`                  | implements a trait the enum declares                                          |
+| `.implAssoc(f)`                       | adds the members `f` returns, which do not take the union first               |
+| `.use(plugin)`                        | applies a [plugin](plugins.md) to the enum                                    |
+| `.option<O>()`                        | adds the [options](#enum-companion-options) `O` to the enum and every variant |
+| `.[VariantName].implSeal(f)`          | replaces that variant's seal                                                  |
+| `.[VariantName].implCreate(f)`        | replaces that variant's `create`                                              |
+| `.[VariantName].implCreate.noseal(f)` | the same, bypassing the seal for a payload it always accepts                  |
+| `.[VariantName].impl(f)`              | adds the members `f` returns, which take that variant                         |
+| `.[VariantName].implTrait(Tr, f?)`    | implements a trait that variant declares                                      |
+| `.[VariantName].implAssoc(f)`         | adds the members `f` returns, which do not take that variant first            |
+| `.[VariantName].use(plugin)`          | applies a [plugin](plugins.md) to that variant                                |
+| `.[VariantName].option<O>()`          | adds the [options](#enum-companion-options) `O` to that variant               |
+| `.build()`                            | ends the chain, and returns the companion                                     |
 
 `.tag` comes first if the enum has a custom tag key. Each variant's steps follow, together and in
 the same order as `Val.companion`'s. The enum's steps come after them, in that order. Another
 variant's step removes the steps of the variant before it, and the first enum step removes every
-variant's steps.
+variant's steps. The enum's `option` is an exception. It can be written anywhere after `.tag`, and
+removes no step.
 
 The function passed to the enum's `impl`, `implTrait` and `implAssoc` receives `E.seal`, `E.create`
 where the enum's `implCreate` registered one, and the members that the enum's earlier steps
@@ -139,14 +143,9 @@ variant's `seal`, `create` and `patch`, and the members that the variant's earli
 
 ## Enum Companion Options
 
-`Enum.companion` accepts the [companion options](#val-companion-options) in its second type
-argument. They apply to the enum and every variant, except that `Private` with a member's name
-removes only the enum's own member. To configure a specific variant's companion, add
-`VariantOptions`:
-
-| Option                 | Description                                                                                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------- |
-| `VariantOptions<N, O>` | adds options `O` for variant `N`: `Unpatchable<K>`, and `Private<K>` where `K` is not `"seal"` |
+The enum's `option` accepts the [companion options](#val-companion-options). They apply to the enum
+and every variant, except that `Private` with a member's name removes only the enum's own member. A
+variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not `"seal"`.
 
 ## Enum Companion
 

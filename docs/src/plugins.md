@@ -29,7 +29,7 @@ Tag.seal(""); // Err(RangeError)
 
 The function receives the steps that a companion's builder has, and each step takes the same
 function as on the builder: `.implSeal`, `.implCreate`, `.impl`, `.implTrait`, `.implAssoc` and
-`.use`.
+`.use`. The function also receives `.option`.
 
 ## Require what the plugin needs
 
@@ -70,6 +70,35 @@ do not report it, but valof-lint's [`no-overridden-field-in-plugin`](linting.md#
 
 The function passed to a later step receives the members the plugin added. A later step cannot add a
 member under a name the plugin added.
+
+## Restrict the companion from a plugin
+
+A plugin adds [options](custom-constructors.md#restrict-the-companion-with-options) with `.option`.
+They apply together with the options that the companion's own chain adds:
+
+```ts
+// @errors: 2339 2540
+import { createPlugin, Val, type Private, type Unpatchable } from "valof";
+// ---cut---
+const identified = createPlugin<{ readonly id: string }>()((b) =>
+  b.option<Private<"seal"> | Unpatchable<"id">>(),
+);
+
+type User = Val<"User", { id: string; name: string }>;
+const User = Val.companion<User>()
+  .use(identified)
+  .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
+  .build();
+
+const user = User.create("sue"); // User
+User.seal({ id: "forged", name: "sue" }); // type error
+User.patch(user, (u) => {
+  u.id = "forged"; // type error
+});
+```
+
+In a plugin, `Private` takes `"seal"`, `"create"`, `"fromRaw"` and the members that the plugin
+registered. `.use` rejects a type that lacks a key listed in `Unpatchable`.
 
 ## Order the plugins
 

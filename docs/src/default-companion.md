@@ -10,6 +10,8 @@ any order.
 - [Adding Functions to the Companion](adding-functions.md) covers `.impl` and `.implAssoc`.
 - [Custom Constructors and Invariants](custom-constructors.md) covers `.implSeal` and `.implCreate`.
 - [Traits](traits.md) covers `.implTrait`.
+- [Restrict the companion with options](custom-constructors.md#restrict-the-companion-with-options)
+  covers `.option`, which can be written anywhere in the chain.
 
 ## Derive a changed value with `patch`
 

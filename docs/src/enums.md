@@ -195,6 +195,9 @@ A variant with no steps keeps the default companion. The builder enforces this o
    any variant's steps.
 4. `.build()` at the end.
 
+The enum's [`.option`](#restrict-the-companion-with-options) can be written anywhere after `.tag`,
+and removes no step.
+
 ## Check the payload
 
 A variant's `.implSeal` replaces the variant's seal, as
@@ -274,13 +277,13 @@ Task.create(Date.now()); // Task
 
 ## Restrict the companion with options
 
-`Enum.companion` takes the same
-[options](custom-constructors.md#restrict-the-companion-with-options) as `Val.companion`, in its
-second type argument. `Unpatchable<"id">` makes `id` read-only in `patch` on every variant that has
-it:
+`.option` on an enum's builder takes the same
+[options](custom-constructors.md#restrict-the-companion-with-options) as `.option` on a Val's
+builder. `Unpatchable<"id">` makes `id` read-only in `patch` on every variant that has it.
+`.Shipped.option` applies its options to `Shipped` alone:
 
 ```ts
-import { Enum, type Unpatchable, type VariantOptions } from "valof";
+import { Enum, type Unpatchable } from "valof";
 // ---cut---
 type Order = Enum<
   "Order",
@@ -288,23 +291,20 @@ type Order = Enum<
   { id: string }
 >;
 
-const Order = Enum.companion<
-  Order,
-  [Unpatchable<"id">, VariantOptions<"Shipped", [Unpatchable<"shippedAt">]>]
->().build();
+const Order = Enum.companion<Order>()
+  .option<Unpatchable<"id">>()
+  .Shipped.option<Unpatchable<"shippedAt">>()
+  .build();
 ```
 
-`VariantOptions<"Shipped", […]>` applies the options in its list to `Shipped` alone.
-`VariantOptions` accepts `Unpatchable` and `Private`. There, `Private` removes `create`, `fromRaw`
-or one of the variant's own members. `VariantOptions` does not accept `Private<"seal">`, because
-`Order.seal` can build any variant from its tag.
+On a variant, `Private` removes `create`, `fromRaw` or one of the variant's own members.
+`.Shipped.option` does not accept `Private<"seal">`, because `Order.seal` can build any variant from
+its tag.
 
-`Private<"seal">` removes `Order.seal` and every variant's `seal`. `Private<"fromRaw">` removes
-every variant's `fromRaw`. In `VariantOptions`, it removes that variant's `fromRaw`.
-`Private<"create">` removes `create`, whether it is the default one or one registered with
-`.implCreate`. On the enum, it removes `Order.create` and every variant's `create`. In
-`VariantOptions`, it removes that variant's `create`. On the enum, `Private` with a member's name
-removes the enum's own member, and not a variant's member of the same name.
+On the enum, `Private<"seal">` removes `Order.seal` and every variant's `seal`, and
+`Private<"fromRaw">` removes every variant's `fromRaw`. `Private<"create">` removes `Order.create`
+and every variant's `create`, including the default ones. On the enum, `Private` with a member's
+name removes the enum's own member, and not a variant's member of the same name.
 
 Each variant's default `create` takes every field except the tag, `id` included, so
 `Private<"seal">` alone does not stop callers from choosing an `id`. Remove `create` too, with
