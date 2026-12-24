@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
-import { createPlugin, Enum, Trait, Val } from "./index.ts";
+import { createPlugin, Enum, schema, Trait, Val } from "./index.ts";
 import type { Impl, Private, Self, Unpatchable, VariantOf } from "./index.ts";
 import type { Requirable } from "./plugin.ts";
 import type { Invalid } from "./val.ts";
@@ -291,6 +291,21 @@ describe("a plugin's `option`", () => {
               }),
           })),
         ),
+    );
+  });
+
+  test("hides `fromRaw`, before and after the plugin that registers it", () => {
+    const Id = {
+      "~standard": { version: 1, vendor: "test", validate: (value: unknown) => ({ value }) },
+    } as Parameters<typeof schema<never, typeof ada, typeof ada>>[0];
+    const noRaw = createPlugin()((b) => b.option<Private<"fromRaw">>());
+
+    expectTypeOf(Val.companion<User>().use(schema(Id)).build()).toHaveProperty("fromRaw");
+    expectTypeOf(Val.companion<User>().use(noRaw).use(schema(Id)).build()).not.toHaveProperty(
+      "fromRaw",
+    );
+    expectTypeOf(Val.companion<User>().use(schema(Id)).use(noRaw).build()).not.toHaveProperty(
+      "fromRaw",
     );
   });
 
@@ -824,9 +839,16 @@ describe("`createPlugin`", () => {
     const reseal = createPlugin<unknown, "val" | "record" | "enum">()((b) =>
       b.implSeal((value, seal) => seal(value)),
     );
+    const standard: Parameters<typeof schema<never, typeof ada, typeof ada>>[0] = {
+      "~standard": { version: 1, vendor: "test", validate: (value) => ({ value }) },
+    };
 
     // @ts-expect-error on a Val
     Val.companion<User>().use(reseal).use(reseal);
+    Val.companion<User>()
+      .use(schema(standard, (result) => (result.issues ? Val.of<User>(ada) : result.value)))
+      // @ts-expect-error after `schema`
+      .use(reseal);
     // @ts-expect-error inside one plugin
     createPlugin()((b) => b.use(reseal).use(reseal));
     // @ts-expect-error on a record

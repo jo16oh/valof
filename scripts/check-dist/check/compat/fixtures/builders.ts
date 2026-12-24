@@ -8,6 +8,7 @@ import {
   Tag,
   Trait,
   Val,
+  schema,
   type Final,
   type Impl,
   type Private,
@@ -117,9 +118,20 @@ export const petNoseal = Val.companion<Pet>().use((b) =>
   b.implCreate.noseal(() => ({ name: "Tama" })),
 );
 export const PetNoseal = petNoseal.build();
-export const withPet = <
-  S extends Val.BuilderState & { readonly kind: "val"; payload: { name: string } },
->(
+
+type PetRaw = { name: string };
+type CircleRaw = { _tag: "Circle"; r: number; name: string };
+declare const PetSchema: Parameters<typeof schema<never, PetRaw, PetRaw>>[0];
+declare const CircleSchema: Parameters<typeof schema<never, CircleRaw, CircleRaw>>[0];
+export const petSchema = Val.companion<Pet>().use(schema(PetSchema, (result) => ({ result })));
+export const petSchemaCreate = petSchema.implCreate(() => ({ name: "Tama" }));
+export const PetSchemed = petSchemaCreate.build();
+export const petFromRaw = PetSchemed.fromRaw;
+export const variantSchema = enumStart.Circle.use(schema(CircleSchema));
+export const VariantSchemed = variantSchema
+  .implTrait(Greetable, () => ({ greet: (s) => s.name }))
+  .build();
+export const withPet = <S extends Val.BuilderState & { readonly kind: "val"; payload: PetRaw }>(
   b: Val.Steps<S>,
 ) => b.implAssoc(() => ({ zero: () => 0 }));
-export const PetBoth = petUsed.use(withPet).build();
+export const PetBoth = petSchema.use(withPet).build();
