@@ -1,8 +1,9 @@
 # Custom Constructors and Invariants
 
 Without `.implSeal`, a companion's `seal` accepts every payload allowed by the type. When
-construction has rules of its own, replace it with `.implSeal`. Every other constructor passes its
-payload to that seal, so the seal checks every Val the companion builds.
+construction has rules of its own, replace it with `.implSeal`. The companion's other constructors
+pass their payloads to that seal, except [`.implCreate.noseal`](#bypass-the-seal-in-create) and the
+[`fromRaw`](patterns.md#schema-libraries) that `schema` adds.
 
 ## Validate in the seal
 
