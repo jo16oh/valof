@@ -541,8 +541,8 @@ not touch would lose their identity.
 Until this change, a custom seal's parameter could be wider than the payload, and the companion's `seal` took that wider type. Now the parameter has to be the payload's type, and
 the companion's `seal` takes the payload. So do `seal.nocopy`, an enum's `seal`, a record's `fromEntries` (the record's entries), and the `seal` a step or a plugin receives.
 
-- **The reason.** A seal checks its input and brands it unchanged (above), so what it receives has to be the payload (user). The wider parameter existed so that a schema library could validate data from outside.
-  An `.implAssoc` member does that now
+- **The reason.** A seal checks its input and brands it unchanged (above), so what it receives has to be the payload (user). The wider parameter existed so that a schema library could validate data from outside. `schema` and `fromRaw`
+  do that now (§22), and an `.implAssoc` member does it by hand
 - **`create` and `patch` always pass the payload.** Only a call from outside used the wider type
 - **`OfPayload` replaces every earlier check on the parameter:** the ban on `string`, on `object` (`ReadsAny`) and on an optional key (`HidesKey`). There is one message, which says to remove the annotation or write the payload's type
 - **It compares two things at every depth.** The parameter's type and the payload are assignable to each other, and the parameter has no key the payload lacks. Assignability alone is not enough, because `{ name: string; nick?: string }`, `{ name: string; nick?: never }` and
@@ -709,7 +709,7 @@ const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
 User.seal(input); // Result<User, …>. Before, Result<unknown, …>
 ```
 
-This helper seals the schema's output. Since 2026-12-24 its parameter has to be the payload (above), so `.implSeal` rejects it. The one in `patterns.md` seals the input (§8.3).
+This helper seals the schema's output. Since 2026-12-24 its parameter has to be the payload (above), so `.implSeal` rejects it. The one `patterns.md` had until 2026-12-24 sealed the input (§8.3).
 
 `implSeal` used to infer the whole function as one type argument, `G extends SealImpl<V>`. A generic function stayed generic in
 `G`, and reading its return with `infer R` gave `unknown` for `V`. Only a helper declared with the Val as its own type argument avoided this, called as `bySchema<User>(…)`. Now the

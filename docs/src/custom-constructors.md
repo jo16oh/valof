@@ -2,7 +2,8 @@
 
 Without `.implSeal`, a companion's `seal` accepts every payload allowed by the type. When
 construction has rules of its own, replace it with `.implSeal`. The companion's other constructors
-pass their payloads to that seal, except [`.implCreate.noseal`](#bypass-the-seal-in-create).
+pass their payloads to that seal, except [`.implCreate.noseal`](#bypass-the-seal-in-create) and the
+[`fromRaw`](patterns.md#schema-libraries) that `schema` adds.
 
 ## Validate in the seal
 
@@ -37,30 +38,22 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library can check the payload before the seal calls the default one:
+[`schema`](patterns.md#schema-libraries) registers a seal that checks the payload with a schema:
 
 ```ts
 import { type } from "arktype";
-import { Val } from "valof";
+import { schema, Val } from "valof";
 
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
-const User = Val.companion<User>()
-  .implSeal((user, seal) => {
-    const result = UserSchema["~standard"].validate(user);
-    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ?? seal(user);
-  })
-  .build();
+const User = Val.companion<User>().use(schema(UserSchema)).build();
 
-User.seal({ name: "alice", age: 20 }); // User | readonly StandardSchemaV1.Issue[]
+User.seal({ name: "alice", age: 20 }); // { value: { name: "alice", age: 20 } }
 ```
 
-`~standard` is the [Standard Schema](https://standardschema.dev) interface, which validation
-libraries implement.
-
-The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,
-write a helper like the one in [Patterns](patterns.md#schema-libraries).
+`schema` takes a schema from any library that implements
+[Standard Schema](https://standardschema.dev). The schema runs on every `patch`, not just the first
+`seal`.
 
 The custom seal's first parameter is the payload, and the companion's `seal` takes the payload too.
 To take any other input, add an [`.implAssoc`](#define-other-constructors-with-implassoc) member.
@@ -194,14 +187,19 @@ Email.seal(" Alice@Example.com "); // Err("email must be trimmed and lowercase")
 Equivalent inputs then give the same payload, so structural [`equals`](utilities.md#equals) matches
 what equality means in your domain.
 
+With a schema that normalizes, [`schema`](patterns.md#schema-libraries) adds such a member, named
+`fromRaw`. It does not pass the output to the seal.
+
 ## Restrict the companion with options
 
 `.option` restricts what the companion offers callers. It takes an option as its type argument, or
 several joined with `|`.
 
 `create` can generate an id. `Private<"seal">` removes `seal` from the companion, so a caller cannot
-pass it an id of their own. `Unpatchable` makes keys read-only in the draft that `patch` passes to
-its callback, so an id keeps the value `create` generated:
+pass it an id of their own. On a type with a [schema](patterns.md#schema-libraries), `fromRaw`
+accepts an id too, so remove both with `Private<"seal" | "fromRaw">`. `Unpatchable` makes keys
+read-only in the draft that `patch` passes to its callback, so an id keeps the value `create`
+generated:
 
 ```ts
 // @errors: 2339 2540
@@ -304,8 +302,8 @@ includes validation, but preserves its result in a more precise type. In Takuto 
 The `Interval` type can now represent only valid intervals.
 
 [^revalidate]:
-    When the member also validates the payload, as with a schema that normalizes, the seal validates
-    it a second time. To validate it once, the member can brand it with
+    When a member you write also validates the payload, as one that runs a schema does, the seal
+    validates it a second time. To validate it once, the member can brand it with
     [`Val.of`](utilities.md#valof) or `Val.of.nocopy`, which skip the seal's checks, so you must
     ensure that the payload passes all of them. `Val.of.nocopy` also skips the copy, so you must
     also ensure that nothing else mutates the payload or anything inside it (see

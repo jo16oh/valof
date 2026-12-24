@@ -22,9 +22,9 @@ The requirement (user): whatever can be written by hand in a chain can be writte
 - The second type argument is `BuilderState`'s `kind`, `"val"` by default. A union gives a plugin that applies to each kind it lists. With `"record"` in the union, the first type argument constrains `val` and `payload`, not the entries, so `createPlugin` rejects `Record<string, number>` there. One type cannot describe both a Val and a record's entries
 - For `"record"`, the first type argument describes the entries, as `Record<string, number>`, and constrains `key` and `value`. A `Val.Record` as the argument constrains `val` too, so another record with the same entries is rejected. **Rejected: constrain `val` for every record.** What a record is assignable to depends on its keys: `number | undefined` under a string key, and a class instance for a key Val
 - There is no type argument for the draft (see "A generic plugin cannot write a field")
-- `Val.BuilderState` and `Val.Steps` stay public, for an annotation such as `S["sealed"]`
+- `Val.BuilderState` and `Val.Steps` stay public, for an annotation such as `S["sealed"]` and for a function that wraps `schema` (§22)
 
-**Rejected: `Val.plugin`, `Val.Record.plugin` and `Enum.plugin`** (user). Most functions in the `Val` namespace work on a Val, and none works on a companion, as a plugin does.
+**Rejected: `Val.plugin`, `Val.Record.plugin` and `Enum.plugin`** (user). Most functions in the `Val` namespace work on a Val, and none works on a companion, as a plugin does. `schema` is a free function too.
 
 **Rejected: one call, `createPlugin(f)`.** TypeScript does not infer `F` where the caller gives the first type argument.
 
@@ -98,7 +98,7 @@ A step inside a plugin receives the members of the plugin's earlier steps. The c
 
 `b.option<Private<"seal"> | Unpatchable<"id">>()` adds options to the companion, as the chain's own `.option` does (§6.12, 2026-12-24).
 
-- **In the plugin, `Private` takes `"seal"`, `"create"` and the names the plugin registered.** The plugin cannot hide a member of the chain, because it is written before the chain is known
+- **In the plugin, `Private` takes `"seal"`, `"create"`, `"fromRaw"` and the names the plugin registered.** The plugin cannot hide a member of the chain, because it is written before the chain is known
 - **`use` checks the rest,** through `Pluggable`: a key of `Unpatchable` that the payload lacks, `Private<"seal">` on a record or a variant, and `Private` with a trait's member. The plugin's own declaration does not compare the keys with `createPlugin`'s first type argument, so a plugin that gives no type argument can still list `id`
 - **The plugin's later steps, and the plugins it uses, receive a `patch` without the `Unpatchable` keys.** An inline plugin knows the Val, so its recipe could otherwise write them. `Without` reads only what the plugin registered, so it resolves before the Val is known
 - A plugin on a variant adds its options to that variant alone
@@ -128,7 +128,7 @@ The draft's key in `BuilderState` is therefore a symbol that the entry does not 
 - `BuilderState` (user). Its `sealed` changes as the chain goes on, so it describes a state
 - **Rejected: `Host`** (user). It does not say what it refers to
 - **Rejected: `Target`.** It suggests the finished type, not a state
-- **Rejected: a plugin named `use…`,** such as `useResult`. React's lint rules treat it as a hook
+- **Rejected: a plugin named `use…`,** such as `useSchema`. React's lint rules treat it as a hook
 
 ## What a plugin cannot be checked for
 
