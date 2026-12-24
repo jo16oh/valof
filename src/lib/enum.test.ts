@@ -2222,6 +2222,39 @@ describe("the companion's options", () => {
     expect(Order.Pending.create({ id: "o", note: "n" })).toMatchObject({ _tag: "Pending" });
   });
 
+  test("a private member is off the enum or the variant that lists it, and later steps receive it", () => {
+    const Order = Enum.companion<
+      Order,
+      [Private<"noted">, VariantOptions<"Pending", [Private<"loud">]>]
+    >()
+      .Pending.impl(() => ({ loud: (o) => o.note.toUpperCase() }))
+      .Pending.impl(({ loud }) => ({ shouted: (o) => `${loud(o)}!` }))
+      .Shipped.impl(() => ({ noted: (o) => o.note }))
+      .impl(() => ({ noted: (o) => o.note }))
+      .impl(({ noted }) => ({ quoted: (o) => `"${noted(o)}"` }))
+      .build();
+    const pending = Order.Pending.create({ id: "o", note: "n" });
+
+    expectTypeOf(Order).not.toHaveProperty("noted");
+    expectTypeOf(Order.Pending).not.toHaveProperty("loud");
+    expectTypeOf(Order.Shipped).toHaveProperty("noted");
+    expect([Order.Pending.shouted(pending), Order.quoted(pending)]).toEqual(["N!", '"n"']);
+  });
+
+  test("a private name that the enum, or the variant, did not register is rejected at `build`", () => {
+    const Order = Enum.companion<
+      Order,
+      [Private<"noted">, VariantOptions<"Shipped", [Private<"noted">]>]
+    >().Pending.impl(() => ({ noted: (o) => o.note }));
+
+    expectTypeOf(Order.build).toEqualTypeOf<
+      Invalid<
+        | '`Private` cannot hide "noted": no `.impl` or `.implAssoc` registered it'
+        | '`Private` cannot hide "Shipped.noted": no `.impl` or `.implAssoc` registered it'
+      >
+    >();
+  });
+
   test("`Unpatchable` takes a key off every variant that holds it", () => {
     const Order = Enum.companion<Order, [Unpatchable<"id" | "shippedAt">]>().build();
     const shipped = Order.Shipped.create({ id: "o", note: "n", shippedAt: 1 });
@@ -2279,7 +2312,7 @@ describe("the companion's options", () => {
     // @ts-expect-error `Pending` holds no `shippedAt`
     Enum.companion<Order, [VariantOptions<"Pending", [Unpatchable<"shippedAt">]>]>();
     // @ts-expect-error `Order.seal` reaches every variant, so only the enum hides it
-    Enum.companion<Order, [VariantOptions<"Pending", [Private<"seal">]>]>();
+    Enum.companion<Order, [VariantOptions<"Pending", [Private<"seal">]>]>().build();
     // oxlint-disable-next-line no-explicit-any -- the case under test
     type Loose = any;
     // @ts-expect-error the options cannot be `any`, which the next step reports

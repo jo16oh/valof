@@ -2685,7 +2685,7 @@ describe("Val.Record", () => {
     expectTypeOf(Prices).not.toHaveProperty("patch");
     expect(Prices).not.toHaveProperty("patch");
     // @ts-expect-error a record has no `seal` to hide
-    Val.Record.companion<Prices, [Private<"seal">]>();
+    Val.Record.companion<Prices, [Private<"seal">]>().build();
     // @ts-expect-error nor a `patch` to restrict
     Val.Record.companion<Prices, [Unpatchable<"apple">]>();
     // @ts-expect-error an option cannot be an intersection
@@ -4423,11 +4423,59 @@ describe("building", () => {
       expectTypeOf(Joined).not.toHaveProperty("create");
     });
 
-    test("takes no other name", () => {
-      // @ts-expect-error `patch` is not a name `Private` takes
-      Val.companion<Account, [Private<"patch">]>();
-      // @ts-expect-error nor a member
-      Val.companion<Account, [Private<"greet">]>();
+    test("rejects at `build` a name that no `impl` or `implAssoc` registered", () => {
+      const greeting = Val.companion<Account, [Private<"greet" | "wave">]>().impl(() => ({
+        greet: (a) => a.owner,
+      }));
+      expectTypeOf(greeting.build).toEqualTypeOf<
+        Invalid<'`Private` cannot hide "wave": no `.impl` or `.implAssoc` registered it'>
+      >();
+      // @ts-expect-error `patch` is the library's
+      Val.companion<Account, [Private<"patch">]>().build();
+      // @ts-expect-error a wide `string` names no member
+      Val.companion<Account, [Private<string>]>().build();
+    });
+
+    test("does not hide a trait's member, which `dyn` still reaches", () => {
+      type Greets = Trait<"PrivateGreets", { owner: string }, { greet: (self: Self) => string }>;
+      const Greets = Trait.companion<Greets>().build();
+      type Guest = Val<"PrivateGuest", { id: string }, Greets>;
+
+      const guest = Val.companion<Guest, [Private<"greet">]>().implTrait(Greets, () => ({
+        greet: (g) => g.owner,
+      }));
+
+      expectTypeOf(guest.build).toEqualTypeOf<
+        Invalid<'`Private` cannot hide "greet": no `.impl` or `.implAssoc` registered it'>
+      >();
+    });
+
+    test("takes a member off the companion, and a later step still receives it", () => {
+      const Named = Val.companion<Account, [Private<"named" | "trimmed">]>()
+        .implAssoc(({ seal }) => ({
+          named: (owner: string, id: string) => seal({ id, owner }),
+        }))
+        .impl(() => ({ trimmed: (a) => a.owner.trim() }))
+        .impl(({ named, trimmed }) => ({ tidy: (a) => named(trimmed(a), a.id) }))
+        .build();
+
+      expectTypeOf(Named).not.toHaveProperty("named");
+      expectTypeOf(Named).not.toHaveProperty("trimmed");
+      expect(Named.tidy(Named.seal({ id: "a1", owner: " bob " }))).toEqual({
+        id: "a1",
+        owner: "bob",
+      });
+    });
+
+    test("takes a record's member off its companion", () => {
+      type Stock = Val.Record<"PrivateStock", string, number>;
+      const Stock = Val.Record.companion<Stock, [Private<"total">]>()
+        .impl(({ values }) => ({ total: (s) => values(s).reduce((a, b) => a + b, 0) }))
+        .impl(({ total }) => ({ empty: (s) => total(s) === 0 }))
+        .build();
+
+      expectTypeOf(Stock).not.toHaveProperty("total");
+      expect(Stock.empty(Stock.fromEntries([["a", 1]]))).toBe(false);
     });
 
     test("a step's function still receives a private `seal` and `create`", () => {

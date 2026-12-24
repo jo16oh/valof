@@ -225,6 +225,15 @@ describe("schema's fromRaw", () => {
     expectTypeOf(Neither).not.toHaveProperty("fromRaw");
   });
 
+  test("reaches a later step where `Private` hides it", () => {
+    const Hidden = Val.companion<User, [Private<"fromRaw">]>()
+      .use(schema(Name))
+      .implAssoc(({ fromRaw }) => ({ read: (text: string) => fromRaw(JSON.parse(text)) }))
+      .build();
+
+    expect(Hidden.read(JSON.stringify(PADDED))).toEqual({ value: INPUT });
+  });
+
   test("cannot be taken by a member", () => {
     Val.companion<User>()
       .use(schema(Name))
