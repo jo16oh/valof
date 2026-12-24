@@ -769,7 +769,7 @@
     (it can be written as `switch (p._tag)`). What remains is that the return type does not differ per Variant
 - [x] ~~**`unimplemented-trait` ignores traits declared on a variant (§15.2, "Build with one chain").**~~ It reads them,
       2026-11-03. `TraitImplementation.variant` holds the variant of `.Book.implTrait`, and a trait in a variant's
-      payload is met only by that variant's implementation. The record from that time follows. There are no false positives, but
+      payload is met only by that variant's implementation. The rule was removed on 2026-12-24 (§15.1). The record from that time follows. There are no false positives, but
       it does not warn about a forgotten implementation. `scan` would need to read the trait in `{ Book: … & Named }` and `.Book.implTrait`.
       Add it in the valof-lint rewrite
 - [x] ~~**A lint rule over `implAssoc` members (§6.13).**~~ Added, 2026-11-03: `constructor-name` for naming and
