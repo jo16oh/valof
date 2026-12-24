@@ -50,6 +50,15 @@ test("takes a `Val.Record`'s record type as a data type, in a union too, and rea
   ]);
 });
 
+test("reads a Valof type written through a namespace import", async () => {
+  expect(await reported({}, "namespace-import")).toEqual([
+    "5:51 Nested nests an object that is not a Val; nest a Val instead",
+    `6:13 ${data("Row")}`,
+    `19:44 ${data("Foreign")}`,
+    `20:47 ${data("Table")}`,
+  ]);
+});
+
 test("reports classes, constraints and types taken out of values, each only when asked", async () => {
   const added = async (settings: Parameters<typeof reported>[0]): Promise<string[]> => {
     const always = new Set(await reported({}));
