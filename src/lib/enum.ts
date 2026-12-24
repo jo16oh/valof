@@ -24,6 +24,7 @@ import type {
   DynStep,
   Build,
   MissingOf,
+  Unhidden,
   Promised,
   TraitsOf,
   Unbound,
@@ -46,7 +47,7 @@ import {
   type CallBuildFirst,
   type CompanionMembers,
   type Complete,
-  type RawOf,
+  type HiddenBy,
   type Checked,
   type Code,
   type Fits,
@@ -619,15 +620,12 @@ type AnyKey<E extends AnyEnum> = {
 
 /** What the list after the enum accepts. */
 type EnumOption<E extends AnyEnum> =
-  | Private<"seal" | "create" | "fromRaw">
+  | Private<string>
   | UnpatchablePhantom<AnyKey<E>>
   | {
       [N in keyof VariantsOf<E>]: VariantOptionsPhantom<
         N & string,
-        readonly (
-          | Private<"create" | "fromRaw">
-          | UnpatchablePhantom<keyof SeedFor<E, N> & string>
-        )[]
+        readonly (Private<string> | UnpatchablePhantom<keyof SeedFor<E, N> & string>)[]
       >;
     }[keyof VariantsOf<E>];
 
@@ -642,8 +640,10 @@ type ListFor<O extends Options, N> = O[number] extends infer X
 /** The keys `patch` leaves out on one variant: the enum's, and the variant's own. */
 type Unpatched<O extends Options, N> = UnpatchableKeys<O> | UnpatchableKeys<ListFor<O, N>>;
 
-/** The options that apply to variant `N`: the enum's, and those in its own list. */
-type OptionsOf<O extends Options, N> = O[number] | ListFor<O, N>[number];
+/** The names hidden on variant `N`: those in its own list, and the enum's `create` and `fromRaw`. */
+type HiddenOn<O extends Options, N> =
+  | HiddenBy<ListFor<O, N>>
+  | (HiddenBy<O> & ("create" | "fromRaw"));
 
 /** What one variant's builder state holds under `` `${N}:${K}` ``, or `D` where nothing does. */
 type At<VM, N extends string, K extends string, D = undefined> = `${N}:${K}` extends keyof VM
@@ -698,9 +698,9 @@ type Framed<
   T,
   A,
   U = Unpatched<O, N>,
-> = Prior<VariantOf<E, N>, T, A> &
-  (Private<"create"> extends OptionsOf<O, N> ? unknown : CreateMethod<E, N, C, R>) &
-  (Private<"seal"> extends O[number] ? unknown : VariantSeal<E, N, R>) &
+> = Prior<VariantOf<E, N>, Omit<T, HiddenOn<O, N>>, Omit<A, HiddenOn<O, N>>> &
+  ("create" extends HiddenOn<O, N> ? unknown : CreateMethod<E, N, C, R>) &
+  ("seal" extends HiddenBy<O> ? unknown : VariantSeal<E, N, R>) &
   VariantPatch<E, N, R, U> &
   TraitHost &
   VariantDyn<VariantOf<E, N>, TraitNames<DeclaredTraits<E>>>;
@@ -769,7 +769,15 @@ export type Frame<
 
 // Why `build` rejects the chain: a trait that the enum, or a variant on its own, declares and does not
 // implement.
-type EnumMissing<E extends AnyEnum, VM, M> =
+type EnumMissing<E extends AnyEnum, O extends Options, VM, M, A> =
+  | Unhidden<HiddenBy<O>, "seal" | "create" | "fromRaw" | Exclude<keyof M | keyof A, Promised<E>>>
+  | {
+      [N in keyof VariantsOf<E> & string]: Unhidden<
+        HiddenBy<ListFor<O, N>>,
+        "create" | "fromRaw" | Exclude<VariantNames<VM, N>, Promised<VariantOf<E, N>>>,
+        `${N}.`
+      >;
+    }[keyof VariantsOf<E> & string]
   | MissingOf<E, M, Exclude<TraitsOf<E>, TraitNames<DeclaredTraits<E>>>>
   | {
       [N in keyof VariantsOf<E> & string]: MissingOf<
@@ -874,9 +882,9 @@ export type EnumCompanion<
   A = Record<never, never>,
 > = {
   [N in keyof VariantsOf<E>]: Frame<E, O, VM, N & string>;
-} & EnumPrior<E, M, A> &
-  (Private<"seal"> extends O[number] ? unknown : EnumSeal<E, VM, F>) &
-  (Private<"create"> extends O[number] ? unknown : EnumCreate<E, VM, F, C>) & {
+} & EnumPrior<E, Omit<M, HiddenBy<O>>, Omit<A, HiddenBy<O>>> &
+  ("seal" extends HiddenBy<O> ? unknown : EnumSeal<E, VM, F>) &
+  ("create" extends HiddenBy<O> ? unknown : EnumCreate<E, VM, F, C>) & {
     /**
      * Dispatches on the tag. Every variant needs a handler, so adding one to the declaration
      * fails here rather than falling through at run time. `_` handles the variants that have no
@@ -1035,13 +1043,13 @@ export type PluginSeal<S extends (...args: never[]) => unknown, F> = [F] extends
 // The keys do not depend on `B`. The builder's variants are a mapped type that reads them, and
 // where they depend on `B`, `use`'s return type stays unresolved and compares different from its
 // own declaration.
-export type VariantAdded<N extends string, B extends Additions, O extends Options> = {
+export type VariantAdded<N extends string, B extends Additions> = {
   [K in `${N}:seal`]: Or<B["seal"], unknown>;
 } & { [K in `${N}:create`]: Or<B["creator"], unknown> } & {
   [K in `${N}:members`]: [Extract<B["steps"], "members">] extends [never] ? unknown : B["members"];
 } & {
   [K in `${N}:assoc`]: [Extract<B["steps"], "members">] extends [never] ? unknown : B["assoc"];
-} & { [K in `${N}:raw`]: RawOf<OptionsOf<O, N>, B> };
+} & { [K in `${N}:raw`]: B["raw"] };
 
 /**
  * One variant's steps on the builder, `.Circle.implSeal(…)`: the steps `Val.companion` takes, in
@@ -1099,7 +1107,7 @@ export type VariantSteps<
           PluginSeal<VariantSealImpl<E, N>, B["seal"]>
         >
       >,
-  ) => EnumBuilder<E, O, VM & VariantAdded<N, B, O>, M, N>;
+  ) => EnumBuilder<E, O, VM & VariantAdded<N, B>, M, N>;
 } & ("members" extends S
   ? unknown
   : ("implSeal" extends S
@@ -1193,7 +1201,7 @@ export type EnumBuilder<
    * Closes the chain and returns the companion. The builder holds the steps alone: the variants'
    * frames, `seal`, `match` and the members are the companion's.
    */
-  build: Build<EnumMissing<E, VM, M>, EnumCompanion<E, O, VM, M, F, C, A>>;
+  build: Build<EnumMissing<E, O, VM, M, A>, EnumCompanion<E, O, VM, M, F, C, A>>;
 } & ([D] extends [never]
   ? {
       readonly [

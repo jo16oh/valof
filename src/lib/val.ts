@@ -40,6 +40,7 @@ import type {
   DynStep,
   Build,
   MissingOf,
+  Unhidden,
   Promised,
   TraitsOf,
   Unbound,
@@ -1347,8 +1348,8 @@ export declare class UnpatchablePhantom<K extends string> {
 }
 
 /**
- * Removes `seal`, `create` or `fromRaw` from the companion. A union removes several. The companion's
- * own members still receive `seal` and `create`.
+ * Removes `seal`, `create`, `fromRaw`, or a member registered with `.impl` or `.implAssoc`, from the
+ * companion. A union removes several. A step's function still receives them.
  *
  * Where `create` generates what a caller must not pass, such as an id, remove both `seal` and
  * `fromRaw`. Each of them accepts an id the caller chose.
@@ -1361,10 +1362,30 @@ export declare class UnpatchablePhantom<K extends string> {
  */
 // To test whether an option list `O` hides a name, write `Private<"seal"> extends O[number]`. It is
 // also true for `Private<"seal" | "create">`, which `Extract` would miss.
-export declare class Private<K extends "seal" | "create" | "fromRaw"> {
+export declare class Private<K extends string> {
   /** Protected, because declaration emit erases the type of a private field. */
   protected readonly [PrivateNames]: K;
 }
+
+// Tests for `never` first, because most chains hide no name.
+type Unhideable<V extends AnyVal, T, H, A> = [H] extends [never]
+  ? never
+  : Unhidden<
+      H,
+      | "create"
+      | "fromRaw"
+      | ([Declared<V>] extends [Collection] ? never : "seal")
+      | Exclude<keyof T | keyof A, Promised<V>>
+    >;
+
+type Shown<A, H> = [H] extends [never] ? A : Omit<A, H & string>;
+
+/** The names that the options `X` hide. */
+export type HiddenBy<O extends Options> = O[number] extends infer X
+  ? X extends Private<infer K>
+    ? K
+    : never
+  : never;
 
 /**
  * Takes keys out of `patch`: its patch stops accepting them.
@@ -1390,8 +1411,8 @@ export type Unpatchable<K extends string> = [K] extends [infer X]
  */
 // The phantom rather than `Unpatchable`, which is an `Invalid` for a payload with no key.
 type CompanionOption<V extends AnyVal> = [Declared<V>] extends [Collection]
-  ? Private<"create" | "fromRaw">
-  : Private<"seal" | "create" | "fromRaw"> | UnpatchablePhantom<keyof SeedOf<V> & string>;
+  ? Private<string>
+  : Private<string> | UnpatchablePhantom<keyof SeedOf<V> & string>;
 
 // A list, not an intersection: two `Unpatchable`s intersected collapse to `never`, which satisfies
 // every constraint and would read as no option at all.
@@ -1432,12 +1453,12 @@ export type Companion<
   F = undefined,
   O extends Options = [],
   A = Record<never, never>,
-> = Prior<V, Omit<M, Wired>, A> &
-  (Private<"create"> extends O[number] ? unknown : CreateMethod<V, N, F>) &
+> = Prior<V, Omit<M, Wired | HiddenBy<O>>, Shown<A, HiddenBy<O>>> &
+  ("create" extends HiddenBy<O> ? unknown : CreateMethod<V, N, F>) &
   // A record's companion has no `seal`: a caller could pass an object typed with fewer keys.
   ([Declared<V>] extends [Collection]
     ? CollectionMethods<V, F>
-    : (Private<"seal"> extends O[number] ? unknown : SealMethod<V, F>) & PatchMethod<V, F, O>) &
+    : ("seal" extends HiddenBy<O> ? unknown : SealMethod<V, F>) & PatchMethod<V, F, O>) &
   TraitHost &
   ([Promised<V>] extends [never] ? unknown : { readonly dyn: DynStep<V> });
 
@@ -1549,14 +1570,13 @@ export type Passes<Tr extends AnyTrait, G, I, S> =
       : [impl: (supplied: NoInfer<S>) => I & Arity<I> & ThisType<undefined>];
 
 /**
- * What a step's function receives: `seal`, `create` where `.implCreate` registered one, and
- * `patch` for an object payload. A {@link ValRecord}'s receives `fromEntries`, `set`, `delete`,
- * `has`, `keys`, `values` and `entries` in place of `seal` and `patch`. Each receives the members
- * that earlier steps registered. `Private` removes nothing here.
- *
- * Each step wraps it in `NoInfer` where it uses it. It holds no type parameter to infer, but unwrapped, inference walks all of it anyway and more than doubles the instantiations (notes §15.4). Wrapped
- * inside this alias, the parameter's hover shows the expanded type instead of `Supplied<…>`.
+ * What a step's function receives, as `impl` on {@link CompanionBuilder} lists. `Private` removes
+ * nothing here.
  */
+// Each step wraps it in `NoInfer` where it uses it. It holds no type parameter to infer, but
+// unwrapped, inference walks all of it anyway and more than doubles the instantiations (notes
+// §15.4). Wrapped inside this alias, the parameter's hover shows the expanded type instead of
+// `Supplied<…>`.
 type Supplied<V extends AnyVal, N, F, O extends Options, T, A> = Prior<V, T, A> &
   CreateMethod<V, N, F> &
   ([Declared<V>] extends [Collection]
@@ -1611,10 +1631,6 @@ export type PluginSeal<V extends AnyVal, F> = [F] extends [(...args: infer A) =>
   ? CheckedSeal<V, A, R>
   : unknown;
 
-/** The `fromRaw` a plugin registered, unless one of the options `X` removes it. */
-export type RawOf<X, B extends Additions> =
-  Private<"fromRaw"> extends X ? Record<never, never> : B["raw"];
-
 /**
  * The members the steps registered, as the companion holds them and as a later step's function
  * receives them.
@@ -1661,7 +1677,7 @@ export type CompanionBuilder<
    * Closes the chain and returns the companion. The builder holds the steps alone: `seal`,
    * `create`, `patch` and the members are the companion's.
    */
-  build: Build<MissingOf<V, T>, Companion<V, T, N, F, O, A>>;
+  build: Build<MissingOf<V, T> | Unhideable<V, T, HiddenBy<O>, A>, Companion<V, T, N, F, O, A>>;
 } & ("members" extends D ? unknown : FirstHalf<V, N, F, O, D, A>) & {
     /**
      * Collects the members the function returns. Write it any number of times. Everything the
@@ -1722,7 +1738,7 @@ export type CompanionBuilder<
       O,
       T & B["members"],
       D | Extract<B["steps"], Taken>,
-      A & B["assoc"] & RawOf<O[number], B>
+      A & B["assoc"] & B["raw"]
     >;
   } & (CanDeclareTrait<V> extends true
     ? {
@@ -2498,7 +2514,7 @@ export type OneList<O> =
 // `Unpatchable`s is `never`, and hides nothing.
 type IsJoined<X> = 0 extends 1 & X
   ? false
-  : [X] extends [Private<"seal" | "create" | "fromRaw"> & UnpatchablePhantom<string>]
+  : [X] extends [Private<string> & UnpatchablePhantom<string>]
     ? true
     : IsUnion<X>;
 

@@ -527,6 +527,14 @@ export type MissingOf<V, T, Skip = never, At extends string = ""> =
       }[keyof B]
     : never;
 
+// Why `build` rejects a chain whose options hide `H`: one message for each name not in `Names`. `At`
+// is as in `MissingOf`.
+export type Unhidden<H, Names, At extends string = ""> = {
+  [
+    K in Exclude<H, Names> & string
+  ]: `\`Private\` cannot hide "${At}${K}": no \`.impl\` or \`.implAssoc\` registered it`;
+}[Exclude<H, Names> & string];
+
 // The members `T` is sure to hold. A key that stands for many, as in `Record<string, …>`, or an
 // optional one, does not say that the member is there.
 type Listed<T> = keyof { [K in keyof T as {} extends { [P in K]: 1 } ? never : K]: 1 };
