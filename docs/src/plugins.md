@@ -65,8 +65,8 @@ A plugin reads the fields it requires, but cannot assign to them in `patch`. Whe
 a field, write the member in each companion's own `.impl` or `.implTrait`.
 
 Pass `seal` the payload itself, not a spread with a field replaced, such as
-`{ ...value, name: "" }`. Where the field holds a Val, the spread skips that Val's seal, and the
-types do not report it.
+`{ ...value, name: "" }`. Where the field holds a Val, the spread skips that Val's seal. The types
+do not report it, but valof-lint's [`no-overridden-field-in-plugin`](linting.md#rules) does.
 
 `.impl` stays available after a plugin that calls it. A later step cannot add a member under a name
 the plugin added.

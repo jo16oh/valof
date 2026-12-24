@@ -23,6 +23,7 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-internal-import`             | an import or a re-export from `valof/internal/*`                                                                                                 | error   |
 | `no-hidden-shared-state-in-impl` | state declared in a function passed to `.impl`, `.implTrait` or `.implAssoc`                                                                     | warning |
 | `no-aliased-draft`               | a recipe's draft passed to a function, bound to a name, put in an array or an object, or copied by a rest element; a recipe with type parameters | error   |
+| `no-overridden-field-in-plugin`  | a field that a [plugin](plugins.md) replaces in the value it passes to `seal`, or to a record's `set`                                            | error   |
 | `no-detached-variant`            | a variant bound to a local name without the name of its enum                                                                                     | warning |
 | `no-readonly-payload`            | `readonly`, `Readonly<…>` or `ReadonlyArray<…>` in a Val's or a variant's payload                                                                | warning |
 | `no-hidden-optional`             | a default or rest parameter that a member's type annotation hides                                                                                | error   |
@@ -32,8 +33,8 @@ pnpm add -D oxc-parser   # valof does not install it for you
 
 - **Warning**: the code around the finding still works.
 - **Error**: a Val is broken—two types the checker stops distinguishing, a name that has to agree
-  with another and does not, a `Val.of` that skips the seal a companion declares, or a member that
-  runs differently from what its type promises.
+  with another and does not, a `Val.of` that skips the seal a companion declares, a replaced field
+  that skips its own Val's seal, or a member that runs differently from what its type promises.
 
 Two rules error for reasons of their own:
 
