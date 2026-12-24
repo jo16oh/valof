@@ -16,6 +16,7 @@ export declare const PhantomBrand: unique symbol;
 export declare const PhantomPayload: unique symbol;
 export declare const PhantomTypes: unique symbol;
 export declare const VerdictKey: unique symbol;
+export declare const SealedKeysKey: unique symbol;
 export declare const PrivateSealKey: unique symbol;
 export declare const PrivateCreateKey: unique symbol;
 export declare const UnpatchableKey: unique symbol;
