@@ -289,6 +289,20 @@ describe("`seal` seals a payload by its tag", () => {
     expect(parse({ _tag: "Fail", message: "m" })).toEqual(Command.Fail.create({ message: "m" }));
   });
 
+  test("`SealedPayload` of some variants holds only their payloads", () => {
+    type Door = Enum<
+      "Door",
+      { Opened: { by: string }; Moved: { to: number }; Closed: {} },
+      Tag<"kind"> & { id: string }
+    >;
+    type Opened = { readonly kind: "Opened"; readonly id: string; readonly by: string };
+    type Closed = { readonly kind: "Closed"; readonly id: string };
+    expectTypeOf<SealedPayload<VariantOf<Door, "Opened">>>().toEqualTypeOf<Opened>();
+    expectTypeOf<SealedPayload<VariantOf<Door, "Opened" | "Closed">>>().toEqualTypeOf<
+      Opened | Closed
+    >();
+  });
+
   // TypeScript accepts a union tag wherever each of its values fits, so the payload below would
   // otherwise build a `New` that holds `message`.
   test("a payload holding another variant's field is rejected, as a literal or through a variable", () => {

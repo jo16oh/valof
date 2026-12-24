@@ -2585,6 +2585,23 @@ describe("Val.Record", () => {
     axes.implSeal((v: object | undefined, seal) => seal(v as SeedOf<Axes>));
   });
 
+  // An interface fits no index signature, unlike a type alias.
+  test("a seal of a record with literal keys may take an interface whose keys are all optional", () => {
+    interface Horizontal {
+      x?: number;
+    }
+    interface Vertical {
+      y?: number;
+    }
+    type Axes = Val.Record<"InterfaceAxes", "x" | "y", number>;
+    const axes = Val.Record.companion<Axes>();
+    axes.implSeal((v: Horizontal, seal) => seal(v));
+    // The two share no key.
+    axes.implSeal((v: Horizontal | Vertical, seal) => seal(v));
+    // @ts-expect-error `object` beside one still reads each value as `any`
+    axes.implSeal((v: Horizontal | object, seal) => seal(v as SeedOf<Axes>));
+  });
+
   test("`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object", () => {
     const Checked = Val.Record.companion<Prices>()
       .implSeal((input: Record<string, unknown>, seal) => seal(input as SeedOf<Prices>))
