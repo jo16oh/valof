@@ -2556,6 +2556,22 @@ describe("Val.Record", () => {
     >();
   });
 
+  test("`From` checks a value that is an object against its own fields", () => {
+    type Nested = { [key: `y-${string}`]: { [key: `x-${string}`]: string } };
+    // @ts-expect-error an object keyed by a pattern is no payload
+    type Groups = Val.Record.From<"Groups", Nested>;
+    // oxlint-disable-next-line no-explicit-any -- the case under test
+    type Loose = { [key: string]: any };
+    // @ts-expect-error `any` fits whatever is under the keys, so the whole record is rejected
+    type Anything = Val.Record.From<"Anything", Loose>;
+    expectTypeOf<[Groups, Anything]>().not.toBeNever();
+    // The fault is under the record's keys, so the error does not report `at` as missing.
+    type Dated = { [key: string]: { at: Date } };
+    expectTypeOf<CheckedRecord<Dated>[string]["at"]>().toEqualTypeOf<
+      Invalid<"not a plain value">
+    >();
+  });
+
   test("`From` names the key where a Val holding literals is one", () => {
     type Mode = Val<"RecordMode", "on" | "off">;
     expectTypeOf<CheckedRecord<Record<Mode, number>>>().toEqualTypeOf<
