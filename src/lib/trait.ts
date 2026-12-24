@@ -600,9 +600,9 @@ export interface TraitBuilder<
    * side of the contract implements a member: a Val may replace an ordinary member through
    * `implTrait`, and may not replace one declared {@link Final}.
    *
-   * Write it any number of times. The function receives nothing. A member calling a {@link Final} sibling references the companion and
-   * annotates its return type. A member a Val may replace is not on the companion; see
-   * {@link TraitCompanion}.
+   * Write it any number of times. The function receives nothing. A member calling a {@link Final}
+   * sibling references the companion and annotates its return type. A member a Val may replace is
+   * not on the companion; see {@link TraitCompanion}.
    *
    * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
    */
