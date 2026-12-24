@@ -172,12 +172,11 @@ type Narrower<X> = keyof {
   [K in keyof X as [X[keyof X]] extends [X[K]] ? never : K]: 1;
 };
 
-// The keys of `X` but its index signatures. A `symbol` one stays, and so does a pattern beside a
-// `string` one, because its value type may be narrower.
+// The keys of `X` but its index signatures. A `symbol` one stays.
 type ListedKeys<X> = keyof {
   [
     K in keyof X as K extends string
-      ? (string extends keyof X ? (string extends K ? true : false) : Pattern<K>) extends true
+      ? Pattern<K> extends true
         ? never
         : K
       : number extends K
