@@ -13,7 +13,6 @@ import { InferredValOf } from "./no-inferred-val-of.ts";
 import { InternalImport } from "./no-internal-import.ts";
 import { ReadonlyPayload } from "./no-readonly-payload.ts";
 import { SplitCompanion } from "./no-split-companion.ts";
-import { UnimplementedTrait } from "./no-unimplemented-trait.ts";
 import { UnnecessaryAlias } from "./no-unnecessary-alias.ts";
 import { UnusedDisable } from "./no-unused-disable.ts";
 import { UnusedMember } from "./no-unused-member.ts";
@@ -43,7 +42,6 @@ export {
   ReadonlyPayload,
   UnusedDisable,
   UnusedMember,
-  UnimplementedTrait,
 };
 
 export { Context, Finding, Kind, KindSet, Rule } from "./rule.ts";
@@ -54,7 +52,6 @@ export const RULES = [
   DuplicateBrand.dyn<Rule>(DuplicateBrand.create()),
   BrandMismatch.dyn<Rule>(BrandMismatch.create()),
   UnnecessaryAlias.dyn<Rule>(UnnecessaryAlias.create()),
-  UnimplementedTrait.dyn<Rule>(UnimplementedTrait.create()),
   CompanionMismatch.dyn<Rule>(CompanionMismatch.create()),
   SplitCompanion.dyn<Rule>(SplitCompanion.create()),
   BypassedCompanion.dyn<Rule>(BypassedCompanion.create()),
