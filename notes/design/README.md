@@ -70,23 +70,23 @@ grep -rnE '^#+ .*(Rejected|Withdrawn)|^ *(- )?\*\*(Rejected|Withdrawn)' notes/de
 
 Before changing the code on the left, read the sections on the right. A path matches every row it starts with.
 
-| Code                                                                     | Sections                   |
-| ------------------------------------------------------------------------ | -------------------------- |
-| `src/lib/val.ts`, `src/lib/namespace/val.ts`                             | §2–6, §11                  |
-| `src/lib/plugin.ts`                                                      | §21, §6.12                 |
-| `src/lib/schema.ts`                                                      | §22, §8.3, §6.7            |
-| `src/lib/keys.ts`                                                        | §2.1, §11                  |
-| `src/lib/env.ts`                                                         | §6.11, §7.1, §20           |
-| `src/lib/dual/`                                                          | §6.11, §6.13               |
-| `src/lib/trait.ts`, `src/lib/namespace/trait.ts`                         | §15.1, §15.4               |
-| `src/lib/enum.ts`, `src/lib/variant-of.ts`, `src/lib/namespace/enum.ts`  | §15.2                      |
-| `src/lib/index.ts`                                                       | §18                        |
-| `src/lint/`                                                              | §14.1–14.7                 |
-| `src/lint/rules/`, `src/lint/scan/`                                      | §14.8, §14.12–14.30, §15.1 |
-| `src/lint/eslint-plugin/`                                                | §14.9, §14.19–14.20        |
-| `src/lint/integration-tests/`, the `*.test.ts` files under `src/lint/`   | §14.10–14.11               |
-| `scripts/check-dist/`                                                    | §16, §18                   |
-| `scripts/check-dist/check/compat/`, `scripts/shared/typescript-lines.ts` | §10.1, §18.5               |
-| `scripts/pin-valof/`                                                     | §19                        |
+| Code                                                                        | Sections                   |
+| --------------------------------------------------------------------------- | -------------------------- |
+| `src/lib/val.ts`, `src/lib/namespace/val.ts`, `src/lib/namespace/record.ts` | §2–6, §8.3, §11            |
+| `src/lib/plugin.ts`                                                         | §21, §6.12                 |
+| `src/lib/schema.ts`                                                         | §22, §8.3, §6.7            |
+| `src/lib/keys.ts`                                                           | §2.1, §11                  |
+| `src/lib/env.ts`                                                            | §6.11, §7.1, §20           |
+| `src/lib/dual/`                                                             | §6.11, §6.13               |
+| `src/lib/trait.ts`, `src/lib/namespace/trait.ts`                            | §15.1, §15.4               |
+| `src/lib/enum.ts`, `src/lib/variant-of.ts`, `src/lib/namespace/enum.ts`     | §15.2                      |
+| `src/lib/index.ts`                                                          | §18                        |
+| `src/lint/`                                                                 | §14.1–14.7                 |
+| `src/lint/rules/`, `src/lint/scan/`                                         | §14.8, §14.12–14.30, §15.1 |
+| `src/lint/eslint-plugin/`                                                   | §14.9, §14.19–14.20        |
+| `src/lint/integration-tests/`, the `*.test.ts` files under `src/lint/`      | §14.10–14.11               |
+| `scripts/check-dist/`                                                       | §16, §18                   |
+| `scripts/check-dist/check/compat/`, `scripts/shared/typescript-lines.ts`    | §10.1, §18.5               |
+| `scripts/pin-valof/`                                                        | §19                        |
 
 A lint rule still being planned is in §9.

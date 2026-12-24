@@ -1,7 +1,5 @@
 # 8. Idioms
 
-`Val.Record.From` and `schema` (§22) are the only ones of these that need code in the library. The docs only show the others.
-
 ## 8.1 Map / Set
 
 **Replaced by `Val.Record`, 2026-11-17** (§3 "No index signature"). A record keyed by any string is a type error
@@ -64,8 +62,8 @@ A project with many such Vals used to write a helper, `.implSeal(bySchema(UserSc
 **`Val.Record.From<K, R>`, 2026-12-23** (user). A schema library can describe a record, so declaring the key and value types
 again would be a second source of truth. `From` takes the record type the schema infers. It takes the type, not the schema, so it works with any library and with a hand-written type.
 
-`R` is a record type with an index signature, and not a union (user). Taking the keys and values out of any other type loses information. A union keeps only the keys every member has, a numeric key is dropped, listed keys of different types merge
-into one value type, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already lost the literals. The restriction also rejects the type of an object schema, which would leave other keys unchecked. It also rejects keys listed beside a `string` index signature. `keyof` does not show those keys. The keys go through `RecordKey`, and the values
+`R` is a record type with an index signature, and not a union (user). Taking the keys and values out of any other type can lose information. A union keeps only the keys every member has, a numeric key is dropped, the value types of listed keys merge
+into one, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already lost the literals. The restriction also rejects the type of an object schema, which would leave the keys it does not list unchecked. It also rejects keys listed beside a `string` index signature, because `keyof` does not show those keys. The keys go through `RecordKey`, and the values
 through `RecordValue`, which rejects `undefined`. `From` cannot go through `ValRecord`, because TypeScript cannot check
 `keyof R` against its key constraint. `R`'s constraint does `ValRecord`'s key and value checks instead.
 

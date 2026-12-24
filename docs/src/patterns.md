@@ -338,8 +338,8 @@ const Prices = Val.Record.companion<Prices>().build();
 Prices.fromEntries([["apple", 120]]); // Prices
 ```
 
-`From` takes a record type with an index signature, such as `Record<string, number>`. `From` rejects
-a type with listed keys, such as `{ apple: number }`, because an object schema does not check the
+`From` takes a record type with an index signature, such as `Record<string, number>`. It rejects a
+type with listed keys, such as `{ apple: number }`, because an object schema does not check the
 entries under keys it does not list. For a record with listed keys, write `Val.Record`.
 
 To check data from outside with the same schema, add `.use(schema(PricesSchema))` as
