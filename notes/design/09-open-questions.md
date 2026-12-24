@@ -1099,3 +1099,30 @@
   - Fix: type the argument `plugin: F & NoInfer<HidesKey<C, unknown>>` in `createPlugin`. Cost: plugin +129 instantiations,
     `index.d.ts` +0.05 kB
   - Not applied, because it also rejects the constraint of a plugin that does not call `.implSeal`
+
+- [ ] **`Val.Record.From` rejects an interface whose index signature is keyed by a pattern or a Val (2026-12-24, a type hunt).**
+
+  ```ts
+  interface Headers {
+    [key: `x-${string}`]: string;
+  }
+  type A = Val.Record.From<"A", Headers>; // type error: Index signature for type 'string' is missing in type 'Headers'.
+  type B = Val.Record.From<"B", { [K in keyof Headers]: Headers[K] }>; // accepted
+  ```
+
+  - An interface keyed by `string` is accepted. The constraint of `From` includes `Readonly<Record<string, unknown>>`, and TypeScript does not
+    assign an interface to it unless the interface has a `string` index signature
+  - The error does not say that the same type declared with `type` is accepted
+  - Possible fix: constrain `R` with `object & CheckedRecord<R>`. In a probe, it accepts both interfaces, and still rejects an array, a function
+    and listed keys. The tests and the cost are not checked
+
+- [ ] **`Val.Record.From` accepts an intersection whose value type is `never` (2026-12-24, a type hunt).**
+
+  ```ts
+  type H = `x-${string}`;
+  type C = Val.Record.From<"C", Record<H, number> & Record<H, string>>; // accepted
+  ```
+
+  - No value fits an entry, so only an empty record can be built. `Val.Record<"C", H, never>` is accepted too, but a `never` written as
+    a type is outside the guarantees (§1)
+  - Possible fix, not tried: reject a value type of `never` in `CheckedRecord`
