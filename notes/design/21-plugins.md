@@ -46,9 +46,11 @@ A generic plugin is checked before its Val is known. `CompanionBuilder` is an in
 
 TypeScript checks a value assigned to `S["payload"]` against the constraint's property, not against `S`. With `payload: unknown`, a generic plugin could call `seal(5)`. Each key is an accessor pair, `get payload(): unknown; set payload(value: never)`, and the assignment is checked against the setter. Separate type parameters do not have this hole, since nothing is assignable to a bare one.
 
-## `impl` in a plugin does not use up the chain's `impl`
+## What a step inside a plugin receives
 
-`impl` comes once in a chain (§15.4), because the only benefit of several calls was reading siblings without annotations. If a plugin used it up, two plugins with members could not be combined (user). `StepsOf` records a plugin's `impl` as `implAssoc`: `implAssoc` ends the first half, because the plugin's members received the seal, and leaves `impl` available.
+A step inside a plugin receives the members of the plugin's earlier steps. The chain's own members are not in its types, because the plugin is written before the chain is known.
+
+`impl` can be written any number of times (§15.4), so the chain can still call `impl` after a plugin that calls it. Until 2026-12-24, `impl` came once, and a plugin's was recorded as `implAssoc` so that two plugins with members could be combined.
 
 ## At run time
 

@@ -27,14 +27,14 @@
 | `.build()`                      | ends the chain, and returns the companion                     |
 
 Write `implSeal` first, then `implCreate`. `impl`, `implTrait` and `implAssoc` come next, in any
-order. `implSeal`, `implCreate` and `impl` are written once, `implTrait` once per trait, and
+order. `implSeal` and `implCreate` are written once, `implTrait` once per trait, and `impl` and
 `implAssoc` any number of times. `use` can be written anywhere in the chain, as long as the steps
-the plugin calls fit this order. `impl` can still be written once in the chain after a plugin that
-calls it.
+the plugin calls fit this order.
 
 The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create` and `patch`,
 including the ones `Private` removes from the companion. It receives `create` only where
-`implCreate` registered one, and `patch` only for a Val that holds an object payload.
+`implCreate` registered one, and `patch` only for a Val that holds an object payload. It also
+receives the members that earlier steps registered, a plugin's included.
 
 ## Val Companion Options
 
@@ -70,9 +70,9 @@ declares no trait. Its companion has no `seal` and no `patch`. The seal register
 receives the object the entries fold into. The default seal passed to it takes that object or
 entries. The function passed to `.implCreate` returns entries. `Val.Record.companion` accepts only
 `Private<"create">`, `Private<"fromRaw">` or `Private<"create" | "fromRaw">`, in its second type
-argument. The function passed to `impl` and `implAssoc` receives the members below, and `create`
-where `implCreate` registered one. `Prices` stands for a `Val.Record`'s companion. It has these
-members:
+argument. The function passed to `impl` and `implAssoc` receives the members below, `create` where
+`implCreate` registered one, and the members that earlier steps registered. `Prices` stands for a
+`Val.Record`'s companion. It has these members:
 
 | API                               | Description                                                                                                                                               |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -132,9 +132,10 @@ the same order as `Val.companion`'s. The enum's steps come after them, in that o
 variant's step removes the steps of the variant before it, and the first enum step removes every
 variant's steps.
 
-The function passed to the enum's `impl`, `implTrait` and `implAssoc` receives `E.seal`, and
-`E.create` where the enum's `implCreate` registered one. The function passed to a variant's `impl`,
-`implTrait` and `implAssoc` receives that variant's `seal`, `create` and `patch`.
+The function passed to the enum's `impl`, `implTrait` and `implAssoc` receives `E.seal`, `E.create`
+where the enum's `implCreate` registered one, and the members that the enum's earlier steps
+registered. The function passed to a variant's `impl`, `implTrait` and `implAssoc` receives that
+variant's `seal`, `create` and `patch`, and the members that the variant's earlier steps registered.
 
 ## Enum Companion Options
 
