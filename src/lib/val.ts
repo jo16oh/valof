@@ -105,9 +105,9 @@ export interface RecordOf<K extends string, V> {
 type Collection = RecordOf<string, unknown>;
 
 /**
- * Marks the payload of a record keyed by a Val. TypeScript assigns a `Record<string, V>` to a record
- * keyed by a branded string, so without the mark a key could skip the Val's seal. A spread drops
- * a protected field, so an object built with one has no mark.
+ * Marks the payload of a record whose key is a Val or a pattern. TypeScript assigns a
+ * `Record<string, V>` or a `{ z: string }` to such a record, so without the mark a key or a value
+ * could skip the check. A spread drops a protected field, so an object built with one has no mark.
  */
 // Exported, as `Nocopy` is, for a user's `.d.ts`.
 export declare class SealedKeys<K, X> {
@@ -147,7 +147,9 @@ export type CheckedRecord<R> = [R] extends [infer X]
     : HasIndexAlone<X> extends true
       ? // TypeScript has dropped the value under a key Val that holds a literal.
         unknown extends RecordKey<keyof X & string>
-        ? RecordValue<X[keyof X]>
+        ? [Narrower<X>] extends [never]
+          ? RecordValue<X[keyof X]>
+          : Invalid<"a record has one value type; declare `From` with index signatures of the same value type">
         : RecordKey<keyof X & string>
       : Invalid<"declare `From` with a record type whose string keys are an index signature; for listed keys, declare a Val">
   : never;
@@ -163,6 +165,12 @@ type HasIndexAlone<X> = [ListedKeys<X>] extends [never]
         ? true
         : false
   : false;
+
+// The index signatures of `X` whose value type lacks a value that another one takes.
+// The keys are read off the result, because `keyof X` leaves out a pattern that a wider one covers.
+type Narrower<X> = keyof {
+  [K in keyof X as [X[keyof X]] extends [X[K]] ? never : K]: 1;
+};
 
 // The keys of `X` but its index signatures. A `symbol` one stays, and so does a pattern beside a
 // `string` one, because its value type may be narrower.
@@ -648,7 +656,7 @@ type Collected<T, Inner extends Position> =
     ? Inner extends false
       ? { readonly [P in K]?: DeepReadonly<V, Inner> }
       : // `?` would add `undefined` to the value.
-        [Extract<K, AnyVal>] extends [never]
+        string extends K
         ? { readonly [P in K]: DeepReadonly<V, Inner> }
         : SealedKeys<K, DeepReadonly<V, "field">>
     : never;
@@ -656,8 +664,13 @@ type Collected<T, Inner extends Position> =
 /** A key Val as the string it holds. */
 type OpenedKey<K> = K extends AnyVal ? Declared<K> & string : K;
 
-// Distributes, because `string` absorbs a literal beside it once a key Val is opened.
-type Patterns<K> = K extends AnyVal ? Pattern<Declared<K> & string> : Pattern<K & string>;
+// Distributes, because one literal is enough to reject the key. A mapped type drops a literal
+// intersected with a brand, and `Record<string, 2>` fits only the empty object type left.
+type Patterns<K> = K extends string
+  ? Record<string, 2> extends Record<K, 1>
+    ? false
+    : Pattern<K>
+  : never;
 
 /** Whether no member of `K` is a literal, so that `{}` fits a `Record` keyed by it. */
 type Pattern<K extends string> = {} extends Record<K, 1> ? true : false;
