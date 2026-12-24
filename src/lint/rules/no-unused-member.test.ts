@@ -207,6 +207,76 @@ describe("Trait members", () => {
     expect(await lint("unresolved-overrides")).toEqual([]);
   });
 
+  test("reads a variant's override and a trait's default through the variant, and through its box", async () => {
+    expect(await messages("variant-trait", { skip: [DetachedVariant] })).toEqual([
+      "Loud.shout is never read",
+      "Loud.hum is never read",
+      "Loud.mute is never read",
+      "Shape.Circle.hum is never read",
+      "Shape.Square.shout is never read",
+      "Shape.Dot.shout is never read",
+    ]);
+  });
+
+  test("reads a box a variant's local name makes, held, destructured or passed on", async () => {
+    expect(await messages("variant-dyn-forms", { skip: [DetachedVariant] })).toEqual([
+      "Loud.held is never read",
+      "Loud.destructured is never read",
+      "Loud.escaped is never read",
+      "Loud.unread is never read",
+      "Shape.Held.unread is never read",
+      "Shape.Sent.unread is never read",
+    ]);
+  });
+
+  test("reads a box through a local name that is a companion, not a variant", async () => {
+    expect(await messages("taken-dyn", { skip: [DetachedVariant] })).toEqual([
+      "User.shout is never read",
+      // `Circle.shout` counts for the variant too, since the name alone does not tell them apart.
+      "Shape.Circle.hum is never read",
+      "Shape.Square.shout is never read",
+      "Shape.Square.hum is never read",
+      "Circle.hum is never read",
+    ]);
+  });
+
+  test("spares what a box may dispatch to where its companion is not known", async () => {
+    expect(await messages("unresolved-dyn", { skip: [DetachedVariant] })).toEqual([
+      // A followed box alone reads `taken`, and it is made through a variant.
+      "User.taken is never read",
+      "User.unread is never read",
+      "Shape.Circle.unread is never read",
+      "Other.Circle.unread is never read",
+    ]);
+  });
+
+  test("credits a variant's escaped box to that variant", async () => {
+    expect(await messages("variant-escaped-dyn")).toEqual(["Shape.Square.shout is never read"]);
+  });
+
+  test("reports a default that the enum and the variant read both override", async () => {
+    expect(await messages("variant-overrides-enum-trait")).toEqual(["Loud.shout is never read"]);
+  });
+
+  test("does not credit a default that the enum overrides to a box it cannot name", async () => {
+    expect(await messages("enum-trait-unnamed-box")).toEqual(["Loud.shout is never read"]);
+  });
+
+  test.each(["parenthesized-val", "held-val-builder"])(
+    "finds the Val that implTrait is called for in %s",
+    async (fixture) => {
+      expect(await messages(fixture, { skip: [CompanionMismatch] })).toEqual([
+        "Loud.shout is never read",
+        "Loud.mute is never read",
+        "User.shout is never read",
+      ]);
+    },
+  );
+
+  test("follows a trait through a namespace import", async () => {
+    expect(await messages("namespace-trait")).toEqual(["Loud.shout is never read"]);
+  });
+
   test("distinguishes overrides belonging to different Vals", async () => {
     expect(await lint("multiple-vals")).toEqual([
       { rule: UnusedMember, at: "multiple-vals.ts:3:62" },
