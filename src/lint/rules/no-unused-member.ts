@@ -38,6 +38,8 @@ export const UnusedMember = Val.companion<UnusedMember>()
  *   name `Shape.Circle`, so their members are reported although they are used.
  * - A read that spells no name, `User[method]` or one through a default export, is not seen, so
  *   the member is reported although it is used.
+ * - A step's function that passes its whole parameter on, or collects the rest of it, reads members that
+ *   are not seen, so they are reported although they are used.
  * - A spread whose value is not a local const object contributes no keys, so those members are
  *   never reported.
  */

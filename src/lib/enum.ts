@@ -605,7 +605,7 @@ declare class VariantOptionsPhantom<N extends string, L> {
  * ```
  *
  * `Private<"seal">` is set on the enum alone, because `Order.seal` builds any variant from its tag.
- * One variant takes `Private<"create">` and `Private<"fromRaw">`.
+ * In one variant's list, `Private` takes `"create"`, `"fromRaw"` and the variant's own members.
  */
 export type VariantOptions<
   N extends string,
