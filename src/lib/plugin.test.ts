@@ -261,6 +261,10 @@ describe("a plugin the builder rejects", () => {
     builder.use((b) => b.implSeal((value: unknown, seal) => seal(value as User)));
     // @ts-expect-error a seal takes the whole payload
     builder.use((b) => b.implSeal((value: { other: 1 }, seal) => seal(value as never)));
+    // @ts-expect-error a variable typed without `id` would hide its value
+    builder.use((b) =>
+      b.implSeal((value: { name: string; id?: string }, seal) => seal(value as never)),
+    );
   });
 
   test("a member `impl` would reject", () => {

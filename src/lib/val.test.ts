@@ -2578,6 +2578,14 @@ describe("Val.Record", () => {
     });
   });
 
+  test("a seal of a record rejects an optional key in the record's values", () => {
+    type Desks = Val.Record<"OptionalDesks", string, { label: string | undefined }>;
+    const desks = Val.Record.companion<Desks>();
+    desks.implSeal((v: Readonly<Record<string, { label: string | undefined }>>) => v);
+    // @ts-expect-error a variable typed without `label` would hide its value
+    desks.implSeal((v: Readonly<Record<string, { label?: string | undefined }>>) => v);
+  });
+
   test("`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object", () => {
     const Checked = Val.Record.companion<Prices>()
       .implSeal((input: Record<string, unknown>, seal) => seal(input as SeedOf<Prices>))
@@ -3878,12 +3886,63 @@ describe("building", () => {
           .build();
         type Names = Val.Record<"SealNames", string, string>;
         Val.Record.companion<Names>()
-          // @ts-expect-error a record's own object accepts every `object`, which no exemption lets through
+          // @ts-expect-error a record has no exemption
           .implSeal((n: object, seal) => seal(n as SeedOf<Names>))
           .build();
         Val.Record.companion<Names>()
           .implSeal((n, seal) => seal(n))
           .build();
+      });
+
+      // A variable typed without the key fits the parameter, and hides any value it holds there.
+      test("a parameter with an optional key is rejected, at any depth", () => {
+        type City = Val<"HiddenCity", { name: string }>;
+        type Shop = Val<
+          "HiddenShop",
+          { name: string; home: City | undefined; desks: { label: string | undefined }[] }
+        >;
+        const builder = Val.companion<Shop>();
+        type Taking<P> = [shop: P, seal: (shop: SeedOf<Shop>) => Shop];
+        type Verdict<P> = Parameters<typeof builder.implSeal<Taking<P>, Shop>>[0];
+        type Hidden = Invalid<"a key cannot be optional; write `k: T | undefined`">;
+        interface Declared {
+          name: string;
+          home?: City | undefined;
+        }
+        expectTypeOf<Verdict<{ name: string; home?: City | undefined }>>().toExtend<Hidden>();
+        expectTypeOf<Verdict<Declared | undefined>>().toExtend<Hidden>();
+        // An interface fits no index signature, so only the order of the checks gives this message.
+        interface Loose {
+          name?: string;
+        }
+        expectTypeOf<Verdict<Loose>>().toExtend<Hidden>();
+        // The second member fits the first.
+        expectTypeOf<Verdict<{ name: string } | Declared>>().toExtend<Hidden>();
+        expectTypeOf<Verdict<{ name?: string; [key: string]: unknown }>>().toExtend<Hidden>();
+        expectTypeOf<
+          Verdict<{ desks: readonly { label?: string | undefined }[] }>
+        >().toExtend<Hidden>();
+      });
+
+      test("an optional key typed `undefined` is rejected too, unlike one typed `never`", () => {
+        type Blank = Val<"Blank", { name: string; none: undefined }>;
+        Val.companion<Blank>()
+          // @ts-expect-error a variable typed without `none` would hide its value
+          .implSeal((blank: { name: string; none?: undefined }) => blank.name)
+          .build();
+      });
+
+      test("a parameter whose keys are all required, or beside an index signature, is accepted", () => {
+        type Desk = Val<"Desk", { at: { x: number }; empty: {}; label: string | undefined }>;
+        const builder = Val.companion<Desk>();
+        const kept = (desk: unknown): SeedOf<Desk> => desk as SeedOf<Desk>;
+        builder.implSeal((desk: SeedOf<Desk> | undefined, seal) => seal(kept(desk)));
+        builder.implSeal((desk: { at: unknown; [key: string]: unknown }, seal) => seal(kept(desk)));
+        // A longer tuple does not fit `[number]`, so nothing is hidden.
+        type Point = Val<"SealPoint", [number, number]>;
+        Val.companion<Point>().implSeal((p: readonly [number, number?], seal) =>
+          seal([p[0], p[1] ?? 0]),
+        );
       });
 
       // Each reads the message. Without the wire-format check, `unknown` and `{}` on an object payload
@@ -3954,26 +4013,43 @@ describe("building", () => {
           .build();
       });
 
-      test("a seal may take an object whose keys are all optional, or `undefined`, but not `object`", () => {
-        // An interface fits no index signature, unlike a type alias.
-        interface Horizontal {
-          x?: number | undefined;
-        }
-        interface Vertical {
-          y?: number | undefined;
-        }
-        type Point = Val<"OptionalPoint", { x: number | undefined; y: number | undefined }>;
-        const point = Val.companion<Point>();
-        point.implSeal((v: { x?: number | undefined } | undefined, seal) =>
-          seal({ x: v?.x, y: 0 }),
-        );
-        point.implSeal((v: Horizontal, seal) => seal({ x: v.x, y: 0 }));
-        // The two share no key.
-        point.implSeal((v: Horizontal | Vertical, seal) => seal({ x: 0, y: 0, ...v }));
-        // @ts-expect-error `object` beside one reads each value as `any`
-        point.implSeal((v: Horizontal | object, seal) => seal(v as Point));
-        // @ts-expect-error nor beside `undefined`
-        point.implSeal((v: object | undefined, seal) => seal(v as Point));
+      test("a parameter typed by a recursive type, an array interface or a tagged string is accepted", () => {
+        type Json = string | number | null | Json[] | { [key: string]: Json };
+        type Pair = string | [Pair, Pair];
+        interface Labels extends ReadonlyArray<{ label: string | undefined }> {}
+        type Tagged = string & { readonly __tag?: "name" };
+        type Card = Val<"SealCard", { name: string; labels: { label: string | undefined }[] }>;
+        const card = Val.companion<Card>();
+        card.implSeal((c: { name: Json }) => c.name);
+        card.implSeal((c: { name: Pair }) => c.name);
+        card.implSeal((c: { labels: Labels }) => c.labels.length);
+        card.implSeal((c: { name: Tagged }) => c.name);
+      });
+
+      test("an optional key in a tuple's element, or beside an empty tuple, is rejected", () => {
+        type Label = { label: string | undefined };
+        type Pinned = Val<
+          "SealPinned",
+          [{ id: string }, { id: string; label: string | undefined }]
+        >;
+        // The second element fits the first.
+        type Hiding = readonly [{ id: string }, { id: string; label?: string | undefined }];
+        Val.companion<Pinned>()
+          // @ts-expect-error a variable typed without `label` would hide its value
+          .implSeal((p: Hiding) => p[0])
+          .build();
+        Val.companion<Val<"SealBoard", { labels: Label[] }>>()
+          // @ts-expect-error same
+          .implSeal((b: { labels: readonly [] | readonly Partial<Label>[] }) => b.labels)
+          .build();
+      });
+
+      test("`object` is rejected beside `undefined` or another object type", () => {
+        const user = Val.companion<User>();
+        // @ts-expect-error `object` beside `undefined` reads each value as `any`
+        user.implSeal((u: object | undefined, seal) => seal(u as User));
+        // @ts-expect-error nor beside a type that declares its values
+        user.implSeal((u: { name: string } | object, seal) => seal(u as User));
       });
     });
 

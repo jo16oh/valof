@@ -1809,6 +1809,21 @@ describe("a variant's seal", () => {
       .build();
   });
 
+  test("a seal whose parameter has an optional key is rejected", () => {
+    Enum.companion<Money>()
+      // @ts-expect-error a variable typed without `id` would hide its value
+      .Cash.implSeal((p: { readonly yen: number; readonly id?: string }) => p.yen)
+      .build();
+    // `object` fits this interface too, and only the order of the checks gives this message.
+    interface Loose {
+      id?: string;
+    }
+    const builder = Enum.companion<Money>();
+    expectTypeOf<Parameters<typeof builder.implSeal<[Loose], string>>[0]>().toExtend<
+      Invalid<"a key cannot be optional; write `k: T | undefined`">
+    >();
+  });
+
   test("a second parameter that is not the default seal is rejected, even an object of options", () => {
     Enum.companion<Money>()
       // @ts-expect-error `options` would receive the default seal
