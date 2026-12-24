@@ -84,6 +84,9 @@ describe("a Val's `use`", () => {
   });
 
   test("a step receives the members of the plugins before it, on the chain and inside a plugin", () => {
+    type Prices = Trait<"PluginPrices", { cents: number }, { price: (self: Self) => string }>;
+    const Prices = Trait.companion<Prices>().build();
+    type Priced = Val<"PluginPriced", Record<never, never>, Prices>;
     const sized = <
       S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" },
     >(
@@ -116,6 +119,11 @@ describe("a Val's `use`", () => {
     Val.companion<User>().use((b) =>
       // @ts-expect-error `shout` takes the Val and a string
       b.use(named).impl(({ shout }) => ({ bad: (u) => shout(u, 1) })),
+    );
+    Val.companion<Priced>().use((b) =>
+      b
+        .impl(() => ({ cost: (i) => i.cents }))
+        .implTrait(Prices, ({ cost }) => ({ price: (i) => `${cost(i)}` })),
     );
     // @ts-expect-error `late` is not registered yet
     Val.companion<User>().use((b) => b.impl(({ late }) => ({ early: () => late })));

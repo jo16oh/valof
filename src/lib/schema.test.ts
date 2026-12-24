@@ -231,7 +231,16 @@ describe("schema's fromRaw", () => {
       .implAssoc(({ fromRaw }) => ({ read: (text: string) => fromRaw(JSON.parse(text)) }))
       .build();
 
+    const Nested = Val.companion<User>()
+      .use((b) =>
+        b
+          .use(schema(Name))
+          .implAssoc(({ fromRaw }) => ({ read: (x: string) => fromRaw(JSON.parse(x)) })),
+      )
+      .build();
+
     expect(Hidden.read(JSON.stringify(PADDED))).toEqual({ value: INPUT });
+    expect(Nested.read(JSON.stringify(PADDED))).toEqual({ value: INPUT });
   });
 
   test("cannot be taken by a member", () => {
@@ -457,6 +466,17 @@ describe("schema on a variant", () => {
       .Circle.implCreate(() => ({ label: "made" }))
       // @ts-expect-error -- `use` goes before `implCreate`
       .Circle.use(schema(Circle));
+  });
+
+  test("reaches the variant's later step", () => {
+    const Read = Enum.companion<Shape>()
+      .Circle.use(schema(Circle))
+      .Circle.implAssoc(({ fromRaw }) => ({
+        read: (label: string) => fromRaw({ _tag: "Circle", label }),
+      }))
+      .build();
+
+    expect(Read.Circle.read(" a ")).toEqual({ value: { _tag: "Circle", label: "a" } });
   });
 
   test("is hidden by `Private`, on the enum or on the variant", () => {

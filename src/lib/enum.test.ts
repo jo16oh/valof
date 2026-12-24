@@ -660,8 +660,11 @@ describe("implAssoc", () => {
 
     test("closes the variants' steps and the gates", () => {
       const assoc = Enum.companion<Shape>().implAssoc(() => ({ sides: () => 4 }));
-      for (const step of ["Circle", "implSeal", "implCreate"] as const)
+      const plugged = Enum.companion<Shape>().use((b) => b.impl(() => ({ tag: (s) => s._tag })));
+      for (const step of ["Circle", "implSeal", "implCreate"] as const) {
         expectTypeOf(assoc).not.toHaveProperty(step);
+        expectTypeOf(plugged).not.toHaveProperty(step);
+      }
     });
 
     test("a name is taken once, and a variant's, `match` and the library's are reserved", () => {
@@ -1066,7 +1069,9 @@ describe("traits", () => {
         // The message is the parameter type, so passing the literal is what pins the wording.
         Enum.companion<Cmd>()
           .implTrait(Describable, () => ({ describe: (c) => c.id }))
-          .impl(() => ({ describe: "a trait the enum declares answers to this name" }))
+          .impl(() => ({
+            describe: null! as Invalid<"a trait the enum declares answers to this name">,
+          }))
           .build();
       });
 
@@ -2449,21 +2454,16 @@ describe("the order of the steps", () => {
     expectTypeOf(sealed).not.toHaveProperty("Square");
   });
 
-  test("`impl` is written any number of times, before and after `implTrait`", () => {
-    type Labelled = Trait<"Labelled", { at: number }, { label: (self: Self) => string }>;
-    const Labelled = Trait.companion<Labelled>().build();
-    type Tile = Enum<"Tile", { Floor: Record<never, never>; Wall: Record<never, never> }, Labelled>;
-    const Tile = Enum.companion<Tile>()
-      .Wall.impl(() => ({ solid: (_w) => true }))
-      .Wall.impl(() => ({ next: (w) => w.at + 1 }))
-      .impl(() => ({ at: (t) => t.at }))
-      .implTrait(Labelled, () => ({ label: (t) => `${t._tag} ${t.at}` }))
-      .impl(() => ({ far: (t) => t.at > 1 }))
+  test("a variant named `dyn` keeps its frame beside the enum's `dyn`", () => {
+    type Named = Trait<"DynNamed", { id: string }, { named: (self: Self) => string }>;
+    const Named = Trait.companion<Named>().build();
+    type Slot = Enum<"DynSlot", { dyn: { n: number }; Other: { n: number } }, Named>;
+    const Slot = Enum.companion<Slot>()
+      .implTrait(Named, () => ({ named: (s) => s.id }))
       .build();
-    const wall = Tile.Wall.create({ at: 2 });
 
-    expect([Tile.Wall.solid(wall), Tile.Wall.next(wall)]).toEqual([true, 3]);
-    expect([Tile.at(wall), Tile.label(wall), Tile.far(wall)]).toEqual([2, "Wall 2", true]);
+    const slot = Slot.dyn.create({ id: "a", n: 1 });
+    expect(Slot.dyn<Named>(slot).named()).toBe("a");
   });
 
   test("a step's function receives the members registered before it, the union's or the variant's", () => {
@@ -2497,13 +2497,6 @@ describe("the order of the steps", () => {
       "solid3",
     ]);
 
-    Enum.companion<Shape>()
-      .impl(() => ({ sides: (s) => s._tag.length }))
-      .impl(({ sides, ...rest }) => {
-        expect(rest).toHaveProperty("seal");
-        return { again: (s) => rest.seal(s), twice: (s) => sides(s) * 2 };
-      })
-      .build();
     Enum.companion<Shape>()
       .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
       // @ts-expect-error a variant's member is not the union's

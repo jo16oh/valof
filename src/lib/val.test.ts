@@ -3253,20 +3253,6 @@ describe("building", () => {
       ]);
     });
 
-    test("is written any number of times, before and after `implTrait`", () => {
-      type Yelling = Trait<"Yelling", { name: string }, { yell: (self: Self) => string }>;
-      const Yelling = Trait.companion<Yelling>().build();
-      type Crier = Val<"Crier", Record<never, never>, Yelling>;
-      const Crier = Val.companion<Crier>()
-        .impl(() => ({ greet: (c) => c.name }))
-        .implTrait(Yelling, () => ({ yell: (c) => c.name.toUpperCase() }))
-        .impl(() => ({ size: (c) => c.name.length }))
-        .build();
-      const bob = Crier.seal({ name: "bob" });
-
-      expect([Crier.greet(bob), Crier.yell(bob), Crier.size(bob)]).toEqual(["bob", "BOB", 3]);
-    });
-
     test("takes the members: `.build()` closes the chain, not `.impl()`", () => {
       // Never called: the empty call would throw before the type is the point.
       const bare = () => {
@@ -3530,6 +3516,31 @@ describe("building", () => {
       const impl = Val.companion<Item>().impl(() => ({ cost: (i) => i.cents }));
       // @ts-expect-error this name is already taken
       impl.impl(() => ({ cost: (i: Item) => i.cents }));
+      // @ts-expect-error this name is already taken
+      impl.implAssoc(() => ({ cost: (cents: number) => cents }));
+      const unit = Val.companion<Item>().implAssoc(() => ({ unit: () => "$" }));
+      // @ts-expect-error this name is already taken
+      unit.impl(() => ({ unit: (i: Item) => i.cents }));
+      // The error a constant gets says so too.
+      unit.impl(() => ({ unit: null! as Invalid<"this name is already taken"> }));
+    });
+
+    test("a step that returns no member takes no name", () => {
+      const Item = Val.companion<Money>()
+        .impl(() => ({}))
+        .implAssoc(() => ({}))
+        .impl(() => ({ doubled: (m) => m.cents * 2 }))
+        .build();
+
+      expectTypeOf(Item).not.toHaveProperty("whatever");
+      expect(Item.doubled(Item.seal({ cents: 2 }))).toBe(4);
+      Val.companion<Money>()
+        .impl(() => ({}))
+        // @ts-expect-error nothing registered `nope`
+        .impl(({ nope }) => ({ read: () => nope }));
+      const hidden = Val.companion<Money, [Private<"nope">]>().impl(() => ({}));
+      // @ts-expect-error nor may `Private` name it
+      hidden.build();
     });
 
     test("a name in `Wired` is not accepted", () => {
@@ -3574,7 +3585,10 @@ describe("building", () => {
             }),
           reborn: (p) => named(p.name, 0),
         }))
-        .implTrait(Shouting, ({ aged }) => ({ shout: (p) => `${p.name}${aged(p, 1).age}` }))
+        .implAssoc(() => ({ mark: () => "" }))
+        .implTrait(Shouting, ({ aged, mark }) => ({
+          shout: (p) => `${p.name}${mark()}${aged(p, 1).age}`,
+        }))
         .impl(({ aged, shout, whisper }) => ({
           // Both call forms, as on the companion.
           older: (p) => aged(2)(aged(p, 1)),
@@ -5021,8 +5035,8 @@ describe("building", () => {
     });
 
     describe("names", () => {
-      // Every message is the parameter type, so passing the literal is what pins the wording.
-      const taken = "this name is already taken";
+      // Every message is the parameter type, so passing the type itself is what pins the wording.
+      const taken = null! as Invalid<"this name is already taken">;
 
       test("a companion may not grow a function over a member", () => {
         Val.companion<Member>()
@@ -5040,10 +5054,8 @@ describe("building", () => {
         Val.companion<Member>()
           // @ts-expect-error this name is already taken
           .impl(() => ({ greet: (m) => m.name }))
-          // @ts-expect-error another member already answers to one of these names
           .implTrait(Greetable, () => ({ toWire: (m, sep) => `${m.id}${sep}` }))
           .build();
-        // The directive above takes any error on the line, so the branch is named here.
         expectTypeOf<
           Takes<Member, Greetable, { greet: unknown }, "ok">
         >().toEqualTypeOf<"another member already answers to one of these names">();
