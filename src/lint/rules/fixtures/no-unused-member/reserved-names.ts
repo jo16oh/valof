@@ -50,7 +50,7 @@ const Named = Trait.companion<Named>().impl(() => ({
   then: () => 0,
 })).build();
 
-type Tags = Val.Record<"Tags", string, true>;
+type Tags = Val.Record<"Tags", { [key: string]: true }>;
 const Tags = Val.Record.companion<Tags>()
   .impl(() => ({
     // @ts-expect-error -- a record's own member
@@ -73,7 +73,7 @@ const Tags = Val.Record.companion<Tags>()
   }))
   .build();
 
-type Held = Val.Record<"Held", string, true>;
+type Held = Val.Record<"Held", { [key: string]: true }>;
 const held = V.Record.companion<Held>();
 const Held = held
   .impl(() => ({
@@ -83,7 +83,7 @@ const Held = held
   }))
   .build();
 
-type Spelled = Val.Record<"Spelled", string, true>;
+type Spelled = Val.Record<"Spelled", { [key: string]: true }>;
 const Spelled = valof.Val.Record.companion<Spelled>()
   .impl(() => ({
     // @ts-expect-error -- a record's own member
