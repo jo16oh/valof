@@ -311,6 +311,26 @@ Scores.fromRaw({ "alice@example.com": 1 }); // { value: … }
 Scores.fromRaw({ alice: 1 }); // { issues: […] }
 ```
 
+Where the key is a pattern, a seal that builds a new payload passes entries to the default seal too.
+Passing it a new object is a type error, because TypeScript accepts a variable whose type has keys
+that do not match the pattern:
+
+```ts
+import { Val } from "valof";
+
+// ---cut---
+type HeaderName = `x-${string}`;
+type Headers = Val.Record<"Headers", HeaderName, string>;
+const Headers = Val.Record.companion<Headers>()
+  .implSeal((headers, seal) =>
+    // `Object.entries` types each key as a `string`.
+    seal(Object.entries(headers).map(([key, value]) => [key as HeaderName, value.trim()])),
+  )
+  .build();
+
+Headers.fromEntries([["x-id", " a1 "]]); // { "x-id": "a1" }
+```
+
 A record's key cannot be a literal, such as `"en" | "ja"`. Where the keys are known in advance,
 declare a Val with a field for each key:
 

@@ -427,11 +427,14 @@ type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
   The book says to write the union of literals
 - **A literal beside another key is rejected,** as in `` "x" | `data-${string}` ``. `RecordKey` checks each member of the union, because
   `string` absorbs a literal beside it once a key Val is opened, as in `ArticleId | "all"`
+- **A key Val intersected with a literal is rejected too,** as `ArticleId & "x"`. A mapped type drops such a key, so the record would have no readable key
 - **`string & {}` and a union of patterns pass,** because `{}` fits a `Record` keyed by either. It does not fit one keyed by a literal
 - **`From` rejects a listed key that a pattern beside it matches,** as in ``{ "x-a": number; [key: `x-${string}`]: number }``. `keyof` hides such a key, so
   `ListedKeys` maps over the type instead
-- **What stays open.** `` `x-${Mode}` `` passes, because TypeScript reads a literal intersected with a brand inside a template as a pattern. `ArticleId & "x"`
-  passes too, and gives a record with no readable key
+- **`From` rejects index signatures of different value types,** as in ``{ [key: `x-${string}`]: number; [key: `y-${string}`]: string }``. A record has
+  one value type, here `number | string`, so a string under an `x-` key would pass
+- **What stays open.** `` `x-${Mode}` `` passes, because TypeScript reads a literal intersected with a brand inside a template as a pattern. A key
+  type of `never` passes, because `never` satisfies every constraint (§1)
 - **Rejected: accept literals held by a key Val.** The branches for literal keys would all stay, for a type a Val can replace
 - **Breaking change.** No record in the scripts, valof-lint or the book had a literal key
 - **Cost.** core 14,059 → 14,035, trait 29,203 → 28,389, enum 65,454 → 64,665, plugin 65,960 → 65,146 instantiations,
@@ -468,7 +471,7 @@ Val.Record.companion<Scores>().implSeal(
 - **`fromEntries` still takes `string` keys where the seal takes a `Record<string, unknown>`.** That seal can pass the default seal only keys that are already sealed
 - **`schema`** compares the output's keys with the key type and its values with the value type, because no output carries the mark. Each member of a union is
   compared
-- **What stays open.** A spread of a type parameter keeps the mark, because TypeScript types it as `T & { a: number }`. A schema can return a
+- **What stays open.** A spread of a type parameter keeps the mark, because TypeScript types it as `T & { a: number }`. `Object.assign({}, scores, o)` keeps it too. A schema can return a
   `Record<string, number>` where it declares a `Record<Email, number>`, since its output carries no mark
 - **A read of a key the payload does not list is no longer an error in a custom seal,** because of the `string` index signature
 - **Breaking change.** On a record keyed by a Val, a custom seal that builds a new object, or that takes a wider type such as `Record<string, unknown>`, must pass entries instead. A seal that takes the record's own payload and passes it to the default seal does not change
@@ -478,6 +481,29 @@ Val.Record.companion<Scores>().implSeal(
   because the check stays unresolved in it
 - **Rejected: `fromEntries` takes keys typed `K` even where the seal takes any object.** A seal that rebuilds the object would still pass unsealed keys
 - **Cost.** core 13,934 → 13,970, trait 28,739 → 28,772 instantiations, `index.d.ts` 149.54 → 151.34 kB. A production bundle that holds `Val.Record.companion` grows by about 40 B gzipped. The others do not change
+
+### A key that does not match a pattern does not pass the seal, 2026-12-24
+
+TypeScript compares an object's property with a pattern index signature only where the key matches the pattern. A variable typed `{ z: string }`
+therefore fits a ``Record<`x-${string}`, number>``, and the default seal took it:
+
+```ts
+type Headers = Val.Record<"Headers", `x-${string}`, number>;
+const o = { z: "s" };
+Val.Record.companion<Headers>().implSeal((headers, seal) => seal(o)); // was accepted
+```
+
+- **The payload of a record keyed by a pattern carries `SealedKeys` too.** The default seal takes the object the custom seal received, a sealed
+  record of the same type, or entries. Only a record whose key type includes `string` has no mark, because any string is one of its keys
+- **`schema`** compares the output's keys with the pattern, as it does with a key Val
+- **Breaking change.** On a record keyed by a pattern, a custom seal that builds a new object, as `{ ...headers, "x-a": 1 }`, or that takes a wider type such as
+  `Record<string, unknown>`, must pass entries instead. `Object.entries` types a key as a `string`, so the custom seal casts the key or checks it with a type guard
+- **A custom seal cannot pass its payload to a function whose parameter has only optional listed keys,** such as `{ "x-a"?: number }`, because TypeScript finds no property in common between that type and the mark, which has a protected field.
+  A function that takes ``{ "x-a"?: number; [key: `x-${string}`]: number }`` accepts it
+- **Rejected: a mark that a spread keeps,** so that `seal({ ...headers, "x-a": 1 })` passes. `seal({ ...headers, ...o })` would pass too
+- **Rejected: check the keys of the argument's type (`keyof`),** for the reasons in "A key Val's seal runs on every key". A variable typed
+  ``Record<`x-${string}`, number>`` may already hold `z`
+- **Cost.** core 14,361 → 14,369, trait 28,355 → 28,346 instantiations, `index.d.ts` 151.67 → 152.08 kB. No bundle changes
 
 ## 3.6 Forbid unions of objects
 
