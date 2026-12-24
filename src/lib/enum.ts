@@ -507,8 +507,11 @@ type Tagged<E extends AnyEnum, N extends keyof VariantsOf<E>> = DeepReadonly<
  * A tagged payload of any one variant, which `seal` on the enum reads the variant from.
  */
 export type SealedPayload<E extends AnyEnum> = {
-  [N in keyof VariantsOf<E>]: Tagged<E, N>;
-}[keyof VariantsOf<E>];
+  [N in HeldTags<E>]: Tagged<E, N>;
+}[HeldTags<E>];
+
+/** The tags `E` holds. {@link VariantsOf} of one variant is every variant the enum declares. */
+type HeldTags<E extends AnyEnum> = keyof VariantsOf<E> & E[TagOf<E> & keyof E];
 
 /** One handler per variant, its argument narrowed. */
 type Handlers<E extends AnyEnum> = {

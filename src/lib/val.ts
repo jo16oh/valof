@@ -1223,13 +1223,20 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
  * `object` and `Record<string, any>` do. `Object.entries` of either gives `any`. A record's own
  * object accepts every `object` too, but reads each value as the record's value type.
  */
-export type ReadsAny<P> = [object] extends [P]
-  ? // `null` or `undefined` beside an object type fits no index signature.
-    [Exclude<P, null | undefined>] extends [{ readonly [key: string]: infer T }]
+export type ReadsAny<P> = true extends (P extends unknown ? MemberReadsAny<P> : never)
+  ? true
+  : false;
+
+// An interface whose keys are all optional accepts every `object` and fits no index signature, as
+// `object` does, but its values have types.
+type MemberReadsAny<P> = [object] extends [P]
+  ? [P] extends [{ readonly [key: string]: infer T }]
     ? 0 extends 1 & T
       ? true
       : false
-    : true
+    : [keyof P] extends [never]
+      ? true
+      : false
   : false;
 
 export type Synchronous<R, Checked> =
