@@ -24,6 +24,7 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-hidden-shared-state-in-impl` | state declared in a function passed to `.impl`, `.implTrait` or `.implAssoc`                                                                     | warning |
 | `no-aliased-draft`               | a recipe's draft passed to a function, bound to a name, put in an array or an object, or copied by a rest element; a recipe with type parameters | error   |
 | `no-overridden-field-in-plugin`  | a field that a [plugin](plugins.md) replaces in the value it passes to `seal`, or to a record's `set`                                            | error   |
+| `no-changed-payload-in-seal`     | a payload that the function passed to `.implSeal` changes, or that is or contains the direct result of a call that may change it                 | warning |
 | `no-detached-variant`            | a variant bound to a local name without the name of its enum                                                                                     | warning |
 | `no-readonly-payload`            | `readonly`, `Readonly<…>` or `ReadonlyArray<…>` in a Val's or a variant's payload                                                                | warning |
 | `no-hidden-optional`             | a default or rest parameter that a member's type annotation hides                                                                                | error   |
