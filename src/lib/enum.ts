@@ -845,13 +845,15 @@ export type ByTag<E extends AnyEnum> = {
    * ```
    */
   readonly match: {
+    // `H` comes first in the intersection. After it, `TagArms` can raise TS2577 on its own
+    // declaration, depending on the order TypeScript checks the files in (notes §15.2).
     // The data-last form takes every tag, since the tag arrives after the handlers.
     <K extends PropertyKey, H>(
-      handlers: TagArms<keyof VariantsOf<E>, K, "the enum has no such variant"> & H,
+      handlers: H & TagArms<keyof VariantsOf<E>, K, "the enum has no such variant">,
     ): (tag: keyof VariantsOf<E>) => Returned<H[keyof H]>;
     <T extends keyof VariantsOf<E>, K extends PropertyKey, H>(
       tag: T,
-      handlers: TagArms<T, K, "the tag never takes this value"> & H,
+      handlers: H & TagArms<T, K, "the tag never takes this value">,
     ): Returned<H[keyof H]>;
   };
   /**
