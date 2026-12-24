@@ -104,7 +104,7 @@ a field, in an enum's variants and shared fields, and in a trait's shape, with "
   - **A Val holding a primitive, intersected with a tag,** as `UserId & { format?: "uuid" }`. `Validate` read a Val by its brand alone, and `Tag` left every Val out. Now `Validate` tests a Val holding a primitive with `Tagged` too. `Tag` reads as a tag a key the Val's public members lack, or a member the object part narrows. For a Val, `Tag` skips the test of whether the plain primitive fits the object part, since the brand is an object part no primitive fits
   - **`` `x${string}` & {} `` at the root,** which was rejected with the expanded constraint of `Allowed`. `keyof` of such a type
     stays unresolved, so the conditional type in `IsRec` stayed deferred. `IsRec` now reads the object part of a primitive alone
-  - **A tagged key of a `Val.Record`.** `Val.Record` now constrains its key with `RecordKey`, which tests it with `Tagged`. An alias whose key is a type parameter, such as `type G<K extends string> = Val.Record<"G", K, number>`, is now rejected, as an alias whose value is a type parameter already was
+  - **A tagged key of a `Val.Record`.** `Val.Record` now constrains its key with `RecordKey`, which tests it with `Tagged`. An alias whose key is a type parameter, such as `type G<K extends string> = Val.Record<"G", Record<K, number>>`, is now rejected, as an alias whose value is a type parameter already was
   - **An enum's variant whose payload is `string & {}`.** `VariantsFault` tested `[P] extends [object]` first, and such a type
     extends `object`. It now tests `Primitive` first, so the declaration is rejected with "a variant's payload must be a record of fields"
   - **Cost.** core 13,114 → 13,294, trait 27,492 → 27,820, enum 58,460 → 59,438 instantiations, `index.d.ts` 122.38 →
@@ -309,8 +309,9 @@ const known: { apple: Money } = full; // full also holds fig: { amount: "raw" }
 PriceTable.seal(known); // fig is typed Money, and Money.seal never ran
 ```
 
-**`Val.Record<B, K, V>` replaces it.** It is a Val whose companion comes from `Val.Record.companion`, since types are
-erased, and at run time a record's input looks like an array Val's.
+**`Val.Record` replaces it.** It is a Val whose companion comes from `Val.Record.companion`, since types are
+erased, and at run time a record's input looks like an array Val's. Its type arguments are a brand and a record type since 2026-12-24 (§8.3). Before,
+they were a brand, a key type and a value type. Below, `K` is the key type and `V` the value type.
 
 - **`fromEntries` takes an iterable of entries, never a plain object.** An entry is a `readonly [K, V]` tuple, and a tuple has
   no hidden elements. A later entry with the same key wins, as in `new Map` and `Object.fromEntries`
@@ -364,7 +365,7 @@ erased, and at run time a record's input looks like an array Val's.
   - **Rejected: renaming `fromEntries` to `sealEntries`** (user, 2026-11-18). It would put `seal` in the name of a function that folds its argument, which a seal does not do. `create`, `set` and `delete` go through the seal too, with no `seal` in their names. `fromEntries` keeps the meaning of `Object.fromEntries`
 - **The value is a frozen plain object keyed by `K`.** Reading `prices[key]` gives `V | undefined`. `equals`, JSON and
   `structuredClone` treat it as any object
-- **A set is a `Val.Record` of `true`** (`Val.Record<"Tags", string, true>`, §8.1)
+- **A set is a `Val.Record` of `true`** (`Val.Record<"Tags", { [tag: string]: true }>`, §8.1)
 - **`fromEntries`, `set`, `delete` and `has` are the companion's members**, reserved only on a record's companion, in
   both `impl` and `implAssoc`. Each except `has` goes through the seal, and `set` and `delete` return the value itself where
   nothing changes. There is no `patch`. `set` and `delete` change an entry
@@ -381,9 +382,9 @@ erased, and at run time a record's input looks like an array Val's.
 - **`V` is any payload type** (user, 2026-11-17). Restricting it to Vals guarded nothing more once the seal took entries,
   and the linter's own tables of strings and arrays would each have needed a newtype
 - **`Val.companion` and `Val.of` reject a record**, whose value they would build from the wrong input
-- **A record holding itself goes through a Val.** `Val.Record<"Self", string, Rec<Self>>` is circular (TS2456), because a
+- **A record holding itself goes through a Val.** `Val.Record<"Self", { [name: string]: Rec<Self> }>` is circular (TS2456), because a
   type alias resolves its type arguments first. `Node = Val<"Node", { kids: Kids }>` with
-  `Kids = Val.Record<"Kids", string, Rec<Node>>` works, since `Kids` sits inside `Node`'s object literal
+  `Kids = Val.Record<"Kids", { [name: string]: Rec<Node> }>` works, since `Kids` sits inside `Node`'s object literal
 - **Rejected: `Val.Map` and `Val.Set`** (the first form of this change, renamed 2026-11-18, user). `Record` says the value
   is a plain object. A set built on one cannot do set operations as fast as a JS `Set`, so a type of its own claimed a speed
   it did not have
@@ -412,7 +413,7 @@ erased, and at run time a record's input looks like an array Val's.
 
 ### A record's key is not a literal, 2026-12-24
 
-`Val.Record<"Titles", "en" | "ja", Title>` is a type error (user). Where the keys are known in advance, a Val lists them:
+`Val.Record<"Titles", Record<"en" | "ja", Title>>` is a type error (user). Where the keys are known in advance, a Val lists them:
 
 ```ts
 type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
@@ -428,8 +429,13 @@ type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
   `string` absorbs a literal beside it once a key Val is opened, as in `ArticleId | "all"`
 - **A key Val intersected with a literal is rejected too,** as `ArticleId & "x"`. A mapped type drops such a key, so the record would have no readable key
 - **`string & {}` and a union of patterns pass,** because `{}` fits a `Record` keyed by either. It does not fit one keyed by a literal
+- **`Val.Record` rejects a listed key that a pattern beside it matches,** as in ``{ "x-a": number; [key: `x-${string}`]: number }``. `keyof` hides such a key, so
+  `ListedKeys` maps over the type instead
+- **`Val.Record` rejects index signatures of different value types,** as in ``{ [key: `x-${string}`]: number; [key: `y-${string}`]: string }``. A record has
+  one value type, here `number | string`, so a string under an `x-` key would pass. Index signatures over `string` or patterns
+  pass where their value types are the same, because the record's one value type is then the type of each
 - **What stays open.** `` `x-${Mode}` `` passes, because TypeScript reads a literal intersected with a brand inside a template as a pattern. A key
-  type of `never` passes, because `never` satisfies every constraint (§1)
+  type of `never` passed until `Val.Record` took a record type (§8.3). `Record<never, V>` is `{}`, which has no index signature
 - **Rejected: accept literals held by a key Val.** The branches for literal keys would all stay, for a type a Val can replace
 - **Breaking change.** No record in the scripts, valof-lint or the book had a literal key
 - **Cost.** core 14,059 → 14,035, trait 29,203 → 28,389, enum 65,454 → 64,665 instantiations,

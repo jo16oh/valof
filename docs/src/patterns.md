@@ -164,7 +164,7 @@ import { Val } from "valof";
 type Money = Val<"Money", { amount: number; currency: string }>;
 const Money = Val.companion<Money>().build();
 // ---cut---
-type PriceTable = Val.Record<"PriceTable", string, Money>;
+type PriceTable = Val.Record<"PriceTable", { [name: string]: Money }>;
 const PriceTable = Val.Record.companion<PriceTable>().build();
 
 const table = PriceTable.fromEntries([["apple", Money.seal({ amount: 120, currency: "JPY" })]]);
@@ -173,7 +173,7 @@ const priced = PriceTable.set(table, "fig", Money.seal({ amount: 300, currency: 
 const figs = PriceTable.delete(priced, "apple");
 PriceTable.keys(figs); // readonly string[]
 
-type Tags = Val.Record<"Tags", string, true>;
+type Tags = Val.Record<"Tags", { [tag: string]: true }>;
 const Tags = Val.Record.companion<Tags>().build();
 
 const tags = Tags.fromEntries(["new", "sale"].map((tag) => [tag, true] as const));
@@ -181,6 +181,8 @@ Tags.has(tags, "new"); // true
 const more = Tags.set(tags, "rare", true);
 ```
 
+- The second type argument is a record type with an index signature. A `Record<string, Money>`, an
+  interface and [the type a schema infers](#declare-a-record-from-a-schema) fit too.
 - `fromEntries` takes an iterable of entries, such as an array or a JS `Map`, not a plain object.
 - An entry's value cannot be `undefined`; leave the key out instead. A later entry replaces an
   earlier one with the same key.
@@ -214,7 +216,7 @@ const Email = Val.companion<Email>()
   .implSeal((text, sealed) => (text.includes("@") ? sealed() : undefined))
   .build();
 // ---cut---
-type Scores = Val.Record<"Scores", Email, number>;
+type Scores = Val.Record<"Scores", { [email: Email]: number }>;
 const Scores = Val.Record.companion<Scores>()
   .implAssoc(({ fromEntries }) => ({
     parse: (input: Record<string, unknown>): Scores | undefined => {
@@ -241,7 +243,7 @@ import { Val } from "valof";
 
 // ---cut---
 type HeaderName = `x-${string}`;
-type Headers = Val.Record<"Headers", HeaderName, string>;
+type Headers = Val.Record<"Headers", { [name: HeaderName]: string }>;
 const Headers = Val.Record.companion<Headers>()
   .implAssoc(({ fromEntries }) => ({
     fromRawEntries: (entries: readonly (readonly [HeaderName, string])[]) =>
@@ -275,7 +277,36 @@ import { Val, type Rec } from "valof";
 
 // ---cut---
 type Node = Val<"Node", { kids: Kids }>;
-type Kids = Val.Record<"Kids", string, Rec<Node>>;
+type Kids = Val.Record<"Kids", { [name: string]: Rec<Node> }>;
+```
+
+### Declare a record from a schema
+
+Pass the type a schema infers to `Val.Record`, so the key and value types are written once:
+
+```ts
+import { type } from "arktype";
+import { Val } from "valof";
+
+const PricesSchema = type("Record<string, number>");
+type Prices = Val.Record<"Prices", typeof PricesSchema.infer>;
+const Prices = Val.Record.companion<Prices>().build();
+
+Prices.fromEntries([["apple", 120]]); // Prices
+```
+
+`Val.Record` rejects a type with listed keys, such as `{ apple: number }`, because an object schema
+does not check the entries under keys it does not list. For listed keys, declare a Val.
+
+To check the entries with the same schema, register a seal as [Schema libraries](#schema-libraries)
+shows. An ArkType schema that constrains the keys checks only the entries whose keys match. To
+reject the other keys, add `"+": "reject"`:
+
+```ts
+import { type } from "arktype";
+
+// ---cut---
+const HeadersSchema = type({ "+": "reject", "[/^x-/]": "string" });
 ```
 
 ## Dates
