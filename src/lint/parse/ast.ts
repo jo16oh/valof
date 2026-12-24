@@ -37,6 +37,7 @@ export type Node = Enum<
       readonly: boolean;
       typeAnnotation: Rec<Node> | null;
     };
+    TSIndexSignature: { readonly: boolean; typeAnnotation: Rec<Node> | null };
     TSTypeAnnotation: { typeAnnotation: Rec<Node> };
     TSUnionType: { types: Rec<Node>[] };
     TSArrayType: { elementType: Rec<Node> };
@@ -118,9 +119,9 @@ export const Lines = Val.companion<Lines>()
   }))
   .build();
 
-/** The type a property signature annotates: `{ k: T }` gives `T`. */
+/** The type a member annotates: `{ k: T }` and `{ [k: string]: T }` give `T`. */
 export function annotationOf(member: Node): Node | null {
-  if (member.type !== "TSPropertySignature") return null;
+  if (member.type !== "TSPropertySignature" && member.type !== "TSIndexSignature") return null;
   const annotation = member.typeAnnotation;
   return annotation?.type === "TSTypeAnnotation" ? annotation.typeAnnotation : annotation;
 }
@@ -270,6 +271,12 @@ function build(
         ...shared,
         key: at(raw.key),
         computed: raw.computed,
+        readonly: raw.readonly,
+        typeAnnotation: maybe(raw.typeAnnotation),
+      });
+    case "TSIndexSignature":
+      return Node.TSIndexSignature.create.nocopy({
+        ...shared,
         readonly: raw.readonly,
         typeAnnotation: maybe(raw.typeAnnotation),
       });

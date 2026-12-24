@@ -96,11 +96,13 @@ export interface RecordOf<K extends string, V> {
 type Collection = RecordOf<string, unknown>;
 
 /**
- * A Val holding a value `V` under each key `K`, as a plain object:
- * `type Prices = Val.Record<"Prices", string, Money>`, then `Val.Record.companion<Prices>()`. A set
- * holds `true`: `Val.Record<"Tags", string, true>`. Build one with the companion's `fromEntries`,
- * which takes an iterable of `[key, value]` entries, so each value is checked against `V`. Read an
- * entry as `prices[key]`, and change one with the companion's `set` and `delete`.
+ * A Val holding a value under each key, as a plain object. Declare it with a record type:
+ * `type Prices = Val.Record<"Prices", { [name: string]: Money }>`, then
+ * `Val.Record.companion<Prices>()`. A `Record<string, Money>`, an interface and the type a schema
+ * infers fit too. A set holds `true`: `Val.Record<"Tags", { [tag: string]: true }>`. Build one with
+ * the companion's `fromEntries`, which takes an iterable of `[key, value]` entries, so each value is
+ * checked against the declared value type. Read an entry as `prices[key]`, and change one with the
+ * companion's `set` and `delete`.
  *
  * A key cannot be a literal. Where the keys are known in advance, declare a Val with a field for each:
  * `Val<"Point", { x: number; y: number }>`.
@@ -109,13 +111,68 @@ type Collection = RecordOf<string, unknown>;
  * registered with `.implSeal` receives the object the entries fold into.
  *
  * A record holding itself goes through a Val: `type Node = Val<"Node", { kids: Kids }>` and
- * `type Kids = Val.Record<"Kids", string, Rec<Node>>`.
+ * `type Kids = Val.Record<"Kids", { [name: string]: Rec<Node> }>`.
  */
 export type ValRecord<
   B extends OneLiteral<B, "a Val's brand must be one string literal">,
-  K extends string & RecordKey<K>,
-  V extends RecordValue<V>,
-> = UncheckedVal<B, RecordOf<K, V>>;
+  R extends CheckedRecord<R>,
+> = UncheckedVal<B, RecordOf<keyof R & string, R[keyof R]>>;
+
+/** The check on the record type a {@link ValRecord} is declared from. */
+// Read through `infer`, because a constraint that passes `R` itself to a conditional is circular.
+export type CheckedRecord<R> = [R] extends [infer X]
+  ? IsUnion<X> extends true
+    ? Invalid<"a record is declared from one record type, not a union">
+    : // `keyof` hides a call signature, as in `{ (): void; [key: string]: number }`, and the
+      // brand of a Val or a Trait.
+      // oxlint-disable-next-line no-unsafe-function-type
+      [X] extends [Function]
+      ? Invalid<"functions are not allowed">
+      : [X] extends [AnyVal | AnyTrait | AnyImpl]
+        ? Invalid<"a record is declared from a record type, not a Val or a Trait">
+        : HasIndexAlone<X> extends true
+          ? // TypeScript has dropped the value under a key Val that holds a literal.
+            unknown extends RecordKey<keyof X & string>
+            ? [Narrower<X>] extends [never]
+              ? RecordValue<X[keyof X]> extends Invalid<string>
+                ? RecordValue<X[keyof X]>
+                : // Under the keys, so the constraint compares the value, not the record, with it.
+                  { [K in keyof X]: RecordValue<X[keyof X]> }
+              : Invalid<"a record has one value type; give every index signature the same value type">
+            : RecordKey<keyof X & string>
+          : Invalid<"a record type needs an index signature with string keys, as in `{ [key: string]: V }`; for listed keys, declare a Val">
+  : never;
+
+// `keyof` hides a listed key that an index signature beside it matches, so `ListedKeys` reads those.
+// A string index signature has `string | number` as its `keyof`.
+type HasIndexAlone<X> = [ListedKeys<X>] extends [never]
+  ? string extends keyof X
+    ? true
+    : [keyof X] extends [never]
+      ? false
+      : [keyof X] extends [string]
+        ? true
+        : false
+  : false;
+
+// The index signatures of `X` whose value type lacks a value that another one takes.
+// The keys are read off the result, because `keyof X` leaves out a pattern that a wider one covers.
+type Narrower<X> = keyof {
+  [K in keyof X as [X[keyof X]] extends [X[K]] ? never : K]: 1;
+};
+
+// The keys of `X` but its index signatures. A `symbol` one stays.
+type ListedKeys<X> = keyof {
+  [
+    K in keyof X as K extends string
+      ? Pattern<K> extends true
+        ? never
+        : K
+      : number extends K
+        ? never
+        : K
+  ]: 1;
+};
 
 /**
  * What a {@link ValRecord}'s key may be: `string`, a pattern such as `` `x-${string}` ``, or a Val
