@@ -76,3 +76,7 @@ export const unrelated = createPlugin<Named>()((b) =>
     },
   })),
 );
+
+export const guarded = createPlugin<Named>()((b) =>
+  b.implSeal((v, seal) => seal({ ...(v.name && {}), name: v.name } as typeof v)),
+);

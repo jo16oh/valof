@@ -78,3 +78,16 @@ export const caught = createPlugin<Named>()((b) =>
     }
   }),
 );
+
+export const nullish = createPlugin<Named>()((b) =>
+  b.implSeal((v, seal) => seal({ ...(v ?? {}), name: "" } as typeof v)),
+);
+
+export const falsy = createPlugin<Named>()((b) =>
+  b.implSeal((v, seal) => seal({ ...(v || {}), name: "" } as typeof v)),
+);
+
+declare const blank: Named | undefined;
+export const rightSide = createPlugin<Named>()((b) =>
+  b.implSeal((v, seal) => seal({ ...v, ...(blank ?? { name: "" }) })),
+);

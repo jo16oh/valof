@@ -31,6 +31,9 @@ test("reports a field written after a spread in what a generic plugin passes to 
       "64:40",
       "68:40",
       "76:28",
+      "83:48",
+      "87:48",
+      "92:55",
     ]),
   );
   expect((await messages("seal"))[0]).toBe(
