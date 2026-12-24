@@ -72,7 +72,7 @@ export type Node = Enum<
     ArrowFunctionExpression: { params: Rec<Node>[]; body: Rec<Node> };
     FunctionExpression: { params: Rec<Node>[]; body: Rec<Node> | null };
     /** `id` is `null` for `export default function () {}`. */
-    FunctionDeclaration: { id: Rec<Node> | null };
+    FunctionDeclaration: { id: Rec<Node> | null; params: Rec<Node>[]; body: Rec<Node> | null };
     BlockStatement: {};
     ReturnStatement: { argument: Rec<Node> | null };
     AssignmentPattern: {};
@@ -129,6 +129,15 @@ export function annotationOf(member: Node): Node | null {
 /** The type arguments a `<…>` holds, none when it is absent. */
 export function typeParams(args: Node | null): readonly Node[] {
   return args?.type === "TSTypeParameterInstantiation" ? args.params : [];
+}
+
+/** The parameters of a function node, none for anything else. */
+export function paramsOf(fn: Node | undefined): readonly Node[] {
+  return fn?.type === "ArrowFunctionExpression" ||
+    fn?.type === "FunctionExpression" ||
+    fn?.type === "FunctionDeclaration"
+    ? fn.params
+    : [];
 }
 
 /** oxc-parser's tree as {@link Node}s, reaching each node's children through `visitorKeys`. */
@@ -321,7 +330,12 @@ function build(
         body: maybe(raw.body),
       });
     case "FunctionDeclaration":
-      return Node.FunctionDeclaration.create.nocopy({ ...shared, id: maybe(raw.id) });
+      return Node.FunctionDeclaration.create.nocopy({
+        ...shared,
+        id: maybe(raw.id),
+        params: raw.params.map(at),
+        body: maybe(raw.body),
+      });
     case "BlockStatement":
       return Node.BlockStatement.create.nocopy(shared);
     case "ReturnStatement":
