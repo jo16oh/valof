@@ -12,13 +12,18 @@ import type {
   EmptyField,
   Grown,
   Invalid,
+  NoOption,
   NonFn,
   Own,
   Passes,
   Prior,
+  Private,
   Same,
   Sync,
+  UnpatchableKeys,
+  UnpatchablePhantom,
   Unsealed,
+  Without,
 } from "./val.ts";
 
 /**
@@ -112,6 +117,8 @@ export interface Additions {
   traits: unknown;
   // `"implSeal"`, `"implCreate"`, and `"members"` for every other step.
   steps: unknown;
+  // A union of the options, each as `option` took it.
+  options: unknown;
 }
 
 // The `fromRaw` that `schema` registers.
@@ -140,6 +147,7 @@ export interface Nothing<S extends BuilderState> {
   raw: None;
   traits: never;
   steps: never;
+  options: never;
 }
 
 // The names a plugin's steps took.
@@ -168,14 +176,9 @@ export interface Creates<F> {
   enum: F;
 }
 
-export interface PatchGate<S extends BuilderState, R> {
-  <F extends (draft: S[typeof DraftKey]) => void>(
-    recipe: F & Sync<F> & OwnDraft<F, S[typeof DraftKey]>,
-  ): (self: S["val"]) => R;
-  <F extends (draft: S[typeof DraftKey]) => void>(
-    value: S["val"],
-    recipe: F & Sync<F> & OwnDraft<F, S[typeof DraftKey]>,
-  ): R;
+export interface PatchGate<V, D, R> {
+  <F extends (draft: D) => void>(recipe: F & Sync<F> & OwnDraft<F, D>): (self: V) => R;
+  <F extends (draft: D) => void>(value: V, recipe: F & Sync<F> & OwnDraft<F, D>): R;
 }
 
 // `Drafts`, but a recipe typed with the draft itself passes first, because `Drafts` cannot compare
@@ -197,12 +200,12 @@ export type NoArguments<X extends readonly unknown[]> = [X] extends [readonly []
   ? unknown
   : Invalid<"`.implCreate.noseal` takes a function with no arguments">;
 
-// What a step's function receives, by `BuilderState.kind`.
-export interface Gates<S extends BuilderState, R, I> {
+// What a step's function receives, by `BuilderState.kind`. `X` holds the plugin's `Unpatchable` keys.
+export interface Gates<S extends BuilderState, R, I, X> {
   val: {
     // The Val is assignable to its payload, which TypeScript cannot tell while both are unresolved.
     seal: Copying<(value: S["payload"] | S["val"] | I) => R>;
-    patch: PatchGate<S, R>;
+    patch: PatchGate<S["val"], Without<S[typeof DraftKey], X>, R>;
   };
   enum: { seal: (value: S["payload"] | S["val"] | I) => R };
   record: {
@@ -219,7 +222,8 @@ export interface Gates<S extends BuilderState, R, I> {
 export type Supplied<S extends BuilderState, A extends Additions> = Gates<
   S,
   A["sealed"],
-  A["input"]
+  A["input"],
+  UnpatchableKeys<A["options"]>
 >[S["kind"]] & { create: A["create"] } & Prior<S["val"], A["members"], A["assoc"]> &
   A["raw"];
 
@@ -344,6 +348,17 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
     S,
     Put<A, { assoc: A["assoc"] & Own<M, Record<string, unknown>>; steps: A["steps"] | "members" }>
   >;
+  /**
+   * Adds `Private` or `Unpatchable` to the companion. `Private` takes a member's name only after the
+   * step that registers the member. `use` checks the keys of `Unpatchable`.
+   */
+  option: <
+    X extends
+      | Private<"seal" | "create" | "fromRaw" | (NamesIn<A> & string)>
+      | UnpatchablePhantom<string> = never,
+  >(
+    ...none: NoOption<X>
+  ) => Steps<S, Put<A, { options: A["options"] | X }>>;
   /** Applies another plugin. */
   use: <B extends Additions>(
     plugin: Plugin<
@@ -355,14 +370,14 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
         S["source"],
         S["args"],
         A["create"],
-        S[typeof DraftKey],
+        Without<S[typeof DraftKey], UnpatchableKeys<A["options"]>>,
         S["key"],
         S["value"],
         S["kind"]
       >,
       B
     > &
-      NoInfer<Pluggable<B, A["steps"], NamesIn<A>, unknown, unknown>>,
+      NoInfer<Pluggable<B, A["steps"], NamesIn<A>, unknown, unknown, unknown>>,
   ) => Steps<
     S,
     {
@@ -376,6 +391,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
       raw: A["raw"] & B["raw"];
       traits: A["traits"] | B["traits"];
       steps: A["steps"] | B["steps"];
+      options: A["options"] | B["options"];
     }
   >;
 }
@@ -388,7 +404,8 @@ export type Or<New, Old> = [New] extends [undefined] ? Old : New;
 
 // Whether a builder accepts a plugin, as `unknown` or the reason it does not. `Before` holds the
 // steps already taken, `Names` the names a member cannot take, `Declared` the traits the type
-// declares, and `Seal` the result of the builder's own check on the plugin's seal.
+// declares, `Seal` the result of the builder's own check on the plugin's seal, and `Option` the
+// options the builder takes.
 // `steps` is `unknown` until `B` is inferred. Any other result at that point keeps TypeScript from
 // inferring the type parameter of a generic plugin.
 export type Pluggable<
@@ -397,13 +414,16 @@ export type Pluggable<
   Names,
   Declared,
   Seal,
+  Option,
 > = unknown extends B["steps"]
   ? unknown
   : ["implSeal" extends B["steps"] ? Before : never] extends [never]
     ? ["implCreate" extends B["steps"] ? Exclude<Before, "implSeal"> : never] extends [never]
       ? [Clashing<NamesIn<B>, Names>] extends [never]
         ? [B["traits"]] extends [Declared]
-          ? Seal
+          ? [B["options"]] extends [Option]
+            ? Seal
+            : Invalid<"an option this plugin adds lists a key the type does not have, or a member that cannot be hidden">
           : Invalid<"the type does not declare a trait this plugin implements">
         : Invalid<"a name this plugin adds is taken, or reserved by the library">
       : Invalid<"a plugin that registers `create` comes before the members, and `create` comes once">

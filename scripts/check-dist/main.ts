@@ -118,7 +118,7 @@ const TYPES_BUDGETS = TypesBudgets.seal({
    * budgets.
    */
   fixtures: [
-    TypesFixture.seal({ name: "core", budget: 14_300 }),
+    TypesFixture.seal({ name: "core", budget: 14_370 }),
     TypesFixture.seal({ name: "trait", budget: 29_300 }),
     TypesFixture.seal({ name: "enum", budget: 90_000 }),
     TypesFixture.seal({ name: "plugin", budget: 90_000 }),

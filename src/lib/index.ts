@@ -6,7 +6,7 @@ export type { Payload, PayloadOf, Private, Rec, SeedOf, Unpatchable } from "./va
 
 export { Enum, Otherwise, Tag } from "./enum.ts";
 
-export type { VariantOptions, SealedPayload, VariantsOf } from "./enum.ts";
+export type { SealedPayload, VariantsOf } from "./enum.ts";
 
 export type { VariantOf } from "./variant-of.ts";
 
