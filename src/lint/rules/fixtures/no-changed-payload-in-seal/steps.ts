@@ -11,6 +11,7 @@ export const fromHeld = held.implSeal((u, seal) => seal({ ...u, name: "" })).bui
 type Shape = Enum<"Shape", { Circle: { r: number }; Square: { side: number } }>;
 export const Shape = Enum.companion<Shape>()
   .Circle.implSeal((c, seal) => seal({ ...c, r: Math.abs(c.r) }))
+  .Square.implSeal((q, seal) => seal({ ...q }))
   .build();
 
 type Counts = Val.Record<"Counts", string, number>;

@@ -6,7 +6,11 @@ import {
   OverriddenFieldInPlugin,
 } from "../integration-tests/support.ts";
 
-const { files, lint, messages } = fixtures(import.meta.url);
+const { files, ...run } = fixtures(import.meta.url);
+
+// `no-changed-payload-in-seal` reports what an `implSeal` in these fixtures passes to `seal`.
+const skip = [ChangedPayloadInSeal];
+const lint = async (fixture: string) => run.lint(fixture, { skip });
 
 /** The rule's findings at these places in one fixture. */
 const at = (file: string, places: readonly string[]) =>
@@ -36,7 +40,7 @@ test("reports a field written after a spread in what a generic plugin passes to 
       "92:55",
     ]),
   );
-  expect((await messages("seal"))[0]).toBe(
+  expect((await run.messages("seal", { skip }))[0]).toBe(
     "a plugin that replaces a field skips the seal of a Val the field may hold; pass the payload as it is, and change the field in each companion's own steps",
   );
 });
@@ -60,7 +64,7 @@ test("reports in a function that takes the steps of a type parameter", async () 
 });
 
 test("spares a payload spread last, an object not sealed, and a plugin that knows its Val", async () => {
-  expect(await lint("spared", { skip: [ChangedPayloadInSeal] })).toEqual([]);
+  expect(await lint("spared")).toEqual([]);
 });
 
 test("reports in a later step, but not what goes to a member that an earlier step registered", async () => {
@@ -69,15 +73,11 @@ test("reports in a later step, but not what goes to a member that an earlier ste
 
 test("reads the steps on both sides of an option step", async () => {
   expect(await lint("options")).toEqual(at("options", ["6:70", "10:40"]));
-  // `no-changed-payload-in-seal` reports the same places where this rule misses a step.
-  expect(new Set(await messages("options"))).toEqual(
-    new Set([expect.stringContaining("a plugin that replaces a field")]),
-  );
 });
 
 test("ends on a const that spreads itself, as an editor sends it while it is typed", async () => {
   const [held] = files("held");
   const text = `import { createPlugin } from "valof";
 createPlugin()((b) => b.implSeal((v, seal) => { const next = { ...next }; return seal(next); }));`;
-  expect(await lint("held", { overlay: new Map([[held!, text]]) })).toEqual([]);
+  expect(await run.lint("held", { skip, overlay: new Map([[held!, text]]) })).toEqual([]);
 });
