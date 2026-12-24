@@ -3253,18 +3253,18 @@ describe("building", () => {
       ]);
     });
 
-    test("is written once, and `implTrait` may follow it", () => {
+    test("is written any number of times, before and after `implTrait`", () => {
       type Yelling = Trait<"Yelling", { name: string }, { yell: (self: Self) => string }>;
       const Yelling = Trait.companion<Yelling>().build();
       type Crier = Val<"Crier", Record<never, never>, Yelling>;
-      const implemented = Val.companion<Crier>().impl(() => ({ greet: (c) => c.name }));
-      const Crier = implemented
+      const Crier = Val.companion<Crier>()
+        .impl(() => ({ greet: (c) => c.name }))
         .implTrait(Yelling, () => ({ yell: (c) => c.name.toUpperCase() }))
+        .impl(() => ({ size: (c) => c.name.length }))
         .build();
       const bob = Crier.seal({ name: "bob" });
 
-      expectTypeOf(implemented).not.toHaveProperty("impl");
-      expect([Crier.greet(bob), Crier.yell(bob)]).toEqual(["bob", "BOB"]);
+      expect([Crier.greet(bob), Crier.yell(bob), Crier.size(bob)]).toEqual(["bob", "BOB", 3]);
     });
 
     test("takes the members: `.build()` closes the chain, not `.impl()`", () => {
@@ -3527,6 +3527,9 @@ describe("building", () => {
       assoc.implAssoc(() => ({ price: (cents: number) => `${cents}` }));
       // @ts-expect-error this name is already taken
       assoc.impl(() => ({ price: (i: Item) => `${i.cents}` }));
+      const impl = Val.companion<Item>().impl(() => ({ cost: (i) => i.cents }));
+      // @ts-expect-error this name is already taken
+      impl.impl(() => ({ cost: (i: Item) => i.cents }));
     });
 
     test("a name in `Wired` is not accepted", () => {
@@ -3547,6 +3550,72 @@ describe("building", () => {
         }))
         .build();
       expect([Held.fromCents(1), Held.zero()]).toEqual([[undefined, 1], undefined]);
+    });
+  });
+
+  describe("a step's function receives the members registered before it", () => {
+    type Shouting = Trait<
+      "PriorShouting",
+      { name: string },
+      { shout: (self: Self) => string; whisper: (self: Self) => string }
+    >;
+    const Shouting = Trait.companion<Shouting>()
+      .impl(() => ({ whisper: (s) => s.name.toLowerCase() }))
+      .build();
+    type Pet = Val<"PriorPet", { age: number }, Shouting>;
+
+    test("from every kind of step, in the order written, with no annotation", () => {
+      const Pet = Val.companion<Pet>()
+        .implAssoc(({ seal }) => ({ named: (name: string, age: number) => seal({ name, age }) }))
+        .impl(({ patch, named }) => ({
+          aged: (p, by: number) =>
+            patch(p, (d) => {
+              d.age = p.age + by;
+            }),
+          reborn: (p) => named(p.name, 0),
+        }))
+        .implTrait(Shouting, ({ aged }) => ({ shout: (p) => `${p.name}${aged(p, 1).age}` }))
+        .impl(({ aged, shout, whisper }) => ({
+          // Both call forms, as on the companion.
+          older: (p) => aged(2)(aged(p, 1)),
+          loud: (p) => `${shout(p)}/${whisper(p)}`,
+        }))
+        .implAssoc(({ named, older }) => ({ old: (name: string) => older(named(7)(name)) }))
+        .build();
+      const rex = Pet.named("Rex", 1);
+
+      expectTypeOf(Pet.old).toEqualTypeOf<(name: string) => Pet>();
+      expectTypeOf(Pet.reborn(rex)).toEqualTypeOf<Pet>();
+      expect([Pet.older(rex).age, Pet.reborn(rex).age, Pet.loud(rex), Pet.old("Tom")]).toEqual([
+        4,
+        0,
+        "Rex2/rex",
+        { name: "Tom", age: 10 },
+      ]);
+      expect(Pet.dyn<Shouting>(rex).shout()).toBe("Rex2");
+    });
+
+    test("but not one no step before it registered, and with its parameters checked", () => {
+      Val.companion<Pet>()
+        // @ts-expect-error `later` is not registered yet
+        .impl(({ later }) => ({ first: () => later }));
+      Val.companion<Pet>()
+        .impl(() => ({ later: (p) => p.age }))
+        // @ts-expect-error `later` takes the Val alone
+        .impl(({ later }) => ({ wrong: (p) => later(p, 1) }));
+    });
+
+    test("on a record, beside its own members", () => {
+      type Stock = Val.Record<"PriorStock", string, number>;
+      const Stock = Val.Record.companion<Stock>()
+        .implAssoc(({ fromEntries }) => ({ of: (key: string) => fromEntries([[key, 1]]) }))
+        .impl(({ set }) => ({ added: (s, key: string) => set(s, key, (s[key] ?? 0) + 1) }))
+        .impl(({ added }) => ({ twice: (s, key: string) => added(added(s, key), key) }))
+        .implAssoc(({ of, twice }) => ({ three: (key: string) => twice(of(key), key) }))
+        .build();
+
+      expectTypeOf(Stock.three("a")).toEqualTypeOf<Stock>();
+      expect(Stock.three("a")).toEqual({ a: 3 });
     });
   });
 

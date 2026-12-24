@@ -72,14 +72,53 @@ describe("a Val's `use`", () => {
     expectTypeOf(User.anonymous).returns.toEqualTypeOf<Ok<User> | undefined>();
   });
 
-  test("the companion's own `impl` comes after a plugin's, and each keeps its members", () => {
+  test("the companion's own `impl` comes before and after a plugin's, and each keeps its members", () => {
     const User = Val.companion<User>()
+      .impl(() => ({ size: (user) => user.name.length }))
       .use(named)
       .impl(() => ({ initial: (user) => user.name.charAt(0) }))
       .build();
     const user = User.seal(ada);
 
-    expect([User.shout(user, "?"), User.initial(user)]).toEqual(["Ada?", "A"]);
+    expect([User.size(user), User.shout(user, "?"), User.initial(user)]).toEqual([3, "Ada?", "A"]);
+  });
+
+  test("a step receives the members of the plugins before it, on the chain and inside a plugin", () => {
+    const sized = <
+      S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" },
+    >(
+      b: Val.Steps<S>,
+    ) =>
+      b
+        .use(named)
+        .impl(({ shout }) => ({
+          size: (self) => shout(self, "!").length,
+          asked: (self) => shout("?")(self),
+        }))
+        .implAssoc(({ remake, size }) => ({
+          measure: (self: S["val"], payload: S["payload"]) =>
+            [size(self), remake(payload)] as const,
+        }));
+    const User = Val.companion<User>()
+      .use(sized)
+      .impl(({ shout, size, remake }) => ({
+        summary: (user) => `${shout(user, ":")}${size(remake(user))}`,
+      }))
+      .build();
+    const user = User.seal(ada);
+
+    expect([User.measure(user, ada), User.asked(user), User.summary(user)]).toEqual([
+      [4, ada],
+      "Ada?",
+      "Ada:4",
+    ]);
+    expectTypeOf(User.measure(user, ada)[1]).toEqualTypeOf<User>();
+    Val.companion<User>().use((b) =>
+      // @ts-expect-error `shout` takes the Val and a string
+      b.use(named).impl(({ shout }) => ({ bad: (u) => shout(u, 1) })),
+    );
+    // @ts-expect-error `late` is not registered yet
+    Val.companion<User>().use((b) => b.impl(({ late }) => ({ early: () => late })));
   });
 
   test("a plugin applies others", () => {
@@ -932,10 +971,6 @@ describe("a Val's steps, by hand and in plugins", () => {
     b.use((s) => s.implCreate(() => ada)).implCreate(() => ada);
     // @ts-expect-error `create` comes before the plugin's members
     b.use((s) => s.impl(() => ({ a: (user) => user.id }))).implCreate(() => ada);
-    b.impl(() => ({ a: (user) => user.id }))
-      .use((s) => s.implAssoc(() => ({ one: () => 1 })))
-      // @ts-expect-error the chain's own `impl` comes once
-      .impl(() => ({ b: (user) => user.id }));
   });
 
   test("a name is taken once", () => {
@@ -1393,10 +1428,6 @@ describe("an enum's own steps in a plugin", () => {
     b.use((s) => s.implCreate(() => ({ _tag: "Nope" })));
     // @ts-expect-error the plugin registered the seal
     b.use(result).implSeal((value, seal) => seal(value));
-    b.impl(() => ({ a: (x) => x._tag }))
-      .use((s) => s.implAssoc(() => ({ one: () => 1 })))
-      // @ts-expect-error the enum's own `impl` comes once
-      .impl(() => ({ b: (x) => x._tag }));
     expectTypeOf(b.use(result)).not.toHaveProperty("Circle");
   });
 
