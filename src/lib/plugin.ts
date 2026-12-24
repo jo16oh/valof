@@ -120,11 +120,24 @@ export interface Additions {
   creator: unknown;
   members: unknown;
   assoc: unknown;
+  raw: unknown;
   traits: unknown;
   // `"implSeal"`, `"implCreate"`, and `"members"` for every other step.
   steps: unknown;
   // A union of the options, each as `option` took it.
   options: unknown;
+}
+
+// The `fromRaw` that `schema` registers.
+export interface FromRaw<I, R> {
+  /**
+   * Runs the schema and brands its output, without checking the output again. Returns what the seal
+   * returns.
+   */
+  fromRaw: ((input: I) => R) & {
+    /** The same, without copying the schema's output. */
+    nocopy: (input: I) => R;
+  };
 }
 
 // The `Additions` before the first step.
@@ -135,13 +148,16 @@ export interface Nothing<S extends CompanionBuilderState> {
   creator: undefined;
   members: None;
   assoc: None;
+  // Apart from `assoc`, because `fromRaw` leaves the first half of the chain open, and
+  // `Private<"fromRaw">` removes it.
+  raw: None;
   traits: never;
   steps: never;
   options: never;
 }
 
 // The names a plugin's steps took.
-export type NamesIn<A extends Additions> = keyof A["members"] | keyof A["assoc"];
+export type NamesIn<A extends Additions> = keyof A["members"] | keyof A["assoc"] | keyof A["raw"];
 
 export type Put<A extends Additions, Change> = {
   [K in keyof Additions]: K extends keyof Change ? Change[K] : A[K];
@@ -216,7 +232,8 @@ export type Supplied<S extends CompanionBuilderState, A extends Additions> = Gat
   S,
   A["sealed"],
   UnpatchableKeys<A["options"]>
->[S["kind"]] & { create: A["create"] } & Prior<S["val"], A["members"], A["assoc"]>;
+>[S["kind"]] & { create: A["create"] } & Prior<S["val"], A["members"], A["assoc"]> &
+  A["raw"];
 
 /** `CompanionMembers`, for a value whose type is not known yet. */
 // oxlint-disable-next-line no-explicit-any -- as in `CompanionMembers`
@@ -346,8 +363,9 @@ export interface CompanionBuilder<
    * step that registers the member. `use` checks the keys of `Unpatchable`.
    */
   option: <
-    X extends Private<"seal" | "create" | (NamesIn<A> & string)> | UnpatchablePhantom<string> =
-      never,
+    X extends
+      | Private<"seal" | "create" | "fromRaw" | (NamesIn<A> & string)>
+      | UnpatchablePhantom<string> = never,
   >(
     ...none: NoOption<X>
   ) => CompanionBuilder<S, Put<A, { options: A["options"] | X }>>;
@@ -378,6 +396,7 @@ export interface CompanionBuilder<
       creator: Or<B["creator"], A["creator"]>;
       members: A["members"] & B["members"];
       assoc: A["assoc"] & B["assoc"];
+      raw: A["raw"] & B["raw"];
       traits: A["traits"] | B["traits"];
       steps: A["steps"] | B["steps"];
       options: A["options"] | B["options"];
