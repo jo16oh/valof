@@ -2,13 +2,14 @@
 
 ## Functions
 
-| API                       | Description                                                                                                                         |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `equals(a, b)`            | deeply compares two Vals of the same type                                                                                           |
-| `Val.of<V>(value)`        | applies the default seal, branding the value as `V`                                                                                 |
-| `Val.of.nocopy<V>(value)` | the same, without copying the payload                                                                                               |
-| `Val.unwrap(value)`       | returns a mutable copy of the payload                                                                                               |
-| `schema(UserSchema, to?)` | a [plugin](plugins.md) that adds a seal and `fromRaw` from a [schema](patterns.md#schema-libraries). `to` converts what they return |
+| API                            | Description                                                                                                                                                           |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `equals(a, b)`                 | deeply compares two Vals of the same type                                                                                                                             |
+| `Val.of<V>(value)`             | applies the default seal, branding the value as `V`                                                                                                                   |
+| `Val.of.nocopy<V>(value)`      | the same, without copying the payload                                                                                                                                 |
+| `Val.unwrap(value)`            | returns a mutable copy of the payload                                                                                                                                 |
+| `schema(UserSchema, to?)`      | a [plugin](plugins.md) that adds a seal and `fromRaw` from a [schema](patterns.md#schema-libraries). `to` converts what they return                                   |
+| `createPlugin<C?, Kind?>()(f)` | creates a [plugin](plugins.md) from a function over the steps. `C` is what the Val must be assignable to, and `Kind` is `"val"` (the default), `"record"` or `"enum"` |
 
 ## Val Companion Builder
 
@@ -222,10 +223,10 @@ argument. They apply to the enum and every variant. To configure a specific vari
 
 ## Plugin Types
 
-| Type               | Description                                                                        |
-| ------------------ | ---------------------------------------------------------------------------------- |
-| `Val.Steps<S>`     | the steps a [plugin](plugins.md) takes, for the companion that `S` describes       |
-| `Val.BuilderState` | describes a companion under construction. A plugin's type parameter `S` extends it |
+| Type               | Description                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `Val.Steps<S>`     | the steps a [plugin](plugins.md) takes, for the companion that `S` describes                                       |
+| `Val.BuilderState` | describes a companion under construction. The type parameter `S` of a function passed to `createPlugin` extends it |
 
 `Val.BuilderState` has these keys:
 
@@ -238,7 +239,6 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `source`  | what the function passed to `implCreate` returns                                        |
 | `create`  | the registered `create`, or a variant's default one. `undefined` where there is neither |
 | `args`    | the arguments of a variant's default `create`                                           |
-| `draft`   | the draft passed to a `patch` recipe, without the `Unpatchable` keys, or `undefined`    |
 | `key`     | a `Val.Record`'s key                                                                    |
 | `value`   | a `Val.Record`'s value                                                                  |
 | `kind`    | `"val"` for a Val or a variant, `"record"` for a `Val.Record`, `"enum"` for an enum     |

@@ -1,5 +1,8 @@
 # 9. Open questions / to confirm
 
+- [ ] **A generic plugin can seal a spread of the payload with a field replaced (2026-12-24, §21 "What a plugin cannot be checked for").**
+      It skips the seal of a Val in that field. Decide between a `seal` generic over its argument, a lint rule and the note in the book
+
 - [ ] **Seals that `implSeal` accepts, found by the type hunt of 2026-12-23 (§6.7).**
   - **An optional `seal` parameter stays on the public `seal`.** With `(u, seal?) => …`, `User.seal(raw, other)` passes, and
     `other` is ignored at run time. `WithoutDefaultSeal` removes the parameter only where the seal
