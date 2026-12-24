@@ -67,6 +67,14 @@ test("reports in a later step, but not what goes to a member that an earlier ste
   expect(await lint("prior-members")).toEqual(at("prior-members", ["9:70", "37:63"]));
 });
 
+test("reads the steps on both sides of an option step", async () => {
+  expect(await lint("options")).toEqual(at("options", ["6:70", "10:40"]));
+  // `no-changed-payload-in-seal` reports the same places where this rule misses a step.
+  expect(new Set(await messages("options"))).toEqual(
+    new Set([expect.stringContaining("a plugin that replaces a field")]),
+  );
+});
+
 test("ends on a const that spreads itself, as an editor sends it while it is typed", async () => {
   const [held] = files("held");
   const text = `import { createPlugin } from "valof";
