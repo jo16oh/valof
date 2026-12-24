@@ -37,7 +37,9 @@ import type {
   TraitCompanion,
   TraitHost,
   DynStep,
-  ImplementedOf,
+  Build,
+  MissingOf,
+  Promised,
   TraitsOf,
   Unbound,
 } from "./trait.ts";
@@ -1367,15 +1369,7 @@ export type Companion<
     : ([Extract<O[number], PrivateSeal>] extends [never] ? SealMethod<V, F> : unknown) &
         PatchMethod<V, F, O>) &
   TraitHost &
-  ([ImplementedOf<V, M>] extends [never]
-    ? unknown
-    : {
-        readonly dyn: DynStep<
-          V,
-          ImplementedOf<V, M>,
-          "the companion does not implement this trait; add `.implTrait(Trait)`"
-        >;
-      });
+  ([Promised<V>] extends [never] ? unknown : { readonly dyn: DynStep<V> });
 
 /** Builds a {@link ValRecord} from entries. */
 type FromEntriesMethod<V extends AnyVal, F> = {
@@ -1539,7 +1533,7 @@ export type CompanionBuilder<
    * Closes the chain and returns the companion. The builder holds the steps alone: `seal`,
    * `create`, `patch` and the members are the companion's.
    */
-  build: () => Companion<V, T, N, F, O, A>;
+  build: Build<MissingOf<V, T>, Companion<V, T, N, F, O, A>>;
 } & ([Extract<D, "impl" | "implTrait" | "implAssoc">] extends [never]
   ? FirstHalf<V, N, F, O, D>
   : unknown) &
@@ -1565,7 +1559,7 @@ export type CompanionBuilder<
         impl: <M extends CompanionMembers<V>>(
           fns: (
             supplied: NoInfer<Supplied<V, N, F, O>>,
-          ) => Grown<keyof T | keyof A, M> & Arity<M> & ThisType<undefined>,
+          ) => Grown<keyof T | keyof A | Promised<V>, M> & Arity<M> & ThisType<undefined>,
         ) => CompanionBuilder<V, N, F, O, M & T, D | "impl", A>;
       }) & {
     /**
@@ -1584,7 +1578,9 @@ export type CompanionBuilder<
     implAssoc: <M extends AssocMembers & RecordMembers<V>>(
       fns: (
         supplied: NoInfer<Supplied<V, N, F, O>>,
-      ) => Grown<keyof T | keyof A | RecordNames<V>, M> & LooseArity<M> & ThisType<undefined>,
+      ) => Grown<keyof T | keyof A | Promised<V> | RecordNames<V>, M> &
+        LooseArity<M> &
+        ThisType<undefined>,
     ) => CompanionBuilder<V, N, F, O, T, D | "implAssoc", A & M>;
   } & (CanDeclareTrait<V> extends true
     ? {
