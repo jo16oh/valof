@@ -37,7 +37,7 @@ grep -rnE '^#+ .*(Rejected|Withdrawn)|^ *(- )?\*\*(Rejected|Withdrawn)' notes/de
   - **6.12** ([06.12-seal-entry-point.md](06.12-seal-entry-point.md)) unify the entry point on `.seal`. Dropping `sealer`, why no step hides seal, the type argument list (`PrivateSeal` and `Unpatchable`, a tuple rather than an intersection), the first and second halves of the chain, `impl` does not close the chain, `.build()` closes the chain (overturning §13.6), keeping the Proxy. The order of Enum steps is in §15.2
   - **6.13** ([06.13-impl-assoc.md](06.13-impl-assoc.md)) `implAssoc`: members that do not take the Val. Why it is a separate step, what it is given, making it dual (overturning §6.11), why checking the arguments needs a return type annotation, the check that reads the source of length-0 functions (moved into §6.11's check on 2026-10-28), Trait associated functions kept out of `[Shared]`, adding `& A` to `build` breaks declaration emit, the remaining hole (write the check in `from*`), rejected ideas
 - **§7 Deferred** ([07-deferred.md](07-deferred.md)) freeze (adopted in dev only), Map/Set, Date/Temporal, TaggedEnum, Result, dispatching equals, putting the wiring target on `.impl`, bigint (removed on 2026-10-28, the rejected "keep it" option, the JSON round-trip hole that is not guaranteed, allowed again on 2026-11-18)
-- **§8 Idioms** ([08-idioms.md](08-idioms.md)) Set/Map via Record, dates, using a schema library alongside (the rejected API for schema libraries, why the book recommends ArkType over the other schema libraries, and why the seal does not drop undeclared keys, 2026-12-23), fields excluded from the update path, framework state containers (§8.5, not reproduced in dev), integers above 2^53 (§8.6, decimal integer strings for a JSON route)
+- **§8 Idioms** ([08-idioms.md](08-idioms.md)) Set/Map via Record, dates, using a schema library alongside (`Val.Record<B, R>`, which takes a record type and replaced `Val.Record<B, K, V>` and the withdrawn `Val.Record.From` (2026-12-24), the rejected API for schema libraries, why the book recommends ArkType over the other schema libraries, and why the seal does not drop undeclared keys, 2026-12-23), fields excluded from the update path, framework state containers (§8.5, not reproduced in dev), integers above 2^53 (§8.6, decimal integer strings for a JSON route)
 - **§9 Open / to verify** ([09-open-questions.md](09-open-questions.md)) The next work is here
 - **§10 v1 scope** ([10-v1-scope.md](10-v1-scope.md)) 10.1 supported TypeScript (the last release of each line onward, checking `dist` installed the way npm installs it, through `exports`, declaration round-trips)
 - **§11 Where to surface type errors** ([11-type-error-placement.md](11-type-error-placement.md)) The parameter position (A) and the verdict position (B, `Verdict`). A check that reads only type arguments goes in B; a check that reads the call site's state goes in A. Three bugs that placed the check in neither
@@ -68,21 +68,21 @@ grep -rnE '^#+ .*(Rejected|Withdrawn)|^ *(- )?\*\*(Rejected|Withdrawn)' notes/de
 
 Before changing the code on the left, read the sections on the right. A path matches every row it starts with.
 
-| Code                                                                     | Sections                   |
-| ------------------------------------------------------------------------ | -------------------------- |
-| `src/lib/val.ts`, `src/lib/namespace/val.ts`                             | §2–6, §11                  |
-| `src/lib/keys.ts`                                                        | §2.1, §11                  |
-| `src/lib/env.ts`                                                         | §6.11, §7.1, §20           |
-| `src/lib/dual/`                                                          | §6.11, §6.13               |
-| `src/lib/trait.ts`, `src/lib/namespace/trait.ts`                         | §15.1, §15.4               |
-| `src/lib/enum.ts`, `src/lib/variant-of.ts`, `src/lib/namespace/enum.ts`  | §15.2, §6.12               |
-| `src/lib/index.ts`                                                       | §18                        |
-| `src/lint/`                                                              | §14.1–14.7                 |
-| `src/lint/rules/`, `src/lint/scan/`                                      | §14.8, §14.12–14.30, §15.1 |
-| `src/lint/eslint-plugin/`                                                | §14.9, §14.19–14.20        |
-| `src/lint/integration-tests/`, the `*.test.ts` files under `src/lint/`   | §14.10–14.11               |
-| `scripts/check-dist/`                                                    | §16, §18                   |
-| `scripts/check-dist/check/compat/`, `scripts/shared/typescript-lines.ts` | §10.1, §18.5               |
-| `scripts/pin-valof/`                                                     | §19                        |
+| Code                                                                        | Sections                   |
+| --------------------------------------------------------------------------- | -------------------------- |
+| `src/lib/val.ts`, `src/lib/namespace/val.ts`, `src/lib/namespace/record.ts` | §2–6, §8.3, §11            |
+| `src/lib/keys.ts`                                                           | §2.1, §11                  |
+| `src/lib/env.ts`                                                            | §6.11, §7.1, §20           |
+| `src/lib/dual/`                                                             | §6.11, §6.13               |
+| `src/lib/trait.ts`, `src/lib/namespace/trait.ts`                            | §15.1, §15.4               |
+| `src/lib/enum.ts`, `src/lib/variant-of.ts`, `src/lib/namespace/enum.ts`     | §15.2, §6.12               |
+| `src/lib/index.ts`                                                          | §18                        |
+| `src/lint/`                                                                 | §14.1–14.7                 |
+| `src/lint/rules/`, `src/lint/scan/`                                         | §14.8, §14.12–14.30, §15.1 |
+| `src/lint/eslint-plugin/`                                                   | §14.9, §14.19–14.20        |
+| `src/lint/integration-tests/`, the `*.test.ts` files under `src/lint/`      | §14.10–14.11               |
+| `scripts/check-dist/`                                                       | §16, §18                   |
+| `scripts/check-dist/check/compat/`, `scripts/shared/typescript-lines.ts`    | §10.1, §18.5               |
+| `scripts/pin-valof/`                                                        | §19                        |
 
 A lint rule still being planned is in §9.
