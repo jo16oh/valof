@@ -117,6 +117,9 @@ export declare class SealedKeys<K, X> {
  * which takes an iterable of `[key, value]` entries, so each value is checked against `V`. Read an
  * entry as `prices[key]`, and change one with the companion's `set` and `delete`.
  *
+ * A key is not a literal. Where the keys are known in advance, declare a Val with a field for each:
+ * `Val<"Point", { x: number; y: number }>`.
+ *
  * The companion has no `seal`: an object typed with fewer keys could hide entries. A seal
  * registered with `.implSeal` receives the object the entries fold into.
  *
@@ -134,11 +137,12 @@ export type ValRecord<
 export type CheckedRecord<R> = [R] extends [infer X]
   ? IsUnion<X> extends true
     ? Invalid<"a record is declared from one record type, not a union">
-    : [LiteralVals<keyof X>] extends [never]
-      ? HasIndexAlone<X> extends true
-        ? RecordKey<keyof X & string> & RecordValue<X[keyof X]>
-        : Invalid<"declare `From` with a record type whose string keys are an index signature; for listed keys, write `Val.Record`">
-      : Invalid<"a record type loses a key Val that holds literals; write `Val.Record`">
+    : HasIndexAlone<X> extends true
+      ? // TypeScript has dropped the value under a key Val that holds a literal.
+        unknown extends RecordKey<keyof X & string>
+        ? RecordValue<X[keyof X]>
+        : RecordKey<keyof X & string>
+      : Invalid<"declare `From` with a record type whose string keys are an index signature; for listed keys, declare a Val">
   : never;
 
 // A string index signature has `string | number` as its `keyof`, which hides any key listed beside
@@ -151,9 +155,7 @@ type HasIndexAlone<X> = string extends keyof X
   : [keyof X] extends [never]
     ? false
     : [keyof X] extends [string]
-      ? false extends Patterns<keyof X & string>
-        ? false
-        : true
+      ? Pattern<keyof X & string>
       : false;
 
 // The keys of `X` but its `string` and `number` index signatures. A `symbol` one stays.
@@ -161,17 +163,16 @@ type KnownKeys<X> = {
   [K in keyof X as string extends K ? never : number extends K ? never : K]: X[K];
 };
 
-// The key Vals among `K` that hold literals.
-type LiteralVals<K> = K extends AnyVal
-  ? Pattern<PayloadOf<K> & string> extends true
-    ? never
-    : K
-  : never;
-
-/** What a {@link ValRecord}'s key may be: a string, or a Val holding one, but not a string intersected with an object type. */
+/**
+ * What a {@link ValRecord}'s key may be: `string`, a pattern such as `` `x-${string}` ``, or a Val
+ * holding one. A string intersected with an object type is not a key, and neither is a literal,
+ * which a Val lists as a field.
+ */
 export type RecordKey<K> = [K] extends [infer X]
   ? [Tagged<X>] extends [never]
-    ? unknown
+    ? false extends Patterns<X>
+      ? Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">
+      : unknown
     : Invalid<Intersected>
   : never;
 
@@ -630,57 +631,20 @@ type Position = boolean | "field";
 type Collected<T, Inner extends Position> =
   T extends RecordOf<infer K, infer V>
     ? Inner extends false
-      ? { readonly [P in LiteralKeys<K>]?: DeepReadonly<V, Inner> }
-      : [Extract<K, AnyVal>] extends [never]
-        ? Keyed<K, DeepReadonly<V, Inner>>
-        : Marked<K, V>
+      ? { readonly [P in K]?: DeepReadonly<V, Inner> }
+      : // `?` would add `undefined` to the value.
+        [Extract<K, AnyVal>] extends [never]
+        ? { readonly [P in K]: DeepReadonly<V, Inner> }
+        : SealedKeys<K, DeepReadonly<V, "field">>
     : never;
-
-// An empty object type beside the mark would compare different from its own declaration.
-type Marked<K extends string, V> = [LiteralsOf<LiteralKeys<K>>] extends [never]
-  ? SealedKeys<K, DeepReadonly<V, "field">>
-  : { readonly [P in LiteralsOf<LiteralKeys<K>>]?: DeepReadonly<V, "field"> } & SealedKeys<
-      K,
-      DeepReadonly<V, "field">
-    >;
-
-type LiteralsOf<K extends string> = K extends unknown
-  ? Pattern<K> extends true
-    ? never
-    : K
-  : never;
 
 /** A key Val as the string it holds. */
 type OpenedKey<K> = K extends AnyVal ? Declared<K> & string : K;
 
-/**
- * A key Val holding literals, as those literals, because a mapped type drops a literal intersected
- * with the brand. Where a key Val holds `string` or a pattern such as `` `x-${string}` ``, that union member keeps the
- * brand, which an index signature accepts as its key type.
- */
-type LiteralKeys<K extends string> = K extends AnyVal ? HeldKeys<Declared<K> & string, K> : K;
+// Distributes, because `string` absorbs a literal beside it once a key Val is opened.
+type Patterns<K> = K extends AnyVal ? Pattern<Declared<K> & string> : Pattern<K & string>;
 
-type HeldKeys<L extends string, K> = L extends unknown
-  ? Pattern<L> extends true
-    ? L & K
-    : L
-  : never;
-
-/**
- * An argument keyed by `K`. A listed key may be left out. A key such as `string` or `` `x-${string}` ``
- * takes no `undefined`, which `?` would add to its value.
- */
-type Keyed<K extends string, X> = [Extract<Patterns<K>, false>] extends [never]
-  ? { readonly [P in K]: X }
-  : [Extract<Patterns<K>, true>] extends [never]
-    ? { readonly [P in K]?: X }
-    : { readonly [P in K as Pattern<P> extends true ? never : P]?: X } & {
-        readonly [P in K as Pattern<P> extends true ? P : never]: X;
-      };
-
-type Patterns<K extends string> = K extends unknown ? Pattern<K> : never;
-
-/** Whether `K` is a key such as `string`, so that `{}` fits a `Record` keyed by it. */
+/** Whether no member of `K` is a literal, so that `{}` fits a `Record` keyed by it. */
 type Pattern<K extends string> = {} extends Record<K, 1> ? true : false;
 
 /** What a {@link ValRecord}'s `fromEntries` takes, and its `create` function returns: entries. */
@@ -1211,8 +1175,7 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
 
 /**
  * Whether a seal's parameter accepts every `object` and reads each of its values as `any`, as
- * `object` and `Record<string, any>` do. `Object.entries` of either gives `any`. A record's own
- * object accepts every `object` too, but reads each value as the record's value type.
+ * `object` and `Record<string, any>` do. `Object.entries` of either gives `any`.
  */
 export type ReadsAny<P> = true extends (P extends unknown ? MemberReadsAny<P> : never)
   ? true
@@ -1473,8 +1436,8 @@ type FromEntriesMethod<V extends AnyVal, F> = {
   fromEntries: (entries: EntriesFor<V, F>) => Constructed<V, F>;
 };
 
-// The entries a record's seal takes where one of its parameter's types takes any object. A record
-// with literal keys is excluded. Its keys are all optional, so any object fits it.
+// The entries a record's seal takes where one of its parameter's types takes any object. An object
+// type whose keys are all optional is excluded: any object fits it, and it gives its values types.
 export type AnyEntries<P> = P extends unknown
   ? [Record<string, unknown>, string] extends [P, keyof P]
     ? Iterable<readonly [string, unknown]>
