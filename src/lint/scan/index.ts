@@ -37,6 +37,7 @@ import {
 } from "./chains.ts";
 import { directives, type Directive } from "./directives.ts";
 import { models, type Models } from "./models.ts";
+import { overriddenFields, pluginSteps } from "./plugins.ts";
 import { changedPayloads } from "./seals.ts";
 
 // The pieces a `Scan` is made of, for the rules to read off it.
@@ -202,6 +203,8 @@ export type Scan = Val<
     genericRecipes: Position[];
     /** Rest elements that copy a `patch` recipe's draft. */
     restDrafts: Position[];
+    /** Fields a generic plugin writes after a spread, in an object it passes to `seal` or `set`. */
+    overriddenFields: Position[];
     /** Values an `implSeal` passes to `seal` in place of the one it receives. */
     changedPayloads: Position[];
     /** Where each import and re-export from `valof/internal/*` names its module. */
@@ -646,6 +649,8 @@ function scan(
   const { aliases, traitAliases, enumAliases, brands, reAliases, readonlyWritten } =
     Aliases.fromProgram(program, file, bound, lines);
 
+  const inPlugins = pluginSteps(program, bound);
+
   return Scan.seal({
     file,
     imported: bound.imported,
@@ -657,7 +662,8 @@ function scan(
     draftAliases,
     genericRecipes,
     restDrafts,
-    changedPayloads: changedPayloads(program).map((start) => Lines.at(lines, start)),
+    overriddenFields: overriddenFields(inPlugins).map((start) => Lines.at(lines, start)),
+    changedPayloads: changedPayloads(program, inPlugins).map((start) => Lines.at(lines, start)),
     internalImports,
     hiddenParameters: hidden(program, file, bound, lines),
     memberSources,

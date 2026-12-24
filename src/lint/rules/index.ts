@@ -12,6 +12,7 @@ import { HiddenOptional } from "./no-hidden-optional.ts";
 import { HiddenSharedStateInImpl } from "./no-hidden-shared-state-in-impl.ts";
 import { InferredValOf } from "./no-inferred-val-of.ts";
 import { InternalImport } from "./no-internal-import.ts";
+import { OverriddenFieldInPlugin } from "./no-overridden-field-in-plugin.ts";
 import { ReadonlyPayload } from "./no-readonly-payload.ts";
 import { SplitCompanion } from "./no-split-companion.ts";
 import { UnnecessaryAlias } from "./no-unnecessary-alias.ts";
@@ -41,6 +42,7 @@ export {
   SplitCompanion,
   InferredValOf,
   InternalImport,
+  OverriddenFieldInPlugin,
   ReadonlyPayload,
   UnusedDisable,
   UnusedMember,
@@ -61,6 +63,7 @@ export const RULES = [
   InternalImport.dyn<Rule>(InternalImport.create()),
   HiddenSharedStateInImpl.dyn<Rule>(HiddenSharedStateInImpl.create()),
   AliasedDraft.dyn<Rule>(AliasedDraft.create()),
+  OverriddenFieldInPlugin.dyn<Rule>(OverriddenFieldInPlugin.create()),
   ChangedPayloadInSeal.dyn<Rule>(ChangedPayloadInSeal.create()),
   DataTypeOutsideValof.dyn<Rule>(DataTypeOutsideValof.create(DataTypeSettings.create())),
   HiddenOptional.dyn<Rule>(HiddenOptional.create()),

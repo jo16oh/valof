@@ -1,4 +1,6 @@
 import { keyName, paramsOf, unparenthesized, type Node } from "../parse/ast.ts";
+import type { Bindings } from "./bindings.ts";
+import { chainRoot, stepOf } from "./chains.ts";
 
 /** The value `implSeal` passes to its function. */
 const RECEIVED = "received";
@@ -6,8 +8,19 @@ const RECEIVED = "received";
 /** A name whose value the scan does not follow. */
 const LOCAL = "local";
 
-/** The default seal, which `implSeal` passes after the value. */
-const SEAL = "seal";
+/** The steps whose function can seal a value, and which argument holds the function. */
+const SEALING_STEPS: ReadonlyMap<string, number> = new Map([
+  ["implSeal", 0],
+  ["impl", 0],
+  ["implTrait", 1],
+  ["implAssoc", 0],
+]);
+
+/** What a step passes that brands a value. Each takes the value as its last argument. */
+const GATES: ReadonlySet<string> = new Set(["seal", "set"]);
+
+/** Stands for the whole object a step passes, where its function does not destructure it. */
+const SUPPLIED = "supplied";
 
 /** The expressions that leave a value as it is, and only change its type. */
 const TYPE_ONLY: ReadonlySet<string> = new Set([
@@ -16,18 +29,32 @@ const TYPE_ONLY: ReadonlySet<string> = new Set([
   "TSNonNullExpression",
 ]);
 
-/** What each local name of a step stands for: one of the marks above, or a const's value. */
+/** What each local name of a step stands for: one of the marks above, a gate, or a const's value. */
 export type StepNames = ReadonlyMap<string, Node | string>;
 
-/** Calls `each` with every value an `implSeal` passes to the default seal, and the names in scope there. */
+/** Each step under a node that can seal a value, except in a companion's own chain. */
+export function sealingSteps(node: Node, bound: Bindings): Node[] {
+  const inner = () => node.children.flatMap((child) => sealingSteps(child, bound));
+  if (node.type === "CallExpression" && node.callee.type === "MemberExpression") {
+    if (chainRoot(node.callee, bound)) return [];
+    if (SEALING_STEPS.has(stepOf(node.callee).name ?? "")) return [node, ...inner()];
+  }
+
+  return inner();
+}
+
+/** Calls `each` with every value a step passes to a gate, and the names in scope there. */
 export function eachSealed(step: Node, each: (sealed: Node, names: StepNames) => void): void {
-  if (step.type !== "CallExpression") return;
-  const fn = unparenthesized(step.arguments[0]);
-  const names = suppliedNames(fn);
+  if (step.type !== "CallExpression" || step.callee.type !== "MemberExpression") return;
+  const name = stepOf(step.callee).name ?? "";
+  const fn = unparenthesized(step.arguments[SEALING_STEPS.get(name) ?? -1]);
+  const names = suppliedNames(name, fn);
   if (!fn || names.size === 0) return;
 
+  const { callee } = step;
+  const gates = new Set([...GATES].filter((gate) => !registers(callee, gate)));
   for (const child of fn.children) {
-    inStep(child, names, each);
+    inStep(child, names, gates, each);
   }
 }
 
@@ -50,17 +77,58 @@ export function valueOf(written: Node): Node {
     : node;
 }
 
-/** The local names of an `implSeal`'s function, each with what it stands for. */
-function suppliedNames(fn: Node | undefined): StepNames {
-  const [value, seal] = paramsOf(fn);
-  if (!value || seal?.type !== "Identifier") return new Map();
+/**
+ * Whether a step before this one registers a member of this name, as in
+ * `.impl(() => ({ set: … }))`. A record's companion rejects a member named `set`, so in a plugin that
+ * registers one, `set` is the plugin's own member. Reads an arrow function that returns an object
+ * literal, and no other form.
+ */
+function registers(callee: Node, name: string): boolean {
+  if (callee.type !== "MemberExpression") return false;
+  const before = unparenthesized(callee.object);
+  if (before?.type !== "CallExpression") return false;
 
-  return new Map([
-    ...boundNames(value).map(
-      (name) => [name, value.type === "Identifier" ? RECEIVED : LOCAL] as const,
-    ),
-    [seal.name, SEAL],
-  ]);
+  const step = before.callee.type === "MemberExpression" ? stepOf(before.callee).name : null;
+  const fn = unparenthesized(before.arguments[SEALING_STEPS.get(step ?? "") ?? -1]);
+  const body = fn?.type === "ArrowFunctionExpression" ? unparenthesized(fn.body) : undefined;
+  const named =
+    body?.type === "ObjectExpression" &&
+    body.properties.some(
+      (one) => one.type === "Property" && keyName(one.key, one.computed) === name,
+    );
+
+  return named || registers(before.callee, name);
+}
+
+/** The local names a step's function gives to what the step passes, each with what it stands for. */
+function suppliedNames(step: string, fn: Node | undefined): StepNames {
+  const params = paramsOf(fn);
+  if (step === "implSeal") {
+    const [value, seal] = params;
+    if (!value || seal?.type !== "Identifier") return new Map();
+    return new Map([
+      ...boundNames(value).map(
+        (name) => [name, value.type === "Identifier" ? RECEIVED : LOCAL] as const,
+      ),
+      [seal.name, "seal"],
+    ]);
+  }
+
+  const [supplied] = params;
+  if (supplied?.type === "Identifier") return new Map([[supplied.name, SUPPLIED]]);
+
+  return new Map(destructured(supplied));
+}
+
+/** Each local name in `{ seal: brand, … }`, with the key it is taken from. */
+function destructured(pattern: Node | undefined): (readonly [string, string])[] {
+  if (pattern?.type !== "ObjectPattern") return [];
+
+  return pattern.properties.flatMap((property) => {
+    if (property.type !== "Property" || property.value.type !== "Identifier") return [];
+    const key = keyName(property.key, property.computed);
+    return key === undefined ? [] : [[property.value.name, key] as const];
+  });
 }
 
 /** Every name a parameter or a declaration binds. */
@@ -74,21 +142,22 @@ function boundNames(pattern: Node): string[] {
   return pattern.children.flatMap(boundNames);
 }
 
-/** Calls `each` with every value passed to the default seal. */
+/** Calls `each` with every value passed to one of `gates`. */
 function inStep(
   node: Node,
   names: StepNames,
+  gates: ReadonlySet<string>,
   each: (sealed: Node, names: StepNames) => void,
 ): void {
   const scope = scopeOf(node, names);
-  if (node.type === "CallExpression" && isSeal(node.callee, scope)) {
+  if (node.type === "CallExpression" && gates.has(gateOf(node.callee, scope) ?? "")) {
     const sealed = node.arguments.at(-1);
     if (sealed) {
       each(sealed, scope);
     }
   }
   for (const child of node.children) {
-    inStep(child, scope, each);
+    inStep(child, scope, gates, each);
   }
 }
 
@@ -123,11 +192,21 @@ function scopeOf(node: Node, names: StepNames): StepNames {
   return scope;
 }
 
-/** Records what a const stands for: the received value, the default seal, or the value it holds. */
+/** Records what a const stands for: the received value, a gate, what the step passes, or the value it holds. */
 function bind(scope: Map<string, Node | string>, id: Node, init: Node): void {
-  if (id.type !== "Identifier") return;
+  const supplied = init.type === "Identifier" && scope.get(init.name) === SUPPLIED;
+  if (id.type === "Identifier") {
+    scope.set(
+      id.name,
+      isReceived(init, scope) ? RECEIVED : supplied ? SUPPLIED : (gateOf(init, scope) ?? init),
+    );
+    return;
+  }
+  if (!supplied) return;
 
-  scope.set(id.name, isReceived(init, scope) ? RECEIVED : isSeal(init, scope) ? SEAL : init);
+  for (const [name, key] of destructured(id)) {
+    scope.set(name, key);
+  }
 }
 
 /** Makes every name a pattern binds stand for a value the scan does not follow. */
@@ -137,14 +216,23 @@ function shadow(scope: Map<string, Node | string>, pattern: Node): void {
   }
 }
 
-/** Whether a call goes to the default seal: `seal`, or `seal.nocopy`. */
-function isSeal(written: Node, names: StepNames): boolean {
+/** The gate a call goes to: `seal`, `supplied.seal`, or either with `.nocopy`. */
+function gateOf(written: Node, names: StepNames): string | undefined {
   const callee = unparenthesized(written) ?? written;
-  if (callee.type === "Identifier") return names.get(callee.name) === SEAL;
+  if (callee.type === "Identifier") {
+    const held = names.get(callee.name);
+    return typeof held === "string" && GATES.has(held) ? held : undefined;
+  }
+  if (callee.type !== "MemberExpression") return undefined;
 
-  return (
-    callee.type === "MemberExpression" &&
-    keyName(callee.property, callee.computed) === "nocopy" &&
-    isSeal(callee.object, names)
-  );
+  const key = keyName(callee.property, callee.computed);
+  if (key === "nocopy") return gateOf(callee.object, names);
+
+  const { object } = callee;
+  return key !== undefined &&
+    GATES.has(key) &&
+    object.type === "Identifier" &&
+    names.get(object.name) === SUPPLIED
+    ? key
+    : undefined;
 }
