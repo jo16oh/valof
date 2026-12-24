@@ -129,6 +129,22 @@ describe("a Val's `use`", () => {
     Val.companion<User>().use((b) => b.impl(({ late }) => ({ early: () => late })));
   });
 
+  test("a step that returns no member takes no name, inside a plugin and after it", () => {
+    const User = Val.companion<User>()
+      .use((b) =>
+        b
+          .impl(() => ({}))
+          .implAssoc(() => ({}))
+          .impl(() => ({ size: (user) => user.name.length })),
+      )
+      .use((b) => b.impl(() => ({})))
+      .impl(() => ({ initial: (user) => user.name.charAt(0) }))
+      .build();
+    const user = User.seal(ada);
+
+    expect([User.size(user), User.initial(user)]).toEqual([3, "A"]);
+  });
+
   test("a plugin applies others", () => {
     const both = <
       S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" },

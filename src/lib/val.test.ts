@@ -3534,6 +3534,12 @@ describe("building", () => {
 
       expectTypeOf(Item).not.toHaveProperty("whatever");
       expect(Item.doubled(Item.seal({ cents: 2 }))).toBe(4);
+      const fns: Record<string, () => number> = { any: () => 1 };
+      // A step that returns a record keeps it.
+      const Held = Val.companion<Money>()
+        .implAssoc(() => fns)
+        .build();
+      expect(Held["any"]?.()).toBe(1);
       Val.companion<Money>()
         .impl(() => ({}))
         // @ts-expect-error nothing registered `nope`

@@ -2454,6 +2454,38 @@ describe("the order of the steps", () => {
     expectTypeOf(sealed).not.toHaveProperty("Square");
   });
 
+  test("a step that returns no member takes no name", () => {
+    const Empty = Enum.companion<Shape>()
+      .Circle.impl(() => ({}))
+      .Circle.implAssoc(() => ({}))
+      .Circle.impl(() => ({ area: (c) => c.r }))
+      .impl(() => ({}))
+      .implAssoc(() => ({}))
+      .impl(() => ({ tag: (s) => s._tag }))
+      .build();
+    const circle = Empty.Circle.create({ r: 2 });
+
+    expect([Empty.Circle.area(circle), Empty.tag(circle)]).toEqual([2, "Circle"]);
+  });
+
+  test("`Private` hides a member registered with `implAssoc`, and not a trait's", () => {
+    type Named = Trait<"PrivateNamed", { id: string }, { named: (self: Self) => string }>;
+    const Named = Trait.companion<Named>().build();
+    type Slot = Enum<"PrivateSlot", { A: { n: number }; B: { n: number } }, Named>;
+    const Slot = Enum.companion<Slot, [Private<"made">]>()
+      .implAssoc(({ seal }) => ({ made: (id: string) => seal({ _tag: "A", id, n: 1 }) }))
+      .implTrait(Named, ({ made }) => ({ named: (s) => made(s.id).id }))
+      .build();
+
+    expectTypeOf(Slot).not.toHaveProperty("made");
+    expect(Slot.named(Slot.B.create({ id: "b", n: 1 }))).toBe("b");
+    const named = Enum.companion<Slot, [Private<"named">]>().implTrait(Named, () => ({
+      named: (s) => s.id,
+    }));
+    // @ts-expect-error a trait's member cannot be hidden
+    named.build();
+  });
+
   test("a variant named `dyn` keeps its frame beside the enum's `dyn`", () => {
     type Named = Trait<"DynNamed", { id: string }, { named: (self: Self) => string }>;
     const Named = Trait.companion<Named>().build();
