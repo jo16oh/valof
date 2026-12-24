@@ -43,10 +43,10 @@ test("reports a named data or primitive type outside Valof, and spares Valof typ
   ]);
 });
 
-test("takes a record's data types in a union too, and reads into an index signature", async () => {
+test("takes a `Val.Record.From`'s argument as a data type, in a union too, and reads into an index signature", async () => {
   expect(await reported({}, "record-from")).toEqual([
-    "9:51 Keyed nests an object that is not a Val; nest a Val instead",
-    "18:52 Shape is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
+    "8:51 Keyed nests an object that is not a Val; nest a Val instead",
+    "17:52 Shape is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
   ]);
 });
 
