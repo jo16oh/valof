@@ -2,7 +2,17 @@
 // its name, the compiler prints the builder's steps again inside each step. The nesting either
 // exceeds what the compiler serializes (TS7056) or is truncated to `/*elided*/ any`, which
 // `round-trip.ts` rejects.
-import { Enum, Tag, Trait, Val, schema, type Final, type Self } from "valof";
+import {
+  createPlugin,
+  Enum,
+  Tag,
+  Trait,
+  Val,
+  schema,
+  type Final,
+  type Impl,
+  type Self,
+} from "valof";
 
 export type Greetable = Trait<
   "Greetable",
@@ -72,22 +82,25 @@ export const variantTrait = Enum.companion<Animal>().Dog.implTrait(Plain, () => 
 }));
 export const Animal = variantTrait.build();
 
-export const named = <
-  S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" },
->(
-  b: Val.Steps<S>,
-) =>
+export const named = createPlugin<{ readonly name: string }>()((b) =>
   b
     .implSeal((value, seal) => ({ sealed: seal(value) }))
-    .impl(() => ({ upper: (self) => self.name.toUpperCase() }))
-    .implAssoc(({ seal }) => ({ again: (payload: S["payload"]) => seal(payload) }));
+    .impl(() => ({ upper: (self) => self.name.toUpperCase() })),
+);
+export const greets = createPlugin<Impl<Greetable>, "enum">()((b) =>
+  b.implTrait(Greetable, () => ({ greet: (s) => s.name })),
+);
+export type Scores = Val.Record<"Scores", string, number>;
+export const totals = createPlugin<Record<string, number>, "record">()((b) =>
+  b.impl(({ values }) => ({ count: (self) => values(self).length })),
+);
+export const scoresUsed = Val.Record.companion<Scores>().use(totals);
+export const Scores = scoresUsed.build();
 export type Pet = Val<"Pet", { name: string }>;
 export const petUsed = Val.companion<Pet>().use(named);
 export const Pet = petUsed.build();
 export const variantUsed = enumStart.Circle.use(named);
-export const enumUsed = variantUsed
-  .use((b) => b.implAssoc(() => ({ two: () => 2 })))
-  .implTrait(Greetable, () => ({ greet: (s) => s.name }));
+export const enumUsed = variantUsed.use((b) => b.implAssoc(() => ({ two: () => 2 }))).use(greets);
 export const Used = enumUsed.build();
 export const petNoseal = Val.companion<Pet>().use((b) =>
   b.implCreate.noseal(() => ({ name: "Tama" })),

@@ -83,6 +83,12 @@ test("spares an intersection with Val.BuilderState, in a constraint or a named t
   ]);
 });
 
+test("spares the type argument of createPlugin", async () => {
+  expect(
+    await reported({ classes: true, constraints: true, extraction: true }, "create-plugin"),
+  ).toEqual([]);
+});
+
 test("reads a nested object in a variant, beside an intersected base, in an array and in a mapped type", async () => {
   const nests = (name: string): string =>
     `${name} nests an object that is not a Val; nest a Val instead`;

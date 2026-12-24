@@ -1,21 +1,20 @@
 // `.use` under `vp run check-dist --types`: a generic plugin on a Val, a variant and an enum, and an
 // inline one that calls every step. Then `schema`.
-import { Enum, Val, schema, type SchemaResult } from "valof";
+import { createPlugin, Enum, Val, schema, type SchemaResult } from "valof";
 
 type User = Val<"User", { id: string; name: string; at: number }>;
 type Shape = Enum<"Shape", { Circle: { name: string; r: number }; Rect: { w: number } }>;
 
-const checked = <S extends Val.BuilderState>(b: Val.Steps<S>) =>
-  b.implSeal((value, seal): { value: S["sealed"] } | undefined => ({ value: seal(value) }));
+const checked = createPlugin()((b) => b.implSeal((value, seal) => ({ value: seal(value) })));
 
-const named = <
-  S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" },
->(
-  b: Val.Steps<S>,
-) =>
-  b
-    .impl(() => ({ upper: (self, mark: string) => self.name.toUpperCase() + mark }))
-    .implAssoc(({ seal }) => ({ again: (payload: S["payload"]) => seal(payload) }));
+const named = createPlugin<{ readonly name: string }>()(
+  <S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" }>(
+    b: Val.Steps<S>,
+  ) =>
+    b
+      .impl(() => ({ upper: (self, mark: string) => self.name.toUpperCase() + mark }))
+      .implAssoc(({ seal }) => ({ again: (payload: S["payload"]) => seal(payload) })),
+);
 
 export const User = Val.companion<User>()
   .use(checked)
