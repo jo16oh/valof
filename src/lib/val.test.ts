@@ -5110,6 +5110,7 @@ describe("building", () => {
           toWire: (c, sep) => `${c.id}${sep}`,
         }));
         expectTypeOf(weighed.impl(() => pattern).build).toExtend<Invalid<string>>();
+        expectTypeOf(start.use((b) => b.impl(() => wide)).build).toExtend<Invalid<string>>();
       });
 
       test("nor does it hide the ones the chain implements", () => {
