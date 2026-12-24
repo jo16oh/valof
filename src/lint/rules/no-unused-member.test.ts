@@ -82,6 +82,19 @@ describe("what the rule finds", () => {
     ]);
   });
 
+  test("counts a member a later step's function takes, and collects those of every `.impl`", async () => {
+    expect(await messages("prior-members")).toEqual([
+      "Loud.hum is never read",
+      "User.labelled is never read",
+      "User.unread is never read",
+      "User.loud is never read",
+      "User.last is never read",
+      "Shape.Circle.twice is never read",
+      "Shape.Square.area is never read",
+      "Shape.area is never read",
+    ]);
+  });
+
   test("collects method shorthand and non-function members", async () => {
     expect(await lint("shorthand-and-const")).toEqual([
       { rule: UnusedMember, at: "shorthand-and-const.ts:3:3" },
