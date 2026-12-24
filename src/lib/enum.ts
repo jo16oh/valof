@@ -1,13 +1,5 @@
-import {
-  createMembers,
-  dual,
-  type Arity,
-  type Duals,
-  type LooseArity,
-  type Looses,
-} from "./dual/index.ts";
+import { dual, type Arity, type LooseArity } from "./dual/index.ts";
 import { development } from "./env.ts";
-import { Shared, Traits } from "./keys.ts";
 import type {
   EnumKey,
   EnumTypes,
@@ -37,11 +29,11 @@ import type {
 } from "./trait.ts";
 import {
   assertVariantPayload,
-  associated,
   attach,
   equals,
   notFixedPoint,
   of,
+  register,
   steps,
   type UncheckedVal,
   type AnyFn,
@@ -53,12 +45,12 @@ import {
   type CallBuildFirst,
   type CompanionMembers,
   type Complete,
+  type Own,
   type Checked,
   type Code,
   type Fits,
   type Unfit,
   type DeepReadonly,
-  type Grown,
   type Invalid,
   type IsOneLiteral,
   type OneLiteral,
@@ -67,6 +59,7 @@ import {
   type OneList,
   type Options,
   type Passes,
+  type Prior,
   type PatchFn,
   type PrivateCreate,
   type PrivateSeal,
@@ -696,8 +689,7 @@ type Framed<
   T,
   A,
   U = Unpatched<O, N>,
-> = Duals<Omit<T, Wired>, VariantOf<E, N>> &
-  Looses<A> &
+> = Prior<VariantOf<E, N>, Omit<T, Wired>, A> &
   (NoCreate<O, N> extends true ? unknown : CreateMethod<E, N, C, R>) &
   (Hidden<O> extends true ? unknown : VariantSeal<E, N, R>) &
   VariantPatch<E, N, R, U> &
@@ -729,14 +721,25 @@ type VariantPatch<E extends AnyEnum, N extends keyof VariantsOf<E>, R, U> = {
   patch: PatchFn<VariantOf<E, N>, R, SeedFor<E, N>, U & keyof SeedFor<E, N>>;
 };
 
-/** What a variant's step's function receives: its `seal`, `create` and `patch`, private or not. */
+// The members one variant's steps registered. See `Prior` in `val.ts`.
+type VariantPrior<E extends AnyEnum, VM, N extends keyof VariantsOf<E> & string> = Prior<
+  VariantOf<E, N>,
+  At<VM, N, "members", Record<never, never>>,
+  At<VM, N, "assoc", Record<never, never>>
+>;
+
+/**
+ * What a variant's step's function receives: its `seal`, `create` and `patch`, private or not, and
+ * the members its earlier steps registered.
+ */
 export type VariantSupplied<
   E extends AnyEnum,
   O extends Options,
   VM,
   N extends keyof VariantsOf<E> & string,
   R = Sealed<E, N, At<VM, N, "seal">>,
-> = CreateMethod<E, N, At<VM, N, "create">, R> &
+> = VariantPrior<E, VM, N> &
+  CreateMethod<E, N, At<VM, N, "create">, R> &
   VariantSeal<E, N, R> &
   VariantPatch<E, N, R, Unpatched<O, N>>;
 
@@ -768,11 +771,17 @@ type EnumMissing<E extends AnyEnum, VM, M> =
       >;
     }[keyof VariantsOf<E> & string];
 
-/** Rejects a trait member's name. The companion and `dyn` would still call the trait's. */
-type Unclaimed<E extends AnyEnum, M> = M & {
+/**
+ * Rejects a name an earlier step registered, as `Grown` does, and a trait member's name, because the
+ * companion and `dyn` would still call the trait's.
+ */
+// One type gives both messages, because two messages intersect to `never`.
+type Unclaimed<E extends AnyEnum, M, Taken> = M & {
   [K in keyof M]: K extends MemberNames<Declared<E>["traits"]>
-    ? "a trait the enum declares answers to this name"
-    : unknown;
+    ? Invalid<"a trait the enum declares answers to this name">
+    : K extends Taken
+      ? Invalid<"this name is already taken">
+      : unknown;
 };
 
 /**
@@ -856,8 +865,7 @@ export type EnumCompanion<
   A = Record<never, never>,
 > = {
   [N in keyof VariantsOf<E>]: Frame<E, O, VM, N & string>;
-} & Duals<Omit<M, Wired | "match" | keyof VariantsOf<E>>, E> &
-  Looses<A> &
+} & EnumPrior<E, M, A> &
   (Hidden<O> extends true ? unknown : EnumSeal<E, VM, F>) &
   ([Extract<O[number], PrivateCreate>] extends [never] ? EnumCreate<E, VM, F, C> : unknown) & {
     /**
@@ -906,13 +914,29 @@ type EnumCreate<E extends AnyEnum, VM, F, C> = [C] extends [undefined]
           ) => [F] extends [undefined] ? Dispatched<E, VM> : Returned<F>;
     };
 
-/** The steps the enum's own part of the chain has taken. */
-type EnumTaken = "implSeal" | "implCreate" | "impl" | "implTrait" | "implAssoc";
+// What a step of the enum's own receives: `seal`, `create`, and the members its earlier steps
+// registered.
+type EnumSupplied<E extends AnyEnum, VM, M, F, C, A> = EnumSeal<E, VM, F> &
+  EnumCreate<E, VM, F, C> &
+  EnumPrior<E, M, A>;
+
+type EnumPrior<E extends AnyEnum, M, A> = Prior<E, Omit<M, "match" | keyof VariantsOf<E>>, A>;
+
+/** The steps the enum's own part of the chain has taken. See `Taken` in `val.ts`. */
+type EnumTaken = "implSeal" | "implCreate" | "members";
 
 /** The steps one variant has taken, read off the builder's state. */
 type VariantTaken<VM, N extends string> = {
-  [S in "seal" | "create" | "impl" | "trait" | "assoc"]: `${N}:${S}` extends keyof VM ? S : never;
-}["seal" | "create" | "impl" | "trait" | "assoc"];
+  [S in keyof VariantStep]: At<VM, N, S> extends undefined ? never : VariantStep[S];
+}[keyof VariantStep];
+
+/** Each step, under the name the builder's state records it by. */
+interface VariantStep {
+  seal: "implSeal";
+  create: "implCreate";
+  members: "members";
+  assoc: "members";
+}
 
 // The member names of the traits in `Tr` that `Done` does not list.
 export type Unimplemented<Tr, Done, N = TraitNames<Tr>> = N extends Done
@@ -956,9 +980,7 @@ type VariantTrait<
 ) => EnumBuilder<
   E,
   O,
-  VM & { [K in `${N}:trait`]: true } & {
-    [K in `${N}:members`]: Unbound<MembersOf<Tr>, VariantOf<E, N>>;
-  },
+  VM & { [K in `${N}:members`]: Unbound<MembersOf<Tr>, VariantOf<E, N>> },
   M,
   N
 >;
@@ -969,7 +991,7 @@ type VariantTrait<
  * each variant's steps together. Once another variant's step follows, this variant's steps are
  * removed from the chain.
  *
- * The gates come first, `implSeal` then `implCreate`. `impl` (once), `implTrait` and `implAssoc`
+ * The gates come first, `implSeal` then `implCreate`. `impl`, `implTrait` and `implAssoc`
  * follow, and the first of them removes the gates from the chain.
  */
 export type VariantSteps<
@@ -983,6 +1005,23 @@ export type VariantSteps<
   readonly seal: CallBuildFirst;
   readonly create: CallBuildFirst;
   readonly patch: CallBuildFirst;
+  /**
+   * Collects the members taking this variant, which the function returns. Write it any number of times. A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
+   */
+  impl: <G extends CompanionMembers<VariantOf<E, N>>>(
+    fns: (
+      // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
+      supplied: NoInfer<VariantSupplied<E, O, VM, N>>,
+    ) => Unclaimed<E, G, VariantNames<VM, N> | Promised<VariantOf<E, N>>> &
+      Arity<G> &
+      ThisType<undefined>,
+  ) => EnumBuilder<
+    E,
+    O,
+    VM & { [K in `${N}:members`]: Own<G, CompanionMembers<VariantOf<E, N>>> },
+    M,
+    N
+  >;
   implTrait: VariantTrait<E, O, VM, M, N>;
   /**
    * Collects this variant's members that do not take it first: `fromRadius`, a constant. Write it
@@ -992,19 +1031,20 @@ export type VariantSteps<
     fns: (
       // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
       supplied: NoInfer<VariantSupplied<E, O, VM, N>>,
-    ) => Grown<VariantNames<VM, N> | Promised<VariantOf<E, N>>, Unclaimed<E, G>> &
+    ) => Unclaimed<E, G, VariantNames<VM, N> | Promised<VariantOf<E, N>>> &
       LooseArity<G> &
       ThisType<undefined>,
-  ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: G }, M, N>;
-} & ([Extract<S, "impl" | "trait" | "assoc">] extends [never]
-  ? ("seal" extends S
+  ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: Own<G, AssocMembers> }, M, N>;
+} & ("members" extends S
+  ? unknown
+  : ("implSeal" extends S
       ? unknown
       : {
           /**
            * Replaces this variant's seal. It takes the payload with its tag, and the seal it
            * receives brands the payload and copies it.
            */
-          implSeal: "create" extends S
+          implSeal: "implCreate" extends S
             ? (seal: "write `implSeal` before `implCreate`") => EnumBuilder<E, O, VM, M, N>
             : <
                 A extends readonly unknown[] = [
@@ -1016,7 +1056,7 @@ export type VariantSteps<
                 seal: ((...args: A) => R) & NoInfer<CheckedSeal<VariantSealImpl<E, N>, A, R>>,
               ) => EnumBuilder<E, O, VM & { [K in `${N}:seal`]: (...args: A) => R }, M, N>;
         }) &
-      ("create" extends S
+      ("implCreate" extends S
         ? unknown
         : {
             /** Registers a function that creates this variant's payload, as `create`. */
@@ -1039,29 +1079,7 @@ export type VariantSteps<
                 create: Argumentless<SeedFor<E, N>, G>,
               ) => EnumBuilder<E, O, VM & { [K in `${N}:create`]: Unsealed }, M, N>;
             };
-          })
-  : unknown) &
-  ("impl" extends S
-    ? unknown
-    : {
-        /**
-         * Collects the members taking this variant, which the function returns, in one call. A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
-         */
-        impl: <G extends CompanionMembers<VariantOf<E, N>>>(
-          fns: (
-            // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
-            supplied: NoInfer<VariantSupplied<E, O, VM, N>>,
-          ) => Grown<VariantNames<VM, N> | Promised<VariantOf<E, N>>, Unclaimed<E, G>> &
-            Arity<G> &
-            ThisType<undefined>,
-        ) => EnumBuilder<
-          E,
-          O,
-          VM & { [K in `${N}:impl`]: true } & { [K in `${N}:members`]: G },
-          M,
-          N
-        >;
-      });
+          }));
 
 /**
  * What `implTrait` on the union accepts for `Tr`. A trait one variant declares is that variant's
@@ -1084,7 +1102,7 @@ type UnionTakes<E extends AnyEnum, Tr extends AnyTrait, M, Ok> =
  * `.tag` comes first if the enum has a custom tag key. Each variant's steps come next, under its
  * name, written together. Once another variant's step follows, the steps of the variant before it
  * are removed from the chain. Then the enum's, in `Val`'s order: `implSeal` then `implCreate`, and
- * `impl` (once), `implTrait` and `implAssoc` after them. The first of the enum's steps removes the
+ * `impl`, `implTrait` and `implAssoc` after them. The first of the enum's steps removes the
  * variants' steps from the chain.
  */
 // The variants come before the enum because the enum's seal passes the payload to theirs, so its
@@ -1114,14 +1132,15 @@ export type EnumBuilder<
       readonly [
         N in keyof VariantsOf<E> as [N] extends [L]
           ? N
-          : [VariantTaken<VM, N & string>] extends [never]
+          : [Extract<keyof VM, `${N & string}:${string}`>] extends [never]
             ? N
             : never
       ]: VariantSteps<E, O, VM, M, N & string>;
     }
   : unknown) &
-  ([Extract<D, "impl" | "implTrait" | "implAssoc">] extends [never]
-    ? ("implSeal" extends D
+  ("members" extends D
+    ? unknown
+    : ("implSeal" extends D
         ? unknown
         : {
             /**
@@ -1182,27 +1201,24 @@ export type EnumBuilder<
                   D | "implCreate"
                 >;
               };
-            })
-    : unknown) &
-  ("impl" extends D
-    ? unknown
-    : {
-        /**
-         * Collects the members taking the union, which the function returns, in one call.
-         *
-         * The function receives `seal`, and `create` where `.implCreate` registered one. A member
-         * reaching the companion for anything else (`match`, a variant or a sibling) references it
-         * and annotates its return type.
-         *
-         * `match`, `[Tag].match` and a member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
-         */
-        impl: <G extends UnionMembers<E>>(
-          fns: (
-            // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
-            supplied: NoInfer<EnumSeal<E, VM, F> & EnumCreate<E, VM, F, C>>,
-          ) => Grown<keyof A, Unclaimed<E, G>> & Arity<G> & ThisType<undefined>,
-        ) => EnumBuilder<E, O, VM, M & G, L, F, C, D | "impl", A>;
-      }) & {
+            })) & {
+    /**
+     * Collects the members taking the union, which the function returns. Write it any number
+     * of times.
+     *
+     * The function receives `seal`, `create` where `.implCreate` registered one, and the
+     * members that the enum's earlier steps registered. A member reaching the companion for
+     * anything else (`match`, a variant or a member of the same call) references it and
+     * annotates its return type.
+     *
+     * `match`, `[Tag].match` and a member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
+     */
+    impl: <G extends UnionMembers<E>>(
+      fns: (
+        // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
+        supplied: NoInfer<EnumSupplied<E, VM, M, F, C, A>>,
+      ) => Unclaimed<E, G, keyof M | keyof A> & Arity<G> & ThisType<undefined>,
+    ) => EnumBuilder<E, O, VM, M & Own<G, CompanionMembers<E>>, L, F, C, D | "members", A>;
     /**
      * Collects the members that do not take the union first: `parse`, `fromArgs`, a constant.
      * Write it any number of times. See `Val`'s `implAssoc`.
@@ -1213,17 +1229,17 @@ export type EnumBuilder<
     implAssoc: <G extends UnionAssoc<E>>(
       fns: (
         // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
-        supplied: NoInfer<EnumSeal<E, VM, F> & EnumCreate<E, VM, F, C>>,
-      ) => Grown<keyof M | keyof A, Unclaimed<E, G>> & LooseArity<G> & ThisType<undefined>,
-    ) => EnumBuilder<E, O, VM, M, L, F, C, D | "implAssoc", A & G>;
+        supplied: NoInfer<EnumSupplied<E, VM, M, F, C, A>>,
+      ) => Unclaimed<E, G, keyof M | keyof A> & LooseArity<G> & ThisType<undefined>,
+    ) => EnumBuilder<E, O, VM, M, L, F, C, D | "members", A & Own<G, AssocMembers>>;
     /**
      * Implements a trait the enum declares. The implementation takes the union, so a member that
      * differs per variant is a `match` inside it.
      */
     implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, E>>(
       trait: UnionTakes<E, Tr, M & A, Complete<Tr, G>>,
-      ...impl: Passes<Tr, G, I, EnumSeal<E, VM, F> & EnumCreate<E, VM, F, C>>
-    ) => EnumBuilder<E, O, VM, M & Unbound<MembersOf<Tr>, E>, L, F, C, D | "implTrait", A>;
+      ...impl: Passes<Tr, G, I, EnumSupplied<E, VM, M, F, C, A>>
+    ) => EnumBuilder<E, O, VM, M & Unbound<MembersOf<Tr>, E>, L, F, C, D | "members", A>;
   };
 
 /** Where the chain starts: a tag of its own is named first, since the builder writes it. */
@@ -1278,7 +1294,7 @@ const resolving = (
       },
     });
   return new Proxy(
-    { ...own, ...members },
+    { ...members, ...own },
     {
       get: (target, key) =>
         Object.hasOwn(target, key)
@@ -1349,7 +1365,7 @@ const frame = (tag: string, name: string, registered: Registered): object => {
  * throws where the chain is.
  */
 const assemble = (tag: string, variants: Variants, own: Registered): object => {
-  const { seal, create, noseal, members, traits = [], assoc } = own;
+  const { seal, create, noseal } = own;
   // Remembered for the allocation, not for identity: a frame built twice behaves the same, and
   // rebuilding one on every read would make a fresh closure per member per access.
   const frames = new Map<string, unknown>();
@@ -1393,20 +1409,10 @@ const assemble = (tag: string, variants: Variants, own: Registered): object => {
     }),
     [Tag]: { match: matchTag, key: tag },
   };
-  // The trait's own members and the enum's, merged the way `val.ts` merges them.
-  const implemented = Object.assign(
-    {},
-    ...traits.map(([trait, fns]) => ({ ...trait[Shared], ...fns?.(gates) })),
-  ) as Record<string, unknown>;
-  gates[Traits] = implemented;
-  const trait = traits[0]?.[0];
-  if (trait) gates["dyn"] = (value: unknown) => trait[Traits](gates, value);
-  return resolving(
-    gates,
-    at,
-    // Last, as the proxy read them first: the declaration keeps a trait member off `match`.
-    { ...createMembers({ ...members?.(gates), ...implemented }), ...associated(assoc, gates) },
-  );
+  // A copy, so that `resolving` wraps the gates alone.
+  const members = { ...gates };
+  register(own as Steps, gates, members);
+  return resolving(gates, at, members);
 };
 
 // The key is the error message. For a union of enums, the checker reports the key as missing.
