@@ -548,9 +548,59 @@ not touch would lose their identity.
 
 `patch` passes the payload back to the seal (§6.8), so a wire-format decoder in the seal breaks the moment a value is derived from another value. The check rejects `unknown` and `{}`. `Record<string, unknown>` is wide enough for a schema library.
 
-**`object` is rejected too, 2026-11-18** (user). `Object.entries` of an `object` resolves to lib's overload `entries(o: {}): [string, any][]`, so a value the seal reads is `any` and needs no check to use. From a `Record<string, unknown>` it is `unknown`. `CheckedSeal` in both `val.ts` and `enum.ts` rejects a parameter that accepts every `object` and reads each value as `any` (`ReadsAny`). That covers `Record<string, any>` as well. The message recommends `Record<string, unknown>`. The check is guidance, not a guarantee (user, 2026-11-18). `any` written as a type is outside the guarantees, and so are the types Valof does not declare, such as lib's `Object.entries` (§1). The check closes neither hole. A seal that takes `Record<string, unknown>` can still cast a value to `any`, and the check reads only the parameter's type. It steers a seal toward `Record<string, unknown>` because the check is cheap, as §1 has the types reject `any` written as a type where that is cheap. A type-literal parameter whose keys are all optional passes, the subset form this section advises against. An interface parameter whose keys are all optional was rejected until 2026-12-24 (below). Accepting every `object` alone was the first version of the check, with an exemption for a payload that every `object` fits. The exemption applied to a `Val.Record`, so its seal could take `object`. It never applied to an empty payload, whose seed is `EmptyField | AnyVal`. The cost is that a Val's public `seal` rejects a value typed by an interface. A value from `JSON.parse` is `any`, which `seal` accepts, so the cost affects only a caller that holds an interface-typed value. The fallback was a lint rule, in case the types could not distinguish `object` from `Record<string, unknown>` (user). `[object] extends [P]` distinguishes them, so no rule is needed.
+**`object` is rejected too, 2026-11-18** (user). `Object.entries` of an `object` resolves to lib's overload `entries(o: {}): [string, any][]`, so a value the seal reads is `any` and needs no check to use. From a `Record<string, unknown>` it is `unknown`. `CheckedSeal` in both `val.ts` and `enum.ts` rejects a parameter that accepts every `object` (`ReadsAny`). That covers `Record<string, any>` as well. The message recommends `Record<string, unknown>`. The check is guidance, not a guarantee (user, 2026-11-18). `any` written as a type is outside the guarantees, and so are the types Valof does not declare, such as lib's `Object.entries` (§1). The check closes neither hole. A seal that takes `Record<string, unknown>` can still cast a value to `any`, and the check reads only the parameter's type. It steers a seal toward `Record<string, unknown>` because the check is cheap, as §1 has the types reject `any` written as a type where that is cheap. The payload of a `Val.Record` with literal keys accepted every `object` too, but read each value as the record's value type, so a seal typed by that payload passed. A parameter with an optional key has been rejected since 2026-12-24 (below). The first version of the check had an exemption for a payload that every `object` fits. The exemption applied to a `Val.Record`, so its seal could take `object`. It never applied to an empty payload, whose seed is `EmptyField | AnyVal`. The cost is that a Val's public `seal` rejects a value typed by an interface. A value from `JSON.parse` is `any`, which `seal` accepts, so the cost affects only a caller that holds an interface-typed value. The fallback was a lint rule, in case the types could not distinguish `object` from `Record<string, unknown>` (user). `[object] extends [P]` distinguishes them, so no rule is needed.
 
-**An interface whose keys are all optional passes, 2026-12-24** (user, overturning 2026-11-18). An interface has no implicit index signature, so `ReadsAny` took `interface Point { x?: number; y?: number }` for `object`. The message recommended `Record<string, unknown>`, so that each value reads as `unknown`, although the interface already gives each value a type. On 2026-11-18 the check was left as it was, because no use was known to need that form. A `Val.Record` with literal keys needed it, since its payload had only optional keys. Such a record is a type error since 2026-12-24 (§3). Where a parameter fits no index signature, `ReadsAny` now rejects it only if it has no keys, as with `object`. It checks each member of a union on its own, because `keyof` of a union keeps only the shared keys. `Horizontal | Vertical`, two such interfaces with no shared key, passes, and `Horizontal | object` is rejected. Cost: core 13,970 → 13,979 instantiations.
+**Withdrawn 2026-12-24: accept an interface whose keys are all optional.** An interface has no implicit index signature, so `ReadsAny` takes `interface Point { x?: number; y?: number }` for `object`. For part of one day `ReadsAny` accepted such an interface, because the payload of a `Val.Record` with literal keys had only optional keys. No payload has an optional key now, and the check below rejects the interface. `ReadsAny` is `[object] extends [P]` alone since then, because no payload's own type accepts every `object`.
+
+**An optional key in the parameter is rejected, 2026-12-24** (user). §3.5 "Every key is required" rejects one in a payload, and the same reason applies here. A variable typed without the key fits the parameter and hides a value there:
+
+```ts
+const Shop = Val.companion<Shop>()
+  .implSeal((v: { name: string; home?: City | undefined }, seal) =>
+    seal({ name: v.name, home: v.home }),
+  )
+  .build();
+const full = { name: "s", home: { name: "" } };
+const narrow: { name: string } = full;
+Shop.seal(narrow); // accepted before, though City.seal rejects { name: "" }
+```
+
+`HidesKey` compares the parameter with `AllRequired`, the same type with every key required, and rejects a parameter that is not assignable to it. A type alias and an interface get the same answer. The message is the payload's, "a key cannot be optional; write `k: T | undefined`". `HidesKey` runs before `ReadsAny`, whose message would recommend `Record<string, unknown>` for an interface whose keys are all optional.
+
+- **Nested objects are checked too.** A nested key hides a value the same way. The walk stops at a Val, whose own seal checked it
+- **A record needs no exemption.** Its payload has an index signature and no optional key
+- **A key typed `?: never` is exempt.** An enum's payload excludes the other variants' fields with it, and a nested object excludes a Val with it
+- **An index signature is not an optional key.** `Record<string, unknown>` and `{ name: string; [key: string]: unknown }` pass, because `AllRequired` leaves an index signature as it is. A value hidden there reads as `unknown`
+- **An array is checked by its element type, not mapped by its keys.** With `{ [I in keyof P]: … }` over an array, `Json = string | Json[]` recurses without end (TS2589), and an interface that extends `ReadonlyArray` is rejected (type-hunt)
+- **An optional tuple element passes.** A tuple's length is part of its type, so a longer tuple is not assignable to a shorter one, and nothing is hidden
+
+**What still passes.** Each line below is accepted (type-hunt):
+
+```ts
+// Payload: { at: { a: string; b: string | undefined } }
+at.implSeal((v: { at: { a: string } | { a: string; b?: string | undefined } }) => v);
+// Payload: { a: City; b: City | undefined }
+two.implSeal((v: Readonly<Record<string, City | undefined>>) => v["b"]);
+// Payload: { home: City }
+home.implSeal((v: { home: City & { x?: string } }) => v.home.x);
+// Payload: { name: string }
+name.implSeal(<T extends { name: string; nick?: string }>(v: T) => v.nick);
+// Payload: { tags: { q: string | undefined }[] }
+tagged.implSeal((v: { tags: Iterable<{ q?: string | undefined }> }) => v.tags);
+```
+
+- **A nested union where one member fits another.** Each member of the parameter itself is compared on its own, but a nested union is compared whole. A payload holds no union of objects (§3.6), so only a parameter written wider than the payload has one
+- **An index signature whose values are not `unknown`.** A variable typed `{ a: City }` fits and hides `b`
+- **A Val intersected with an optional key.** The walk stops at a Val. Walking into Vals adds about 1,000 instantiations to core
+- **A generic seal.** TypeScript infers `T` as the payload, so the check does not read the constraint of `T`
+- **A key reached only through a method's return.** The walk does not read what a function returns
+- **The payload constraint of `createPlugin`.** §9 has the example and a fix
+
+**Rejected: collect the optional keys through a mapped type indexed by its keys.** With an index signature, the lookup returns the signature's type and loses the named keys, so `{ name?: string; [key: string]: unknown }` would pass. On an interface that references itself, the mapped type is circular (TS2615), and `HidesKey` is not.
+
+**Rejected: check the top level alone.** It leaves the nested hole open, and saved only 61 instantiations.
+
+Cost: core 14,035 → 14,270, enum 64,665 → 65,383, plugin 65,146 → 65,646 instantiations, `index.d.ts` 152.18 → 152.78 kB. The core budget goes from 14,100 to 14,300. Skipping the check where the parameter is the payload itself was tried to save instantiations, and raised the count.
 
 A Val whose payload is itself a `string` (`Val<"Email", string>`) is exempt. The types have no way to tell the payload from the wire format.
 

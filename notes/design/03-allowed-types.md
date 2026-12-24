@@ -272,7 +272,7 @@ const narrow: { name: string } = full;
 Shop.seal(narrow); // home is typed City, and City.seal never ran
 ```
 
-A required key cannot be left out of the static type, so no key can be hidden from the seal. Every field's value is checked against its type.
+A required key cannot be left out of the static type, so no key can be hidden from the seal. Every field's value is checked against its type. Since 2026-12-24, the parameter of a custom seal cannot have an optional key either (§6.7).
 
 - **A key holding `undefined` is better than a type that does not match the value.** `Object.keys` lists the key and `in` finds it, which matches
   the type. With the key absent, `"k" in v` would narrow to `never` on the branch the runtime takes (user, 2026-11-17)
