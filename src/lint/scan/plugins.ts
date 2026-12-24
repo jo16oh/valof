@@ -136,9 +136,12 @@ function override(
       return either(override(second, names, before), override(third ?? second, names, before));
   }
   if (node.type === "LogicalExpression") {
-    const [, second] = node.children;
+    const [first, second] = node.children;
+    if (!first || !second) return before;
     // `short && { … }` adds its right side or nothing.
-    if (second) return either(before, override(second, names, before));
+    const left = node.operator === "&&" ? before : override(first, names, before);
+
+    return either(left, override(second, names, before));
   }
 
   return { at: undefined, spread: true };
