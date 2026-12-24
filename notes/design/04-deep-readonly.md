@@ -318,7 +318,7 @@ This gives a guideline.
 
 Users know at design time whether they will update a value, so this is a line they can draw.
 
-This is **not a recommendation for custom seals**. `SealImpl` enforces in the types that "a seal takes the payload, not a wire format", so the split happens before the seal, and rewriting the seal changes neither where copies happen nor how many. The lever is the modeling.
+This is **not a recommendation for custom seals**. The types require that a seal takes the payload, not a wire format (§6.7), so the split happens before the seal, and rewriting the seal changes neither where copies happen nor how many. The lever is the modeling.
 
 ### Sealing nested Vals is enforced by types (except the `PayloadOf` hole)
 
