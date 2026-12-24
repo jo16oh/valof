@@ -1934,7 +1934,7 @@ const adopt = <T>(value: T): T => {
 
   if (development) {
     const active = new WeakSet<object>();
-    const done = new WeakSet<object>();
+    const done = new Set<object>();
     const visit = (node: unknown): void => {
       if (!isObject(node) || Owned.has(node) || done.has(node)) return;
       if (active.has(node)) throw new TypeError("a Val payload cannot contain a cycle");
@@ -1948,19 +1948,23 @@ const adopt = <T>(value: T): T => {
           }
           visit(descriptor.value);
         }
-        if (Object.isExtensible(node)) {
-          // oxlint-disable-next-line no-new -- the new instance is `node`, now marked
-          new Owned(node);
-          // oxlint-disable-next-line no-new -- the new instance is `node`, now marked
-          if (node === value) new Root(node);
-        }
-        Object.freeze(node);
         done.add(node);
       } finally {
         active.delete(node);
       }
     };
     visit(value);
+
+    // Runs only once the whole graph is checked, so a rejected payload is left as it was.
+    for (const node of done) {
+      if (Object.isExtensible(node)) {
+        // oxlint-disable-next-line no-new -- the new instance is `node`, now marked
+        new Owned(node);
+        // oxlint-disable-next-line no-new -- the new instance is `node`, now marked
+        if (node === value) new Root(node);
+      }
+      Object.freeze(node);
+    }
   }
 
   // A non-extensible payload cannot carry a mark, so `own` copies it once, and derivations share
