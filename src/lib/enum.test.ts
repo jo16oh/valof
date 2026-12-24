@@ -673,8 +673,10 @@ describe("implAssoc", () => {
 
     test("closes the variants' steps and the gates", () => {
       const assoc = Enum.companion<Shape>().implAssoc(() => ({ sides: () => 4 }));
+      const plugged = Enum.companion<Shape>().use((b) => b.impl(() => ({ tag: (s) => s._tag })));
       for (const step of ["Circle", "implSeal", "implCreate"] as const) {
         expectTypeOf(assoc).not.toHaveProperty(step);
+        expectTypeOf(plugged).not.toHaveProperty(step);
       }
     });
 
@@ -1851,6 +1853,11 @@ describe("a variant's seal", () => {
     const lone = Enum.companion<Lone>();
     type Longer = { _tag: "A"; m: { x: 1; y?: 1 } } | { _tag: "B"; n: 1 };
     expectTypeOf<Parameters<typeof lone.implSeal<[Longer], unknown>>[0]>().toExtend<Refused>();
+
+    // @ts-expect-error a plugin's seal is checked too
+    builder.use((s) => s.implSeal((money: unknown, seal) => seal(money as never)));
+    // @ts-expect-error same, on a variant
+    builder.Cash.use((s) => s.implSeal((cash: unknown, seal) => seal(cash as never)));
 
     builder.Cash.implSeal((cash: Cash, seal) => seal(cash));
     // oxlint-disable-next-line no-explicit-any -- the case under test
