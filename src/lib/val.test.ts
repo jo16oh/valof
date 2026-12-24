@@ -2641,7 +2641,7 @@ describe("Val.Record", () => {
     expectTypeOf<Counts["missing"]>().toEqualTypeOf<number | undefined>();
     Val.Record.companion<Prefixed>().implSeal((prefixed, seal) => {
       // @ts-expect-error `values` would read it as a number
-      seal({ ...prefixed, "x-extra": undefined });
+      seal([["x-extra", undefined]]);
       return seal(prefixed);
     });
   });
@@ -2822,6 +2822,135 @@ describe("Val.Record", () => {
     const ranks = Val.Record.companion<Ranks>().build().fromEntries([]);
     // @ts-expect-error a plain string is not an ArticleId
     expect(ranks["x"]).toBeUndefined();
+  });
+
+  test("a seal passes a key Val's keys on as it received them, or as entries it sealed", () => {
+    type Email = Val<"RecordEmail", string>;
+    const Email = Val.companion<Email>()
+      .implSeal((text, seal) => (text.includes("@") ? seal(text) : undefined))
+      .build();
+    type Ranks = Val.Record<"RecordSealedRanks", { [key: Email]: number }>;
+    const ranks = Val.Record.companion<Ranks>();
+
+    const Normalized = ranks
+      .implSeal((input, seal) => {
+        const entries: [Email, number][] = [];
+        for (const [key, value] of Object.entries(input)) {
+          const email = Email.seal(key.toLowerCase());
+          if (!email) return undefined;
+          entries.push([email, value]);
+        }
+        return seal(entries);
+      })
+      .build();
+    expect(Normalized.fromEntries([[Val.of<Email>("A@x"), 1]])).toEqual({ "a@x": 1 });
+    expect(Normalized.fromEntries([[Val.of<Email>("a"), 1]])).toBeUndefined();
+    expect(
+      ranks
+        .implSeal((_, seal) => seal(new Map()))
+        .build()
+        .fromEntries([]),
+    ).toEqual({});
+
+    ranks.implSeal((received, seal) => {
+      // Read as the values the record holds, not as `any`.
+      expectTypeOf(Object.entries(received)).toEqualTypeOf<[string, number][]>();
+      expectTypeOf(Object.values(received)).toEqualTypeOf<number[]>();
+      return seal(received);
+    });
+    ranks.implSeal((received: SeedOf<Ranks>, seal) => seal(received));
+    ranks.implSeal((_, seal) => seal({}));
+    ranks.implSeal((_, seal) => seal(Val.Record.companion<Ranks>().build().fromEntries([])));
+
+    const raw: Record<string, number> = { a: 1 };
+    // TypeScript lets a plain string key through here.
+    const typed: Record<Email, number> = raw;
+    ranks.implSeal((received, seal) => {
+      // @ts-expect-error `Email.seal` did not run on the keys
+      seal(raw);
+      // @ts-expect-error a `Record<Email, number>` may hold keys that `Email.seal` did not check
+      seal(typed);
+      // @ts-expect-error `Email.seal` did not run on the key the spread adds
+      // oxlint-disable-next-line typescript/no-misused-spread -- the case under test
+      seal({ ...received, a: 1 });
+      // @ts-expect-error `Email.seal` did not run on the entry's key
+      seal([["a", 1]]);
+      return seal(received);
+    });
+  });
+
+  test("a seal passes keys that match a pattern on as it received them, or as entries", () => {
+    type Header = `x-${string}`;
+    type Headers = Val.Record<"RecordSealedHeaders", { [key: Header]: number }>;
+    const headers = Val.Record.companion<Headers>();
+
+    const Lowered = headers
+      .implSeal((received, seal) =>
+        seal(Object.entries(received).map(([key, n]) => [key.toLowerCase() as Header, n] as const)),
+      )
+      .build();
+    expect(Lowered.fromEntries([["x-A", 1]])).toEqual({ "x-a": 1 });
+
+    const strings = { z: "s" };
+    // TypeScript compares no value here, because `z` does not match the pattern.
+    const typed: Record<Header, number> = strings;
+    headers.implSeal((received, seal) => {
+      // @ts-expect-error `z` does not match the pattern
+      seal(strings);
+      // @ts-expect-error a `Record<Header, number>` may hold keys that do not match
+      seal(typed);
+      // @ts-expect-error a spread may add keys that do not match
+      // oxlint-disable-next-line typescript/no-misused-spread -- the case under test
+      seal({ ...received, ...strings });
+      return seal(received);
+    });
+  });
+
+  test("a seal of a record keyed by a Val beside a pattern takes entries, or what it received", () => {
+    type Pair = Val.Record<"RecordSealedPair", { [key: `x-${string}` | ArticleId]: number }>;
+    Val.Record.companion<Pair>().implSeal((received, seal) => {
+      // @ts-expect-error a plain object may hold keys the Val did not seal
+      seal({ "x-a": 1 });
+      seal([
+        ["x-a", 1],
+        [Val.of<ArticleId>("a"), 1],
+      ]);
+      return seal(received);
+    });
+  });
+
+  test("a seal takes no payload whose keys another Val sealed, and reads one deep-readonly", () => {
+    type First = Val<"RecordFirstKey", string>;
+    type Second = Val<"RecordSecondKey", string>;
+    type Lists = Val.Record<"RecordFirst", { [key: First]: { a: number[] } }>;
+    type Others = Val.Record<"RecordSecond", { [key: Second]: { a: number[] } }>;
+    Val.Record.companion<Lists>().implSeal((lists, seal) => {
+      // @ts-expect-error the payload is read-only at every depth
+      Object.values(lists)[0]?.a.push(1);
+      // @ts-expect-error `Second`'s seal ran on the keys, not `First`'s
+      return seal({} as SeedOf<Others>);
+    });
+  });
+
+  test("a seal of a record with string keys takes entries too", () => {
+    const Half = Val.Record.companion<Prices>()
+      .implSeal((prices, seal) => seal(Object.entries(prices).slice(0, 1)))
+      .build();
+    expect(
+      Half.fromEntries([
+        ["apple", apple],
+        ["fig", fig],
+      ]),
+    ).toEqual({ apple });
+  });
+
+  test("a seal of a record keyed by a Val beside `string` takes any object of its values", () => {
+    type Either = Val.Record<"RecordSealedEither", { [key: string | ArticleId]: number }>;
+    const counts: Record<string, number> = { a: 1 };
+    const Either = Val.Record.companion<Either>()
+      .implSeal((_, seal) => seal(counts))
+      .build();
+    expect(Either.fromEntries([])).toEqual({ a: 1 });
   });
 
   test("`set` compares with `Object.is`", () => {
