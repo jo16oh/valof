@@ -33,6 +33,7 @@ export const DetachedVariant = registered(Rules.DetachedVariant);
 export const UnnecessaryAlias = registered(Rules.UnnecessaryAlias);
 export const BrandMismatch = registered(Rules.BrandMismatch);
 export const BypassedCompanion = registered(Rules.BypassedCompanion);
+export const ChangedPayloadInSeal = registered(Rules.ChangedPayloadInSeal);
 export const CompanionMismatch = registered(Rules.CompanionMismatch);
 export const DuplicateBrand = registered(Rules.DuplicateBrand);
 export const VagueDisable = registered(Rules.VagueDisable);

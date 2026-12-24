@@ -11,7 +11,7 @@ const Named = Trait.companion<Named>()
 type User = Val<"User", Record<never, never>, Named>;
 const User = Val.companion<User>()
   .implSeal((user, seal) => {
-    const name = user.name.trim();
+    const name = user.name;
     return seal({ name });
   })
   .implTrait(Named, function () {

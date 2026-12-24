@@ -1,6 +1,10 @@
 import { expect, test } from "vite-plus/test";
 
-import { fixtures, OverriddenFieldInPlugin } from "../integration-tests/support.ts";
+import {
+  ChangedPayloadInSeal,
+  fixtures,
+  OverriddenFieldInPlugin,
+} from "../integration-tests/support.ts";
 
 const { files, lint, messages } = fixtures(import.meta.url);
 
@@ -53,7 +57,7 @@ test("reports in a function that takes the steps of a type parameter", async () 
 });
 
 test("spares a payload spread last, an object not sealed, and a plugin that knows its Val", async () => {
-  expect(await lint("spared")).toEqual([]);
+  expect(await lint("spared", { skip: [ChangedPayloadInSeal] })).toEqual([]);
 });
 
 test("reports in a later step, but not what goes to a member that an earlier step registered", async () => {
