@@ -107,6 +107,12 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       inside.type === "TSArrayType"
     )
       return inside;
+    // A plugin's state, `Val.BuilderState & { val: … }`, which no Val or Trait can replace.
+    if (
+      inside.type === "TSIntersectionType" &&
+      inside.types.some((one) => isBuilderState(one, bound))
+    )
+      return undefined;
     const name = nameOf(inside, bound);
     if (name && VALOF.has(name)) return undefined;
     if (name && DATA.has(name)) return inside;
@@ -267,6 +273,21 @@ function nameOf(node: Node, bound: Bindings): string | undefined {
     VALOF.has(right.name)
     ? right.name
     : undefined;
+}
+
+/** Whether a type is `Val.BuilderState`, or `valof.Val.BuilderState` through a namespace import. */
+function isBuilderState(node: Node, bound: Bindings): boolean {
+  const inside = unparenthesized(node);
+  if (inside?.type !== "TSTypeReference" || inside.typeName.type !== "TSQualifiedName")
+    return false;
+  const { left, right } = inside.typeName;
+  const val = left.type === "TSQualifiedName" ? left.right : left;
+  return (
+    val.type === "Identifier" &&
+    right.type === "Identifier" &&
+    right.name === "BuilderState" &&
+    Bindings.originalName(bound, val.name) === "Val"
+  );
 }
 
 /** The node itself, with parentheses and `readonly` unwrapped, which add no shape of their own. */
