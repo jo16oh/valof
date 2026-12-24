@@ -11,7 +11,7 @@ export { recordCompanion as companion } from "../val.ts";
  */
 export type From<
   B extends OneLiteral<B, "a Val's brand must be one string literal">,
-  R extends Readonly<Record<string, unknown>> & CheckedRecord<R>,
+  R extends CheckedRecord<R>,
   // Not built through `ValRecord`, because TypeScript cannot check `keyof R` against its key
   // constraint.
 > = UncheckedVal<B, RecordOf<keyof R & string, R[keyof R]>>;

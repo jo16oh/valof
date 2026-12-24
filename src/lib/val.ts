@@ -144,14 +144,21 @@ export type ValRecord<
 export type CheckedRecord<R> = [R] extends [infer X]
   ? IsUnion<X> extends true
     ? Invalid<"a record is declared from one record type, not a union">
-    : HasIndexAlone<X> extends true
-      ? // TypeScript has dropped the value under a key Val that holds a literal.
-        unknown extends RecordKey<keyof X & string>
-        ? [Narrower<X>] extends [never]
-          ? RecordValue<X[keyof X]>
-          : Invalid<"a record has one value type; declare `From` with index signatures of the same value type">
-        : RecordKey<keyof X & string>
-      : Invalid<"declare `From` with a record type whose string keys are an index signature; for listed keys, declare a Val">
+    : // `keyof` hides a call signature, as in `{ (): void; [key: string]: number }`, and the
+      // brand of a Val or a Trait.
+      // oxlint-disable-next-line no-unsafe-function-type
+      [X] extends [Function]
+      ? Invalid<"functions are not allowed">
+      : [X] extends [AnyVal | AnyTrait | AnyImpl]
+        ? Invalid<"a record is declared from a record type, not a Val or a Trait">
+        : HasIndexAlone<X> extends true
+          ? // TypeScript has dropped the value under a key Val that holds a literal.
+            unknown extends RecordKey<keyof X & string>
+            ? [Narrower<X>] extends [never]
+              ? RecordValue<X[keyof X]>
+              : Invalid<"a record has one value type; declare `From` with index signatures of the same value type">
+            : RecordKey<keyof X & string>
+          : Invalid<"declare `From` with a record type whose string keys are an index signature; for listed keys, declare a Val">
   : never;
 
 // `keyof` hides a listed key that an index signature beside it matches, so `ListedKeys` reads those.
