@@ -1,4 +1,4 @@
-import { createPlugin, type Val } from "valof";
+import { createPlugin, Trait, Val, type Self } from "valof";
 
 type Named = { readonly name: string };
 
@@ -18,3 +18,14 @@ export const own = createPlugin<Named>()((b) =>
       emptied: (v: Named) => supplied.set(v as never, { ...v, name: "" }),
     })),
 );
+
+type Sets = Trait<"Sets", { name: string }, { set: (self: Self, to: Named) => unknown }>;
+const Sets = Trait.companion<Sets>().build();
+type User = Val<"User", Record<never, never>, Sets>;
+export const User = Val.companion<User>()
+  .use(<S extends Val.BuilderState & { val: User; payload: Named; kind: "val" }>(b: Val.Steps<S>) =>
+    b
+      .implTrait(Sets, () => ({ set: (_self, to) => to }))
+      .impl(({ set }) => ({ cleared: (self) => set(self, { ...self, name: "" }) })),
+  )
+  .build();

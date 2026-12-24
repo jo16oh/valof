@@ -40,9 +40,9 @@ export const Shape = Enum.companion<Shape>()
 type Coin = Val<"Coin", Record<never, never>, Loud>;
 const other = { kept: () => 1, spared: () => 2 };
 export const Coin = Val.companion<Coin>()
-  .impl(() => ({ rested: (c) => c.name, voiced: (c) => c.name, kept: (_c) => 1, spared: (_c) => 2 }))
+  .impl(() => ({ rested: (c) => c.name, beside: (c) => c.name, voiced: (c) => c.name, kept: (_c) => 1, spared: (_c) => 2 }))
   .implTrait(Loud, ({ voiced }) => ({ hum: (c) => voiced(c) }))
-  .impl(({ seal, ...rest }) => ({ again: (c) => rest.rested(seal(c)) }))
+  .impl(({ beside, ...rest }) => ({ again: (c) => rest.rested(c) + beside(c) }))
   // A read off another object is not one of the member.
   .implAssoc((supplied) => ({
     elsewhere: () => {
