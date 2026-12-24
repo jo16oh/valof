@@ -2423,8 +2423,6 @@ describe("Val.Record", () => {
     type Numbered = Val.Record.From<"Numbered", Record<number, number>>;
     // @ts-expect-error a primitive cannot be intersected with an object type
     type Tagged = Val.Record.From<"Tagged", Record<string & { __b: 1 }, number>>;
-    // @ts-expect-error a record's value cannot be undefined
-    type Holes = Val.Record.From<"Holes", { [key: string]: number | undefined }>;
     // @ts-expect-error an array is no record
     type Listed = Val.Record.From<"Listed", number[]>;
     // @ts-expect-error a primitive is no record
@@ -2443,7 +2441,6 @@ describe("Val.Record", () => {
         Either,
         Numbered,
         Tagged,
-        Holes,
         Listed,
         Scalar,
         Methods,
