@@ -2426,6 +2426,54 @@ describe("Val.Record", () => {
     expectTypeOf<Tally>().toEqualTypeOf<Val.Record<"Tally", string, number>>();
   });
 
+  test("`From` takes an interface keyed by a pattern or a Val", () => {
+    interface Headers {
+      [key: `x-${string}`]: string;
+    }
+    type Sent = Val.Record.From<"Sent", Headers>;
+    expectTypeOf<Sent>().toEqualTypeOf<Val.Record<"Sent", `x-${string}`, string>>();
+
+    interface ByArticle {
+      [key: ArticleId]: number;
+    }
+    type Views = Val.Record.From<"Views", ByArticle>;
+    expectTypeOf<Views>().toEqualTypeOf<Val.Record<"Views", ArticleId, number>>();
+  });
+
+  test("`From` rejects a function that has an index signature", () => {
+    interface Callable {
+      [key: `x-${string}`]: string;
+      (): void;
+    }
+    // @ts-expect-error a record would drop the call signature
+    type Called = Val.Record.From<"Called", Callable>;
+    interface Newable {
+      [key: string]: string;
+      new (): object;
+    }
+    // @ts-expect-error or the construct signature
+    type Built = Val.Record.From<"Built", Newable>;
+    expectTypeOf<[Called, Built]>().not.toBeNever();
+    expectTypeOf<CheckedRecord<Callable>>().toEqualTypeOf<Invalid<"functions are not allowed">>();
+  });
+
+  test("`From` rejects a Val or a Trait, alone or beside an index signature", () => {
+    type Headers = { [key: `x-${string}`]: string };
+    type Sized = Trait<"Sized", { size: number }>;
+    // @ts-expect-error the record would drop the trait
+    type Traited = Val.Record.From<"Traited", Headers & Sized>;
+    type Nothing = Val<"Nothing", Record<never, never>>;
+    // @ts-expect-error or the brand
+    type Branded = Val.Record.From<"Branded", Headers & Nothing>;
+    type Marker = Trait<"Marker", Record<never, never>>;
+    // @ts-expect-error or an `Impl`, even of a trait with no field
+    type Implemented = Val.Record.From<"Implemented", Headers & Impl<Marker>>;
+    expectTypeOf<[Traited, Branded, Implemented]>().not.toBeNever();
+    expectTypeOf<CheckedRecord<Val.Record<"Inner", `x-${string}`, string>>>().toEqualTypeOf<
+      Invalid<"a record is declared from a record type, not a Val or a Trait">
+    >();
+  });
+
   test("`From` rejects a record type that does not say what every entry holds", () => {
     // @ts-expect-error listed keys are no index signature
     type Sizes = Val.Record.From<"Sizes", { s: number; l: number }>;
@@ -2463,6 +2511,14 @@ describe("Val.Record", () => {
     type Scalar = Val.Record.From<"Scalar", string>;
     // @ts-expect-error the value is checked as `Val.Record`'s is
     type Methods = Val.Record.From<"Methods", { [key: string]: () => void }>;
+    interface Headers {
+      [key: `x-${string}`]: string;
+    }
+    interface Extended extends Headers {
+      host: string;
+    }
+    // @ts-expect-error a listed key beside an inherited index signature
+    type Inherited = Val.Record.From<"Inherited", Extended>;
     // @ts-expect-error the brand is one string literal
     type Branded = Val.Record.From<string, { [key: string]: number }>;
     expectTypeOf<
@@ -2484,6 +2540,7 @@ describe("Val.Record", () => {
         Listed,
         Scalar,
         Methods,
+        Inherited,
         Branded,
       ]
     >().not.toBeNever();
