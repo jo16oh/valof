@@ -146,7 +146,7 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `E[Tag].match(handlers)(tag)`                         | the same, with the tag last                                                                                                                  |
 | `E[Tag].key`                                          | the tag field's name                                                                                                                         |
 | `E.seal(payload)`                                     | builds the variant that the payload's tag selects. Removed by `PrivateSeal`                                                                  |
-| `E.create(...args)`                                   | creates a payload with the function registered with `.implCreate(f)`, then passes it to `E.seal`                                             |
+| `E.create(...args)`                                   | creates a payload with the function registered with `.implCreate(f)`, then passes it to `E.seal`. Removed by `PrivateCreate`                 |
 | `E.[member](first, ...rest)`                          | runs a member registered for the union with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                              |
 | `E.[member](...rest)(first)`                          | the same, with the first argument last, for a member taking more than one argument                                                           |
 | `E.[VariantName].seal(payload)`                       | builds that variant from a payload including its tag. Removed by `PrivateSeal`                                                               |
@@ -166,9 +166,9 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | ------------------------- | ------------------------------------------- |
 | `Enum<K, D, X>`           | a closed set of variants, as one union      |
 | `Tag<T>`                  | names the tag field, intersected into `X`   |
-| `VariantOf<E, N>`         | the type of one variant                     |
+| `VariantOf<E, N>`         | the type of one variant, or of several      |
 | `SeedOf<VariantOf<E, N>>` | the payload accepted by that variant's seal |
-| `SealedPayload<E>`        | a tagged payload of one variant             |
+| `SealedPayload<E>`        | a tagged payload of any one variant of `E`  |
 | `VariantsOf<E>`           | the declared variants                       |
 
 ## Trait Companion Builder

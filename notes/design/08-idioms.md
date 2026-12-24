@@ -1,7 +1,5 @@
 # 8. Idioms
 
-These need no extra implementation in the library. The docs only show them.
-
 ## 8.1 Map / Set
 
 **Replaced by `Val.Record`, 2026-11-17** (§3 "No index signature"). A record keyed by any string is a type error
@@ -43,7 +41,7 @@ export const IsoDate = Val.companion<IsoDate>()
   });
 ```
 
-This demonstrates the core feature, a brand plus a smart constructor. The README uses it as its main example.
+This demonstrates the core feature, a brand plus a smart constructor. The README used it as its main example.
 
 ## 8.3 Using a schema library alongside
 
@@ -61,14 +59,18 @@ export const User = Val.companion<User>()
 
 A project with many such Vals writes a helper, `.implSeal(bySchema(UserSchema))`. `patterns.md` has the helper, and §6.7 has the types that let its seal return the Val (2026-12-23).
 
-**The book recommends ArkType or Typia, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
+**The book recommends ArkType, 2026-12-23** (user). `patch` passes the whole payload to the seal. A seal that returns the output of
 Valibot, Zod or Effect gives the subtrees a patch did not touch a new identity, so a dependency array detects a change where nothing changed
 (§8.5). Their check-only calls, such as `v.is` and Zod's `validate`, avoid that, because the seal then keeps the
 input itself. But they return no errors, and the calls of Valibot and Zod take as long as a parse, unless the Zod schema goes through `z.compile`.
-ArkType and Typia validate the input without copying it, unless an ArkType schema transforms it. TypeBox's `Check` keeps the
+ArkType validates the input without copying it, unless the schema transforms it. TypeBox's `Check` keeps the
 input too, but it returns only a boolean, and TypeBox's bundle is 42 kB. `patterns.md` no longer has a table of each library's validation call, because the point is to pass the input itself to the seal (user).
-The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The helper's parameter type, `StandardSchemaV1<T, T>`, rejects a schema whose transform changes a type. An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples use ArkType, because
-Typia compiles only with `ttsc`. The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
+The examples use only the Standard Schema interface (user), so they work with any library that implements it. They reject an input whose transformed value fails a later check. ArkType's `allows` accepts such an input. They ignore the schema's output and seal the input, so a transform does not change the sealed value. The helper's parameter type, `StandardSchemaV1<T, T>`, rejects a schema whose transform changes a type. An issue has only `message` and `path`, so ArkType's `summary` is not available. The book has no bundle sizes or timings, because it does not take responsibility for benchmark results (user). The examples in `custom-constructors.md` and `enums.md` keep undeclared keys, as the default seal does.
+
+**Rejected: recommend Typia too, 2026-12-23** (user). Typia generates the check from a type, so the output type of a Typia schema carries the
+brand of a child Val, and TypeScript accepts a seal that passes the input to the default seal. The check never runs the child's seal. With Typia
+15.7.0, the seal accepted a `User` holding a `Money` with a negative amount, although `Money.seal` rejects that amount. A schema that infers its type
+from its definition, such as ArkType's, has an unbranded output type for that child, so the same seal is a type error.
 
 **The helper only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it happens before the seal (§6.7), as in an `.implAssoc` member that runs a schema with
 ArkType's `"+": "delete"`. Such a schema rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns
@@ -119,7 +121,7 @@ User.patch(user, { id: "forged" }); // type error
 ## 8.5 Framework state containers, measured 2026-09-09
 
 **Conclusion: React / Solid can hold a plain value as is. Svelte / Vue need a shallow container (`$state.raw` /
-`shallowRef`).** The table is in README §Framework state.
+`shallowRef`).** The table is in `patterns.md`, under "Framework state".
 
 The danger is not the deep proxy itself but that **dev does not reproduce it**. The dev freeze (§7.1) changes the behavior.
 
