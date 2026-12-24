@@ -2763,7 +2763,7 @@ describe("Val.Record", () => {
     // @ts-expect-error nor a `patch` to restrict
     Val.Record.companion<Prices>().option<Unpatchable<"apple">>();
     // @ts-expect-error an option cannot be an intersection
-    Val.Record.companion<Prices>().option<Private<"create"> & Private<"other">>();
+    Val.Record.companion<Prices>().option<Private<"create"> & Private<"fromRaw">>();
     expectTypeOf(
       Val.Record.companion<Prices>()
         .option<Private<"create">>()
@@ -4694,7 +4694,7 @@ describe("building", () => {
       const Account = Val.companion<Account>()
         .option<Private<"seal">>()
         .implSeal((a, seal) => (a.owner ? seal() : undefined))
-        .option<Private<"seal">>()
+        .option<Private<"fromRaw">>()
         .implCreate((owner: string) => ({ id: "a1", owner }))
         .option<Unpatchable<"id">>()
         .build();
