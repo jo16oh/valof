@@ -135,8 +135,9 @@ function inPlugin(node: Node, bound: Bindings, found: Set<number>): void {
 
 /**
  * Whether a step before this one registers a member of this name, as in
- * `.impl(() => ({ set: … }))`. A record's companion rejects a member named `set`, so a plugin that
- * registers one receives its own.
+ * `.impl(() => ({ set: … }))`. A record's companion rejects a member named `set`, so in a plugin that
+ * registers one, `set` is the plugin's own member. Reads an arrow function that returns an object
+ * literal, and no other form.
  */
 function registers(callee: Node, name: string): boolean {
   if (callee.type !== "MemberExpression") return false;

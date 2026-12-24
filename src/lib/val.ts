@@ -1360,8 +1360,6 @@ export declare class UnpatchablePhantom<K extends string> {
  *   .build();
  * ```
  */
-// To test whether an option list `O` hides a name, write `Private<"seal"> extends O[number]`. It is
-// also true for `Private<"seal" | "create">`, which `Extract` would miss.
 export declare class Private<K extends string> {
   /** Protected, because declaration emit erases the type of a private field. */
   protected readonly [PrivateNames]: K;
@@ -1380,7 +1378,7 @@ type Unhideable<V extends AnyVal, T, H, A> = [H] extends [never]
 
 type Shown<A, H> = [H] extends [never] ? A : Omit<A, H & string>;
 
-/** The names that the options `X` hide. */
+/** The names that the options `O` hide. */
 export type HiddenBy<O extends Options> = O[number] extends infer X
   ? X extends Private<infer K>
     ? K
@@ -1686,8 +1684,8 @@ export type CompanionBuilder<
      * The function receives `seal`, `create` where `.implCreate` registered one, `patch` for an
      * object payload, and the members that earlier steps registered. A {@link ValRecord}'s receives
      * `fromEntries`, `set`, `delete`, `has`, `keys`, `values` and `entries` in place of `seal` and
-     * `patch`. A member calling another of the same call references the companion and annotates its
-     * return type.
+     * `patch`. A member calling another member
+     * that the same function returns references the companion and annotates its return type.
      *
      * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}. Called with the value last, a generic member loses its type parameters. To keep them, call it with the value first inside a function: `pipe(u, (v) => User.pick(v, "name"))`.
      */
@@ -1704,8 +1702,8 @@ export type CompanionBuilder<
      * Collects the members the function returns that do not take the Val first: `fromRow`,
      * `parse`, a constant, written as `zero: () => …`. Write it any number of times.
      *
-     * The function receives what `.impl`'s does. A member calling another of the same call
-     * references the companion and annotates its return type.
+     * The function receives what the function passed to `.impl` receives. A member calling another member
+     * that the same function returns references the companion and annotates its return type.
      *
      * A member can be called with its first argument first, or last: `Money.scaled(5, 2)` or
      * `Money.scaled(2)(5)`. A member taking one argument or none has no second form.

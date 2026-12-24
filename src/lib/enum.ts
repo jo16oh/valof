@@ -594,8 +594,8 @@ declare class VariantOptionsPhantom<N extends string, L> {
 }
 
 /**
- * The options one variant takes, in the list after the enum. The enum's own options cover every
- * variant, and these add to them.
+ * The options one variant takes, in the list after the enum. The enum's own options cover every variant, and these add to them. A member's name in the enum's
+ * `Private` hides the enum's member alone.
  *
  * ```ts
  * const Order = Enum.companion<Order, [
@@ -683,8 +683,8 @@ type CreateMethod<E extends AnyEnum, N extends keyof VariantsOf<E>, C, R> = [C] 
  * The seal takes the tag, which `create` writes. `patch` cannot reach it, the way `Unpatchable`
  * excludes a key from `patch`.
  *
- * {@link Private} removes `seal`, `fromRaw` or `create`, whether `create` is the default one or one
- * `.implCreate` registered.
+ * {@link Private} removes `seal`, `fromRaw`, `create` or one of the variant's own members. `create`
+ * may be the default one or one `.implCreate` registered.
  *
  * What the seal produces arrives as `R` rather than being read off `F` at each member: one
  * instantiation for the frame instead of one per signature.
