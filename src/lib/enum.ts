@@ -814,7 +814,7 @@ type VariantFields<E extends AnyEnum> = {
  */
 type Exclusive<E extends AnyEnum> = {
   [N in keyof VariantsOf<E>]: Tagged<E, N> & {
-    readonly [K in Exclude<VariantFields<E>, keyof VariantsOf<E>[N]>]?: never;
+    readonly [K in Exclude<VariantFields<E>, keyof Tagged<E, N>>]?: never;
   };
 }[keyof VariantsOf<E>];
 
