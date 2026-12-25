@@ -13,7 +13,7 @@ declare function err<E>(error: E): Result<never, E>;
 // ---cut---
 const nonEmpty = createCompanionPlugin<string>()((b) =>
   b.implSeal((value, seal) =>
-    value === "" ? err(new RangeError("must not be empty")) : ok(seal(value)),
+    value === "" ? err(new RangeError("must not be empty")) : ok(seal()),
   ),
 );
 
@@ -62,12 +62,22 @@ type User = Val<"User", { name: string }>;
 Val.companion<User>().use(dated); // type error: a User has no updatedAt
 ```
 
-A plugin reads the fields it requires, but cannot assign to them in `patch`. Where a member changes
-a field, write the member in each companion's own `.impl` or `.implTrait`.
+A plugin reads the fields it requires, but cannot change them. A required field may hold a Val, and
+a plain value would skip that Val's seal. `patch` rejects an assignment to a required field, and
+`seal` rejects a copy with the field replaced:
 
-Pass `seal` the payload itself, not a spread with a field replaced, such as
-`{ ...value, name: "" }`. Where the field holds a Val, the spread skips that Val's seal. The types
-do not report it.
+```ts
+// @errors: 2345
+import { createCompanionPlugin } from "valof";
+// ---cut---
+createCompanionPlugin<{ readonly name: string }>()((b) =>
+  b.impl(({ seal }) => ({
+    rename: (self, name: string) => seal({ ...self, name }), // type error
+  })),
+);
+```
+
+A member that changes a field belongs in each companion's own `.impl`.
 
 The function passed to a later step receives the members the plugin added. A later step cannot add a
 member under a name the plugin added.
@@ -155,7 +165,8 @@ An enum has no `.implSeal` or `.implCreate` of its own. Apply a plugin that regi
 ## Annotate what a step returns
 
 Where a step's return type depends on the companion the plugin is applied to, declare the type
-parameter `S` on the function passed to `createCompanionPlugin`. `S["sealed"]` is what `seal`
+parameter `S` on the function passed to `createCompanionPlugin`. `Val.CompanionBuilder<S>` is the
+type of the builder the function receives, and `S` is its state. `S["sealed"]` is what `seal`
 returns:
 
 ```ts
@@ -164,24 +175,25 @@ import { createCompanionPlugin, Val } from "valof";
 type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 declare function ok<T>(value: T): Result<T, never>;
 // ---cut---
-const succeeds = createCompanionPlugin()(<S extends Val.BuilderState>(b: Val.Steps<S>) =>
-  b.implSeal((value, seal): Result<S["sealed"], RangeError> => ok(seal(value))),
+const succeeds = createCompanionPlugin()(
+  <S extends Val.CompanionBuilderState>(b: Val.CompanionBuilder<S>) =>
+    b.implSeal((_value, seal): Result<S["sealed"], RangeError> => ok(seal())),
 );
 ```
 
-[`Val.BuilderState`](api.md#plugin-types) lists every key of `S`. A plugin that requires fields
-declares them both in the first type argument and on `S`, under `val`, and under `payload` where its
-seal reads them:
+[`Val.CompanionBuilderState`](api.md#plugin-types) lists every key of `S`. A plugin that requires
+fields declares them in the first type argument and on `S`. On `S`, they go under `val`, and also
+under `readPayload` where its seal reads them:
 
 ```ts
 import { createCompanionPlugin, Val } from "valof";
 // ---cut---
 type Named = { readonly name: string };
 const named = createCompanionPlugin<Named>()(
-  <S extends Val.BuilderState & { val: Named; payload: Named }>(b: Val.Steps<S>) =>
-    b.implSeal((value, seal): S["sealed"] | undefined =>
-      value.name === "" ? undefined : seal(value),
-    ),
+  <S extends Val.CompanionBuilderState & { val: Named; readPayload: Named }>(
+    b: Val.CompanionBuilder<S>,
+  ) =>
+    b.implSeal((value, seal): S["sealed"] | undefined => (value.name === "" ? undefined : seal())),
 );
 ```
 
