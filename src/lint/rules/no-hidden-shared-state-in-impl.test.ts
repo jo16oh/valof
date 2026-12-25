@@ -25,3 +25,10 @@ test("reports a step function that declares something, and spares a block that o
     ),
   );
 });
+
+test("reports a step function written after an option step", async () => {
+  expect(await lint("options")).toEqual([
+    { rule: HiddenSharedStateInImpl, at: "options.ts:6:9" },
+    { rule: HiddenSharedStateInImpl, at: "options.ts:16:16" },
+  ]);
+});

@@ -144,6 +144,19 @@ describe("what the rule finds", () => {
     ]);
   });
 
+  test("reads the members registered on both sides of an option step", async () => {
+    expect(await lint("options")).toEqual([
+      { rule: UnusedMember, at: "options.ts:13:50" },
+      { rule: UnusedMember, at: "options.ts:21:48" },
+      { rule: UnusedMember, at: "options.ts:32:29" },
+      // A held builder is a companion under a second name.
+      { rule: CompanionMismatch, at: "options.ts:36:7" },
+      { rule: UnusedMember, at: "options.ts:37:39" },
+    ]);
+    // `option` has a type argument of its own, which is not the Val.
+    expect((await messages("options"))[2]).toContain("User.hum");
+  });
+
   test("keeps both declarations when two modules name a companion alike", async () => {
     expect(await lint("same-name")).toEqual([
       { rule: UnusedMember, at: "same-name/billing.ts:2:50" },
