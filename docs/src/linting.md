@@ -10,34 +10,36 @@ pnpm add -D oxc-parser   # valof does not install it for you
 
 ## Rules
 
-| rule                             | reports                                                                                                                                          | default |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| `no-unused-member`               | a member registered with `.impl`, `.implTrait` or `.implAssoc` that nothing reads                                                                | warning |
-| `no-duplicate-brand`             | a brand string claimed by more than one top-level alias                                                                                          | error   |
-| `no-brand-mismatch`              | a brand whose last segment is not the name of the type it brands                                                                                 | error   |
-| `no-unnecessary-alias`           | a type alias that is a second name for a Val, a Trait or an Enum                                                                                 | error   |
-| `no-companion-mismatch`          | a companion, or a variant, bound to a name other than its own                                                                                    | error   |
-| `no-split-companion`             | a companion for a type that another file declares                                                                                                | error   |
-| `no-bypassed-companion`          | a `Val.of` for a type whose companion is declared                                                                                                | error   |
-| `no-inferred-val-of`             | a `Val.of` with no type argument, which infers the type from its target                                                                          | warning |
-| `no-internal-import`             | an import or a re-export from `valof/internal/*`                                                                                                 | error   |
-| `no-hidden-shared-state-in-impl` | state declared in a function passed to `.impl`, `.implTrait` or `.implAssoc`                                                                     | warning |
-| `no-aliased-draft`               | a recipe's draft passed to a function, bound to a name, put in an array or an object, or copied by a rest element; a recipe with type parameters | error   |
-| `no-changed-payload-in-seal`     | a value that a [custom seal](custom-constructors.md#validate-in-the-seal) passes to the default `seal` in place of the one it receives           | warning |
-| `no-detached-variant`            | a variant bound to a local name without the name of its enum                                                                                     | warning |
-| `no-readonly-payload`            | `readonly`, `Readonly<…>` or `ReadonlyArray<…>` in a Val's or a variant's payload                                                                | warning |
-| `no-hidden-optional`             | a default or rest parameter that a member's type annotation hides                                                                                | error   |
-| `no-data-type-outside-valof`     | a data type declared outside Valof                                                                                                               | off     |
-| `no-vague-disable`               | a disable comment leaving out the rules it silences, or its scope                                                                                | error   |
-| `no-unused-disable`              | a disable comment naming a rule that reports nothing there                                                                                       | warning |
+| rule                             | reports                                                                                                                                                                                                                                       | default |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `no-unused-member`               | a member registered with `.impl`, `.implTrait` or `.implAssoc` that nothing reads                                                                                                                                                             | warning |
+| `no-duplicate-brand`             | a brand string claimed by more than one top-level alias                                                                                                                                                                                       | error   |
+| `no-brand-mismatch`              | a brand whose last segment is not the name of the type it brands                                                                                                                                                                              | error   |
+| `no-unnecessary-alias`           | a type alias that is a second name for a Val, a Trait or an Enum                                                                                                                                                                              | error   |
+| `no-companion-mismatch`          | a companion, or a variant, bound to a name other than its own                                                                                                                                                                                 | error   |
+| `no-split-companion`             | a companion for a type that another file declares                                                                                                                                                                                             | error   |
+| `no-bypassed-companion`          | a `Val.of` for a type whose companion is declared                                                                                                                                                                                             | error   |
+| `no-inferred-val-of`             | a `Val.of` with no type argument, which infers the type from its target                                                                                                                                                                       | warning |
+| `no-internal-import`             | an import or a re-export from `valof/internal/*`                                                                                                                                                                                              | error   |
+| `no-hidden-shared-state-in-impl` | state declared in a function passed to `.impl`, `.implTrait` or `.implAssoc`                                                                                                                                                                  | warning |
+| `no-aliased-draft`               | a recipe's draft passed to a function, bound to a name, put in an array or an object, or copied by a rest element; a recipe with type parameters                                                                                              | error   |
+| `no-changed-payload-in-seal`     | a value that a [custom seal](custom-constructors.md#validate-in-the-seal) passes to the default `seal` in place of the one it receives; a field that a [plugin](plugins.md) replaces in the value it passes to `seal`, or to a record's `set` | error   |
+| `no-detached-variant`            | a variant bound to a local name without the name of its enum                                                                                                                                                                                  | warning |
+| `no-readonly-payload`            | `readonly`, `Readonly<…>` or `ReadonlyArray<…>` in a Val's or a variant's payload                                                                                                                                                             | warning |
+| `no-hidden-optional`             | a default or rest parameter that a member's type annotation hides                                                                                                                                                                             | error   |
+| `no-data-type-outside-valof`     | a data type declared outside Valof                                                                                                                                                                                                            | off     |
+| `no-vague-disable`               | a disable comment leaving out the rules it silences, or its scope                                                                                                                                                                             | error   |
+| `no-unused-disable`              | a disable comment naming a rule that reports nothing there                                                                                                                                                                                    | warning |
 
 - **Warning**: the code around the finding still works.
 - **Error**: a Val is broken: two types the checker stops distinguishing, a name that has to agree
-  with another and does not, a `Val.of` that skips the seal a companion declares, or a member that
-  runs differently from what its type promises.
+  with another and does not, a `Val.of` that skips the seal a companion declares, a replaced field
+  that skips its own Val's seal, or a member that runs differently from what its type promises.
 
-Two rules error for reasons of their own:
+Three rules error for reasons of their own:
 
+- `no-changed-payload-in-seal`: a rule has one severity, and a field that a plugin replaces can
+  break a Val. A custom seal that passes another value leaves every Val inside the result valid.
 - `no-vague-disable`: a comment naming no rule silences every rule, including rules added in future
   releases.
 - `no-internal-import`: project code never needs `valof/internal/*`, and imports from it can break
