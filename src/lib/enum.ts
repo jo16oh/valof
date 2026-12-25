@@ -43,6 +43,7 @@ import {
   type Complete,
   type HiddenBy,
   type Own,
+  type Shown,
   type Checked,
   type Code,
   type Fits,
@@ -57,8 +58,7 @@ import {
   type Passes,
   type Prior,
   type PatchFn,
-  type PrivateCreate,
-  type PrivateSeal,
+  type Private,
   type IsRec,
   type Primitive,
   type Registered as Steps,
@@ -68,7 +68,6 @@ import {
   type UnpatchablePhantom,
   type UnpatchableKeys,
   type Unsealed,
-  type Wired,
 } from "./val.ts";
 
 /**
@@ -576,15 +575,17 @@ type AnyKey<E extends AnyEnum> = {
 }[keyof VariantsOf<E>] &
   string;
 
-/** What the enum's `option` takes. */
-type EnumOption<E extends AnyEnum> = PrivateSeal | PrivateCreate | UnpatchablePhantom<AnyKey<E>>;
+/** What the enum's `option` takes after the steps that registered `Names`. */
+type EnumOption<E extends AnyEnum, Names> =
+  | Private<"seal" | "create" | (Exclude<Names, Promised<E>> & string)>
+  | UnpatchablePhantom<AnyKey<E>>;
 
 /**
- * What one variant's `option` takes. Not {@link PrivateSeal}, because the enum's `seal` builds
- * any variant from its tag.
+ * What one variant's `option` takes. Not `Private<"seal">`, because the enum's `seal` builds any
+ * variant from its tag.
  */
-type OptionOn<E extends AnyEnum, N extends keyof VariantsOf<E>> =
-  | PrivateCreate
+type OptionOn<E extends AnyEnum, N extends keyof VariantsOf<E>, Names> =
+  | Private<"create" | (Exclude<Names, Promised<VariantOf<E, N>>> & string)>
   | UnpatchablePhantom<keyof SeedFor<E, N> & string>;
 
 type OptionsOf<X, N> =
@@ -636,9 +637,8 @@ type CreateMethod<E extends AnyEnum, N extends keyof VariantsOf<E>, C, R> = [C] 
  * The seal takes the tag, which `create` writes. `patch` cannot reach it, the way `Unpatchable`
  * excludes a key from `patch`.
  *
- * {@link PrivateSeal} takes `seal` off alone. The default `create` mints the tag and generates
- * nothing else a caller could forge. {@link PrivateCreate} takes `create` off, the default one or
- * one `.implCreate` registered.
+ * {@link Private} removes `seal`, `create` or one of the variant's own members. `create`
+ * may be the default one or one `.implCreate` registered.
  *
  * What the seal produces arrives as `R` rather than being read off `F` at each member: one
  * instantiation for the frame instead of one per signature.
@@ -652,7 +652,7 @@ type Framed<
   T,
   A,
   U = Unpatched<O, N>,
-> = Prior<VariantOf<E, N>, Omit<T, Wired>, A> &
+> = Prior<VariantOf<E, N>, Shown<T, HiddenOn<O, N>>, Shown<A, HiddenOn<O, N>>> &
   ("create" extends HiddenOn<O, N> ? unknown : CreateMethod<E, N, C, R>) &
   ("seal" extends HiddenBy<O[number]> ? unknown : VariantSeal<E, N, R>) &
   VariantPatch<E, N, R, U> &
@@ -826,7 +826,7 @@ export type EnumCompanion<
   A = Record<never, never>,
 > = {
   [N in keyof VariantsOf<E>]: Frame<E, O, VM, N & string>;
-} & EnumPrior<E, M, A> &
+} & EnumPrior<E, Shown<M, HiddenBy<O[number]>>, Shown<A, HiddenBy<O[number]>>> &
   ("seal" extends HiddenBy<O[number]> ? unknown : EnumSeal<E, VM>) & {
     /**
      * Dispatches on the tag. Every variant needs a handler, so adding one to the declaration
@@ -972,10 +972,10 @@ export type VariantSteps<
       ThisType<undefined>,
   ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: Own<G, AssocMembers> }, M, N>;
   /**
-   * Adds `PrivateCreate` or `Unpatchable` to this variant alone. The enum's `option` covers every
+   * Adds `Private` or `Unpatchable` to this variant alone. The enum's `option` covers every
    * variant. See `Val`'s `option`.
    */
-  option: <X extends OptionOn<E, N> = never>(
+  option: <X extends OptionOn<E, N, VariantNames<VM, N>> = never>(
     ...none: NoOption<X>
   ) => EnumBuilder<E, [...O, VariantOption<N, X>], VM, M, N>;
 } & ("members" extends S
@@ -1068,12 +1068,13 @@ export type EnumBuilder<
    */
   build: Build<EnumMissing<E, VM, M>, EnumCompanion<E, O, VM, M, A>>;
   /**
-   * Adds `PrivateSeal`, `PrivateCreate` or `Unpatchable`. Write it anywhere in the chain, any
-   * number of times. See `Val`'s `option`.
+   * Adds `Private` or `Unpatchable`. Write it anywhere in the chain, any number of times. See
+   * `Val`'s `option`.
    *
-   * It also covers every variant. For one variant, write `.Circle.option<…>()`.
+   * It also covers every variant, except that a member's name in `Private` hides the enum's own
+   * member alone. For one variant, write `.Circle.option<…>()`.
    */
-  option: <X extends EnumOption<E> = never>(
+  option: <X extends EnumOption<E, keyof M | keyof A> = never>(
     ...none: NoOption<X>
   ) => EnumBuilder<E, [...O, X], VM, M, L, D, A>;
 } & ([D] extends [never]
