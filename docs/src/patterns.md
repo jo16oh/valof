@@ -49,13 +49,12 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 
 ## Schema libraries
 
-**Seal the input itself, not a new object that a schema returns.** `patch` passes the whole payload
-to your seal, so the schema also validates the subtrees of the payload that the patch did not touch.
-Sealing a deep copy that the schema returns breaks the structural sharing that `patch` ensures, so a
-dependency array detects a change where nothing changed.
+In the seal, check the payload with the schema, and ignore the schema's output. `patch` passes the
+whole payload to your seal, so the schema also validates the subtrees of the payload that the patch
+did not touch.
 
-Check the payload with the schema, and ignore the schema's output. This helper takes a schema from
-any library that implements [Standard Schema](https://standardschema.dev):
+This helper takes a schema from any library that implements
+[Standard Schema](https://standardschema.dev):
 
 ```ts
 import type { StandardSchemaV1 } from "@standard-schema/spec";
@@ -67,13 +66,10 @@ declare function ok<T>(value: T): Result<T, never>;
 declare function err<E>(error: E): Result<never, E>;
 // ---cut---
 function bySchema(schema: StandardSchemaV1) {
-  return <T, V>(
-    payload: T,
-    seal: (payload: T) => V,
-  ): Result<V, readonly StandardSchemaV1.Issue[]> => {
+  return <T, V>(payload: T, seal: () => V): Result<V, readonly StandardSchemaV1.Issue[]> => {
     const result = schema["~standard"].validate(payload);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(seal(payload));
+    return result.issues ? err(result.issues) : ok(seal());
   };
 }
 
@@ -215,7 +211,7 @@ import { Val } from "valof";
 
 type Email = Val<"Email", string>;
 const Email = Val.companion<Email>()
-  .implSeal((text, seal) => (text.includes("@") ? seal(text) : undefined))
+  .implSeal((text, seal) => (text.includes("@") ? seal() : undefined))
   .build();
 // ---cut---
 type Scores = Val.Record<"Scores", Email, number>;

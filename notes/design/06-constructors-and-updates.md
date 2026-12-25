@@ -500,10 +500,10 @@ The structure cannot reject this. Requiring "the argument is exactly the payload
 
 A seal "seals a payload", so **`seal(the payload of v)` must return `v`**. Generating an ID, a timestamp or a sequence number breaks this law, so it goes to `create`. Each is registered in its own step.
 
-| step            | constraint                                                                        | adds     |
-| --------------- | --------------------------------------------------------------------------------- | -------- |
-| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown`) | `seal`   |
-| `implCreate(f)` | `f: (...args: never[]) => SourceOf<V>`. Any parameters, returns the payload       | `create` |
+| step            | constraint                                                                  | adds     |
+| --------------- | --------------------------------------------------------------------------- | -------- |
+| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, seal: () => V) => unknown`)           | `seal`   |
+| `implCreate(f)` | `f: (...args: never[]) => SourceOf<V>`. Any parameters, returns the payload | `create` |
 
 1. **The error appears where the mistake is.** A constructor with several parameters is rejected **when `implSeal` registers it**. Before, the error appeared ten lines below, at `Point.patch(...)`. The branch that explained "write your own patch" became unnecessary and was removed
 2. **`create` and the seal can coexist.** This is exactly DDD's split between create and reconstitute. `create` generates the payload, the seal seals it, and `patch` goes through the seal, so `create` does not run again. The ID example for which §6.6 said "you have to write your own `patch`" works correctly with the defaults
@@ -528,13 +528,41 @@ The book recommends an `.implAssoc` member named `from*` for it. That is a recom
   `equals`
 - A `patch` that breaks the canonical form returns the seal's failure, where a normalizing seal would have corrected it
 - A seal that does not rebuild the payload keeps the identity of the subtrees a patch did not touch (§8.3)
-- The types cannot reject a seal that changes the payload. The runtime is unchanged, and development still throws where the seal under
-  `.implCreate.noseal` changes the payload
+- ~~The types cannot reject a seal that changes the payload.~~ Since 2026-12-25 the default seal takes no argument (below), so a seal has no place to pass a changed payload
 
 **`Val.of` or `Val.of.nocopy` in the member avoids the second validation** (user). A schema that normalizes has already validated its output, and the seal validates it
 again. The book describes this in a footnote and does not recommend it (user). The author must ensure that the member's checks cover every check in the seal,
 and `no-bypassed-companion` reports both calls. §8.3 rejects a different use, `Val.of.nocopy` in the seal. `patch` calls the seal, so the subtrees a patch did
 not touch would lose their identity.
+
+### The default seal takes no argument, 2026-12-25 (user)
+
+The default seal that `.implSeal` passes used to take a payload. Now `seal()` brands and copies the payload that the custom seal received:
+
+```ts
+.implSeal((text, seal) => (text.includes("@") ? seal() : undefined))
+```
+
+- **The reason.** A seal checks what it received and brands it unchanged (above). The default seal has no parameter for another value, so the API follows that convention
+- **It closes a hole in every Val.** `seal({ ...user, name: "" })` was accepted, so a seal could brand a value that no check had read
+- **It protects a Val held inside the payload.** TypeScript assigns a `Record<string, V>` to a record keyed by a Val, so a record's seal could brand keys that the key's own seal never received (§3 "Rejected: mark the payload of a record")
+- **Building another record is not the seal's work** (user). An `.implAssoc` member calls `fromEntries`
+- **Only the seal that `.implSeal` receives changes.** The companion's `seal`, and the one that `impl`, `implTrait` and `implAssoc` receive, build a new value, so they take a payload
+- **The development check for a payload changed during the seal compares the received payload alone.** It used to compare the passed one too. It still compares before the copy, so that `nocopy` does not freeze a changed payload, and after it, because a getter can return another value during the copy
+- **Under `.implCreate.noseal`, development no longer compares a passed payload with the one `create` returned.** It throws where the seal does not call `seal()`, or where the payload changes while the seal runs
+
+**The types accept two seals that pass an argument** (user: outside what Valof guarantees, so nothing is done about them):
+
+- `parse(value).map(seal)`. A function with no parameters is assignable to a callback that receives an argument
+- `(text: string, seal: (text: string) => Email) => seal(text)`, where the author annotates `seal` with a parameter
+
+In both, the default seal brands the payload that the custom seal received, and ignores the argument.
+
+**Open: a second parameter annotated as another function without parameters** (type-hunt), as in `(text: string, generate: () => string) => text || generate()`. `() => Email` is assignable to `() => string`, so the types accept it, and `generate` is the default seal at run time. A check that the function returns a Val costs 80 instantiations in core.
+
+**Rejected: compare the argument with the payload in development, and throw where they differ** (user). It would exist only for the two forms above.
+
+Cost: core 14,335 → 14,324, enum 61,592 → 61,569 instantiations, `index.d.ts` 124.00 → 123.94 kB. The production `Val` bundle grows by 3 B gzipped.
 
 ### A seal's parameter is the payload, 2026-12-24 (user)
 
@@ -560,7 +588,7 @@ the companion's `seal` takes the payload. So do `seal.nocopy`, an enum's `seal`,
 - **Arrays are not carried** (type-hunt). TypeScript can treat a deeply nested array from a generic alias, such as `List<List<List<List<List<T>>>>>`, as identical to the arrays inside it, so an optional key that the payload's element lacks passed
 - **Rejected: build the comparison as an object type and compare it with a type that references itself.** TypeScript handles the recursion there, but it accepted an undeclared key seven levels deep, and `check-dist --compat` failed
 - **What passes:** no annotation, `SeedOf<V>`, an interface with the same fields, and `any`
-- **A generic helper takes the payload too,** as `<V>(input: O, seal: (value: O) => V) => …`. One whose parameter is `Record<string, unknown>` can be called inside the seal
+- **A generic helper takes the payload too,** as `<V>(input: O, seal: () => V) => …`. One whose parameter is `Record<string, unknown>` can be called inside the seal
 - **The development check for a payload changed during the seal keeps its fallback** for an input it cannot copy. A class instance, a cyclic object whose cycle is under a key the type leaves out, and an object with a getter that throws under such a key all fit the payload's type, and reach the custom seal
 
 **Rejected: accept a wider annotation, with the companion's `seal` taking the payload.** The first version did. A direct call could then hide a value under a key the payload lacks (type-hunt):
@@ -586,7 +614,7 @@ A parameter with `nick?: never` had the same hole. Before the change, the wide t
 
 **What we lost.**
 
-- A seal that narrows, `(s: string, seal) => (isHex(s) ? seal(s) : undefined)`, and one that reads part of the payload, as `(u: { id: string }) => …`, are rejected. Remove the annotation
+- A seal that narrows, `(s: string, seal) => (isHex(s) ? seal() : undefined)`, and one that reads part of the payload, as `(u: { id: string }) => …`, are rejected. Remove the annotation
 - The companion's `seal` no longer takes a `string` or a `Record<string, unknown>`, and `fromEntries` no longer takes untyped entries, which reverses a decision of 2026-11-18 (§3.5). An `.implAssoc` member replaces both
 
 Cost: core 14,369 → 14,532, enum 63,126 → 63,401 instantiations, `index.d.ts` 153.29 → 150.07 kB. The core budget goes from 14,370 to 14,540, and the `index.d.ts` budget from 154 to 151 kB. No bundle changes.
@@ -716,14 +744,14 @@ const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
 User.seal(input); // Result<User, …>. Before, Result<unknown, …>
 ```
 
-This helper seals the schema's output. Since 2026-12-24 its parameter has to be the payload (above), so `.implSeal` rejects it. The one in `patterns.md` seals the input (§8.3).
+This helper seals the schema's output. Since 2026-12-24 its parameter has to be the payload (above), so `.implSeal` rejects it. Since 2026-12-25 the default seal takes no argument either (above). The one in `patterns.md` seals the input (§8.3).
 
 `implSeal` used to infer the whole function as one type argument, `G extends SealImpl<V>`. A generic function stayed generic in
 `G`, and reading its return with `infer R` gave `unknown` for `V`. Only a helper declared with the Val as its own type argument avoided this, called as `bySchema<User>(…)`. Now the
 parameter list `A` and the return `R` are type arguments of their own, so TypeScript infers `V` at the call:
 
 ```ts
-implSeal: <A extends readonly unknown[] = [value: SeedOf<V>, seal: (value: SeedOf<V>) => V], R = unknown>(
+implSeal: <A extends readonly unknown[] = [value: SeedOf<V>, seal: () => V], R = unknown>(
   seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
 ) => CompanionBuilder<V, N, (...args: A) => R, …>;
 ```
@@ -760,7 +788,7 @@ check misses `(x: unknown, seal) => …`.
 `NoInfer` is for the type cost. Without it, inference gives the same types, and enum grows to 72,720 instantiations.
 
 **`Phantom`, `RecordOf`, `TraitPhantom` and `EnumPhantom` are exported from `valof/internal/*`** (type-hunt). For a helper generic in the Val on its outer call,
-`<V, O>() => (input: O, seal: (value: O) => V) => …`, TypeScript infers `V` without its alias. Before the export, a user's `.d.ts`
+`<V, O>() => (input: O, seal: () => V) => …`, TypeScript infers `V` without its alias. Before the export, a user's `.d.ts`
 wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`, `TraitPhantom` for a Val with a trait, and `EnumPhantom` for a variant. The compat fixture
 `declarations.ts` has this helper for all four.
 
@@ -915,13 +943,13 @@ The type of the public `seal` is the registered function itself. The zod form (`
 | ------------------------------------------------------------ | ----------------------------- | ------------------------------ | ------------------------------------ |
 | `Val.of<V>(x)` / the sealer's callable `V(x)`                | no (this is the default seal) | 0                              | 1                                    |
 | `Val.of.nocopy<V>(x)` / `V.nocopy(x)`                        | no (chooses to adopt)         | 0                              | **0**                                |
-| `V.seal(x)` (custom seal)                                    | yes                           | as many as the seal derives    | 1 (the default seal at the end)      |
-| `V.seal.nocopy(x)`                                           | yes                           | as many as the seal derives    | **0** (adopts the final payload)     |
+| `V.seal(x)` (custom seal)                                    | yes                           | 0                              | 1 (the default seal at the end)      |
+| `V.seal.nocopy(x)`                                           | yes                           | 0                              | **0** (adopts the received payload)  |
 | same, validation fails and returns `Err`                     | yes                           | same                           | **0** (skips the default seal)       |
 | `V.patch(v, patch)` (no custom seal)                         | no                            | 1 (merge)                      | 1                                    |
-| `V.patch(v, patch)` (custom seal)                            | yes                           | 1 + what the seal derives      | 1                                    |
+| `V.patch(v, patch)` (custom seal)                            | yes                           | 1 (merge)                      | 1                                    |
 | `V.create(args)`                                             | yes                           | what create builds (usually 1) | 1                                    |
-| `V.create.nocopy(args)`                                      | yes                           | what create builds (usually 1) | **0** (adopts the final payload)     |
+| `V.create.nocopy(args)`                                      | yes                           | what create builds (usually 1) | **0** (adopts the received payload)  |
 | `V.create()` (`.implCreate.noseal`)                          | not in production             | what create builds (usually 1) | 1 (0 with `.nocopy`)                 |
 | a custom `patch` in `.impl` → the seal in the third argument | yes                           | depends on the implementation  | 1                                    |
 | a custom `patch` in `.impl` → `Val.of`                       | **no**                        | same                           | 1                                    |
@@ -929,7 +957,7 @@ The type of the public `seal` is the registered function itself. The zod form (`
 
 - The default canonical path deep-copies once, and the matching `.nocopy` zero times. The choice is always made at the final seal, "the moment it becomes a value"
 - A failing path does not copy. Input that fails validation does not pay for a copy
-- Shallow copies come from the structure of the path itself (the merge, `fn`'s return, the derivation in normalization)
+- Shallow copies come from the structure of the path itself (the merge, `fn`'s return)
 - Only a derivation through `Val.unwrap` copies twice. This is why §4 says "do not use `unwrap` to derive"
 
 **"1 deep copy" counts walks, not the amount walked.** The copy stops at owned nodes (§4.1), so you pay only for the newly built part, not for the size of the value.
@@ -949,10 +977,10 @@ Deep patch (§6.2) makes this finer-grained. Only the nodes on the path the patc
 
 ### Pass the default seal as the second argument
 
-Creating a value inside a custom seal used to require writing `Val.of<Age>(n)` with its type argument. Passing the default seal (brand + copy, which is `Val.of` bound to the type) as the second argument removes it.
+Creating a value inside a custom seal used to require writing `Val.of<Age>(n)` with its type argument. Passing the default seal (brand + copy, which is `Val.of` bound to the type and, since 2026-12-25, to the payload) as the second argument removes it.
 
 ```ts
-.implSeal((n, seal) => (n >= 0 ? ok(seal(n)) : err("negative")))
+.implSeal((n, seal) => (n >= 0 ? ok(seal()) : err("negative")))
 ```
 
 This mirrors how `equals` passes `deepEquals`. What it receives is **the default** seal, not itself, so there is no recursion. A seal written with one parameter is registered as is. The public `seal` takes the payload alone (§6.7, 2026-12-24).

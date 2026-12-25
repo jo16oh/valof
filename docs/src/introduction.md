@@ -74,7 +74,7 @@ const Summarizable = Trait.companion<Summarizable>().build();
 type Task = Val<"Task", { id: TaskId; status: Status; tags: string[] }, Summarizable>;
 const Task = Val.companion<Task>()
   .implSeal((task, seal): Result<Task> =>
-    task.title.trim() === "" ? { err: "empty title" } : { ok: seal(task) },
+    task.title.trim() === "" ? { err: "empty title" } : { ok: seal() },
   )
   .impl(({ patch }) => ({
     complete: (task, at: string) =>

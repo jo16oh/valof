@@ -6,7 +6,7 @@ passes its payload to that seal, so the seal checks every Val the companion buil
 
 ## Validate in the seal
 
-**A seal should only check the payload, not change it.** To [normalize](#normalize-before-sealing)
+**A seal only checks the payload and cannot change it.** To [normalize](#normalize-before-sealing)
 an input or convert it into the payload, add an
 [`.implAssoc`](#define-other-constructors-with-implassoc) member.
 
@@ -23,19 +23,16 @@ type Age = Val<"Age", number>;
 
 const Age = Val.companion<Age>()
   .implSeal((value, seal): Result<Age> =>
-    value >= 0 && Number.isInteger(value)
-      ? ok(seal(value))
-      : err("age must be a non-negative integer"),
+    value >= 0 && Number.isInteger(value) ? ok(seal()) : err("age must be a non-negative integer"),
   )
   .build();
 ```
 
-The custom seal receives the default seal as its second argument, and brands and copies the payload
-through it.
+The custom seal receives the default seal as its second argument. `seal()` brands and copies the
+payload that the custom seal received.
 
-`Age.seal.nocopy(value)` runs the same validation as `Age.seal`, but does not copy the payload
-passed to the default `seal` inside the custom seal. It carries the caller contract described in
-[Immutability](immutability.md#avoid-a-copy-with-nocopy).
+`Age.seal.nocopy(value)` runs the same validation as `Age.seal`, but does not copy the payload. It
+carries the caller contract described in [Immutability](immutability.md#avoid-a-copy-with-nocopy).
 
 Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
@@ -53,7 +50,7 @@ const User = Val.companion<User>()
   .implSeal((user, seal) => {
     const result = UserSchema["~standard"].validate(user);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ?? seal(user);
+    return result.issues ?? seal();
   })
   .build();
 
@@ -93,9 +90,8 @@ User.create(fields); // Result<User>
 `create.nocopy(...args)` reuses the registered create function and seal, but does not copy the
 payload. It carries the same caller contract as `seal.nocopy`.
 
-**A seal must not change the payload.** Both `create` and `patch` pass their payloads through your
-seal. Sealing a value's own payload must return that value. **Generate an id or timestamp in
-`create`, not in `seal`**.
+**Generate an id or timestamp in `create`, not in the seal.** `create` and `patch` both pass their
+payloads to the seal, which cannot add a field.
 
 ## Bypass the seal in `create`
 
@@ -111,7 +107,7 @@ declare const input: string;
 type SessionId = Val<"SessionId", string>;
 
 const SessionId = Val.companion<SessionId>()
-  .implSeal((text, seal): SessionId | undefined => (UUID.test(text) ? seal(text) : undefined))
+  .implSeal((text, seal): SessionId | undefined => (UUID.test(text) ? seal() : undefined))
   .implCreate.noseal(() => crypto.randomUUID())
   .build();
 
@@ -123,7 +119,7 @@ SessionId.seal(input); // SessionId | undefined
 seal to be checked. The function passed to `.noseal` must always return a payload that the seal
 accepts. In production, `create` skips the custom seal. It still copies the payload, skipping
 anything already inside a Val, as [`seal`](immutability.md#vals-are-immutable) does. In development,
-it runs the seal and throws if the seal rejects or changes the payload.
+it runs the seal and throws if the seal rejects the payload.
 
 ## Define other constructors with `implAssoc`
 
@@ -142,9 +138,7 @@ type Yen = Val<"Yen", number>;
 
 const Yen = Val.companion<Yen>()
   .implSeal((yen, seal): Result<Yen> =>
-    Number.isSafeInteger(yen) && yen >= 0
-      ? ok(seal(yen))
-      : err("must be a non-negative safe integer"),
+    Number.isSafeInteger(yen) && yen >= 0 ? ok(seal()) : err("must be a non-negative safe integer"),
   )
   .implAssoc(({ seal }) => ({
     parse: (text: string): Result<Yen> =>
@@ -181,7 +175,7 @@ const normalize = (text: string) => text.trim().toLowerCase();
 
 const Email = Val.companion<Email>()
   .implSeal((value, seal): Result<Email> =>
-    value === normalize(value) ? ok(seal(value)) : err("email must be trimmed and lowercase"),
+    value === normalize(value) ? ok(seal()) : err("email must be trimmed and lowercase"),
   )
   .implAssoc(({ seal }) => ({
     fromText: (text: string): Result<Email> => seal(normalize(text)),
@@ -269,7 +263,7 @@ type Interval = Val<"Interval", { min: number; max: number }>;
 
 const Interval = Val.companion<Interval>()
   .implSeal((interval, seal): Result<Interval> =>
-    interval.min <= interval.max ? ok(seal(interval)) : err("min must not exceed max"),
+    interval.min <= interval.max ? ok(seal()) : err("min must not exceed max"),
   )
   .implCreate((size: number) => ({ min: 0, max: size }))
   .implAssoc(({ seal }) => ({
