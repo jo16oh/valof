@@ -2121,7 +2121,7 @@ describe("patch", () => {
     Ticket.patch(ticket, (t: Loose) => {
       t.id = "u";
     });
-    const typed: Patch<SeedOf<Ticket>, "id"> = (t) => {
+    const typed = (t: { readonly id: string; n: number }) => {
       t.n = 2;
     };
     const fewer = (t: { n: number }) => {
