@@ -245,6 +245,9 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
           }
           return;
         }
+        // Valof checks the type arguments, as it does those of `CompanionPlugin`, and the call takes no
+        // arguments.
+        if (createsPlugin(callee, bound)) return;
         break;
       }
       default:
@@ -273,6 +276,19 @@ function nameOf(node: Node, bound: Bindings): string | undefined {
     VALOF.has(right.name)
     ? right.name
     : undefined;
+}
+
+/** Whether a callee is `createCompanionPlugin`, or `valof.createCompanionPlugin`. */
+function createsPlugin(callee: Node, bound: Bindings): boolean {
+  if (callee.type === "Identifier")
+    return Bindings.originalName(bound, callee.name) === "createCompanionPlugin";
+  if (callee.type !== "MemberExpression" || callee.object.type !== "Identifier") return false;
+
+  return (
+    Bindings.hasNamespace(bound, callee.object.name) &&
+    callee.property.type === "Identifier" &&
+    callee.property.name === "createCompanionPlugin"
+  );
 }
 
 /** Whether a type is `Val.BuilderState`, or `valof.Val.BuilderState` through a namespace import. */
