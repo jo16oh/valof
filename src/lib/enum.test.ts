@@ -1648,6 +1648,15 @@ describe("a broken declaration", () => {
     Enum.companion<Left | Right>().build();
   });
 
+  test("a companion takes the whole enum, not some of its variants", () => {
+    // @ts-expect-error a companion builds the whole enum, not some of its variants
+    Enum.companion<VariantOf<Shape, "Circle">>();
+    type Trio = Enum<"Trio", { A: { n: number }; B: { s: string }; C: { b: boolean } }>;
+    // @ts-expect-error two of the three are not the enum either
+    Enum.companion<VariantOf<Trio, "A" | "B">>();
+    Enum.companion<VariantOf<Trio, "A" | "B" | "C">>();
+  });
+
   test("a companion takes an enum, not a Val", () => {
     type Plain = Val<"Plain", { n: number }>;
     // @ts-expect-error a Val is built by `Val.companion`
