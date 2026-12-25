@@ -30,3 +30,7 @@ export const both = createCompanionPlugin<Named>()(
   <S extends Val.CompanionBuilderState & { val: Named; payload: Named }>(b: Val.CompanionBuilder<S>) =>
     b.implSeal((v, seal) => seal({ ...v, name: "" })),
 );
+
+export const extended = <S extends Val.CompanionBuilderState & { payload: Named }>(
+  b: Val.CompanionBuilder<S> & { readonly extra?: true },
+) => b.implSeal((v, seal) => seal({ ...v, name: "" }));

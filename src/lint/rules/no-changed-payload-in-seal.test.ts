@@ -58,8 +58,24 @@ test("spares the received value under a type assertion or in a const", async () 
 
 test("reads the implSeal of a variant, a record, a held builder, an inline plugin, and a function that takes the steps of a known Val", async () => {
   expect(await lint("steps")).toEqual(
-    at("steps", ["5:44", "9:57", "13:38", "14:38", "19:36", "24:39", "29:33"]),
+    at("steps", ["6:44", "10:57", "14:38", "15:38", "20:36", "25:39", "30:33", "36:51", "40:44"]),
   );
+});
+
+test("spares another library's builder, whose steps and types have the same names", async () => {
+  expect(await lint("unrelated")).toEqual([]);
+  expect(await lint("unrelated-import")).toEqual([]);
+});
+
+test("spares another library's builder inside a plugin and beside a companion", async () => {
+  expect(await lint("unrelated-inside")).toEqual([]);
+});
+
+test("reads a step by the function its builder belongs to, where functions nest or share a name", async () => {
+  expect(await replacedFields("plugin-nested")).toEqual(
+    at("plugin-nested", ["18:64", "28:40", "33:73"]),
+  );
+  expect(await lint("plugin-nested")).toHaveLength(3);
 });
 
 test("reports a plugin's implSeal at the field it replaces, and at the whole value where it replaces none", async () => {
@@ -111,9 +127,21 @@ test("reports the value passed to a record's set, with the record first or last"
   expect(await lint("plugin-record")).toEqual(at("plugin-record", ["7:85", "8:78"]));
 });
 
+test("reports in a function written with `satisfies CompanionPlugin`", async () => {
+  expect(await replacedFields("plugin-satisfies")).toEqual(
+    at("plugin-satisfies", ["7:40", "11:38", "15:40", "18:40", "21:48"]),
+  );
+});
+
+test("follows a const that holds createCompanionPlugin(), but not a parameter that shadows it", async () => {
+  expect(await lint("plugin-creator")).toEqual(
+    at("plugin-creator", ["6:73", "8:60", "13:40", "18:60", "26:79", "30:40"]),
+  );
+});
+
 test("reports in a function that takes the steps of a type parameter", async () => {
   expect(await lint("plugin-steps")).toEqual(
-    at("plugin-steps", ["7:47", "11:40", "16:42", "19:40", "23:43", "27:76", "31:42"]),
+    at("plugin-steps", ["7:47", "11:40", "16:42", "19:40", "23:43", "27:76", "31:42", "36:43"]),
   );
 });
 
@@ -134,4 +162,13 @@ test("ends on a const that spreads itself, as an editor sends it while it is typ
   const text = `import { createCompanionPlugin } from "valof";
 createCompanionPlugin()((b) => b.implSeal((v, seal) => { const next = { ...next }; return seal(next); }));`;
   expect(await replacedFields("plugin-held", new Map([[held!, text]]))).toEqual([]);
+});
+
+test.each([
+  "const p = q; const q = p; p()((b) => b);",
+  "createCompanionPlugin()((b) => { const c = c.implAssoc(() => ({})); return c.impl(() => ({})); });",
+])("ends on consts that hold themselves or each other: %s", async (text) => {
+  const [held] = files("plugin-held");
+  const overlay = new Map([[held!, `import { createCompanionPlugin } from "valof";\n${text}`]]);
+  expect(await replacedFields("plugin-held", overlay)).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import * as valof from "valof";
 import { createCompanionPlugin, Enum, Val } from "valof";
 
 type User = Val<"User", { name: string }>;
@@ -30,3 +31,11 @@ export const inPlugin = createCompanionPlugin<{ readonly name: string }>()((b) =
     .build();
   return b.impl(() => ({ inner: (self) => Inner.seal({ name: self.name }) }));
 });
+
+export const Round = Enum.companion<Shape>()
+  .Circle.use((b) => b.implSeal((c, seal) => seal({ ...c, r: Math.abs(c.r) })))
+  .build();
+
+export const namespaced = valof.Val.companion<User>()
+  .use((b) => b.implSeal((u, seal) => seal({ ...u, name: "" })))
+  .build();
