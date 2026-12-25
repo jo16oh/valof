@@ -16,6 +16,7 @@ test("reports a step function that declares something, and spares a block that o
     { rule: HiddenSharedStateInImpl, at: "steps.ts:24:14" },
     { rule: HiddenSharedStateInImpl, at: "steps.ts:33:16" },
     { rule: HiddenSharedStateInImpl, at: "steps.ts:50:23" },
+    { rule: HiddenSharedStateInImpl, at: "steps.ts:74:9" },
   ]);
   expect((await messages("steps", { skip: [CompanionMismatch] })).slice(0, 3)).toEqual(
     ["impl", "implTrait", "implAssoc"].map(
