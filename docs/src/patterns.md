@@ -181,8 +181,9 @@ Tags.has(tags, "new"); // true
 const more = Tags.set(tags, "rare", true);
 ```
 
-- The second type argument is a record type with an index signature. A `Record<string, Money>`, an
-  interface and [the type a schema infers](#declare-a-record-from-a-schema) fit too.
+- Write the second type argument as an index signature, such as `{ [name: string]: Money }`. A
+  `Record<string, Money>` fits too. An interface and the type inferred from a
+  [schema](#schema-libraries) fit where they have an index signature.
 - `fromEntries` takes an iterable of entries, such as an array or a JS `Map`, not a plain object.
 - An entry's value cannot be `undefined`; leave the key out instead. A later entry replaces an
   earlier one with the same key.
@@ -278,35 +279,6 @@ import { Val, type Rec } from "valof";
 // ---cut---
 type Node = Val<"Node", { kids: Kids }>;
 type Kids = Val.Record<"Kids", { [name: string]: Rec<Node> }>;
-```
-
-### Declare a record from a schema
-
-Pass the type a schema infers to `Val.Record`, so the key and value types are written once:
-
-```ts
-import { type } from "arktype";
-import { Val } from "valof";
-
-const PricesSchema = type("Record<string, number>");
-type Prices = Val.Record<"Prices", typeof PricesSchema.infer>;
-const Prices = Val.Record.companion<Prices>().build();
-
-Prices.fromEntries([["apple", 120]]); // Prices
-```
-
-`Val.Record` rejects a type with listed keys, such as `{ apple: number }`, because an object schema
-does not check the entries under keys it does not list. For listed keys, declare a Val.
-
-To check the entries with the same schema, register a seal as [Schema libraries](#schema-libraries)
-shows. An ArkType schema that constrains the keys checks only the entries whose keys match. To
-reject the other keys, add `"+": "reject"`:
-
-```ts
-import { type } from "arktype";
-
-// ---cut---
-const HeadersSchema = type({ "+": "reject", "[/^x-/]": "string" });
 ```
 
 ## Dates

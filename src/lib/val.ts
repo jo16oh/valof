@@ -98,11 +98,11 @@ type Collection = RecordOf<string, unknown>;
 /**
  * A Val holding a value under each key, as a plain object. Declare it with a record type:
  * `type Prices = Val.Record<"Prices", { [name: string]: Money }>`, then
- * `Val.Record.companion<Prices>()`. A `Record<string, Money>`, an interface and the type a schema
- * infers fit too. A set holds `true`: `Val.Record<"Tags", { [tag: string]: true }>`. Build one with
- * the companion's `fromEntries`, which takes an iterable of `[key, value]` entries, so each value is
- * checked against the declared value type. Read an entry as `prices[key]`, and change one with the
- * companion's `set` and `delete`.
+ * `Val.Record.companion<Prices>()`. A `Record<string, Money>` fits too. An interface and the type
+ * inferred from a schema fit where they have an index signature. A set holds `true`:
+ * `Val.Record<"Tags", { [tag: string]: true }>`. Build one with the companion's `fromEntries`, which
+ * takes an iterable of `[key, value]` entries, so each value is checked against the declared value
+ * type. Read an entry as `prices[key]`, and change one with the companion's `set` and `delete`.
  *
  * A key cannot be a literal. Where the keys are known in advance, declare a Val with a field for each:
  * `Val<"Point", { x: number; y: number }>`.

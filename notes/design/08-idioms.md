@@ -70,7 +70,7 @@ type Synced = Val.Record<"Synced", typeof Schema.infer>;
 - **One form instead of two.** `Val.Record` took the key and value types separately, because one record type cannot describe a record keyed by a Val that holds literals. Such a key is a type error since
   2026-12-24 (§3), so the two forms declared the same records
 - **The name of an index signature's key says what the key is,** as `id` or `email`. The book writes every record this way. A `Record<string, V>`, an interface
-  and the type a schema infers pass too
+  and the type inferred from a schema pass too
 - **The checks are those of `From`,** in `CheckedRecord`. The entries below about `From` describe them. The messages no longer mention `From`
 - **The error is on the whole record type.** With three arguments it was on the key or the value. The message still states the same fault, and an object value's error still names the field
 - **An `any` value is now an error on the declaration.** With three arguments only the companion reported it, because `any` satisfies every constraint. The record type
@@ -88,7 +88,7 @@ type Synced = Val.Record<"Synced", typeof Schema.infer>;
   Removing any one check saves 74 instantiations at most, and removing all of them saves 386
 
 **Withdrawn 2026-12-24: `Val.Record.From<B, R>`, 2026-12-23** (user). A schema library can describe a record, so declaring the key and value types
-again would be a second source of truth. `From` takes the record type the schema infers. It takes the type, not the schema, so it works with any library and with a hand-written type.
+again would be a second source of truth. `From` takes the record type inferred from the schema. It takes the type, not the schema, so it works with any library and with a hand-written type.
 
 `R` is a record type with an index signature, and not a union (user). Taking the keys and values out of any other type can lose information. A union keeps only the keys every member has, a numeric key is dropped, the value types of listed keys merge
 into one, and `Record<Mode, V>`, with `Mode` a Val holding literals, has already lost the literals. `Val.Record` rejects such a key since 2026-12-24 (§3). The restriction also rejects the type of an object schema, which would leave the keys it does not list unchecked. It also rejects keys listed beside a `string` index signature, because `keyof` does not show those keys. It also rejects index signatures of different value types (§3). The keys go through `RecordKey`, and the values

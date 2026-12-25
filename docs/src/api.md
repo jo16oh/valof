@@ -85,14 +85,14 @@ registered one. `Prices` stands for a `Val.Record`'s companion. It has these mem
 
 ## Val Types
 
-| Type               | Description                                                                                        |
-| ------------------ | -------------------------------------------------------------------------------------------------- |
-| `Val<K, T, Tr?>`   | a branded value type, optionally implementing traits `Tr`                                          |
-| `SeedOf<V>`        | the payload accepted by seals                                                                      |
-| `PayloadOf<V>`     | the payload, with the brand removed at every depth                                                 |
-| `Payload<T>`       | marks a type as meant for a payload, and checks it against the allowed-type rules                  |
-| `Rec<V>`           | a Val's reference to itself, in its own payload                                                    |
-| `Val.Record<K, R>` | a Val holding the keys and values of `R`, a record type with an index signature, as a plain object |
+| Type               | Description                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| `Val<K, T, Tr?>`   | a branded value type, optionally implementing traits `Tr`                             |
+| `SeedOf<V>`        | the payload accepted by seals                                                         |
+| `PayloadOf<V>`     | the payload, with the brand removed at every depth                                    |
+| `Payload<T>`       | marks a type as meant for a payload, and checks it against the allowed-type rules     |
+| `Rec<V>`           | a Val's reference to itself, in its own payload                                       |
+| `Val.Record<K, R>` | a Val of the record type `R`, such as `{ [name: string]: number }`, as a plain object |
 
 ## Enum Companion Builder
 
