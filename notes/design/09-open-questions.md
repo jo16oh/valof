@@ -1097,7 +1097,7 @@
   - Each variable is declared with one type: `a` is an `Admin`, and `user` a `User`. No code reads one variable as both.
     A Val is immutable, so the object they share cannot change under either
 
-- [ ] **The constraint of a plugin written without `createPlugin` may have an optional key (2026-12-24, §21).**
+- [ ] **The constraint of a plugin that declares its own type parameter may have an optional key (2026-12-24, §21).**
 
   ```ts
   const guard = <
@@ -1108,14 +1108,14 @@
   Val.companion<Val<"Name", { name: string }>>().use(guard); // accepted; `v.nick` can hold any value
   ```
 
-  - `createPlugin` rejects an optional key in its first type argument. Here the constraint is on the user's own type parameter, and `use`
+  - `createCompanionPlugin` rejects an optional key in its first type argument. Here the constraint is on the user's own type parameter, and `use`
     receives the plugin's result, not its constraint
 
-- [ ] **`createPlugin<C, "record">` accepts entry types that `Val.Record` rejects (2026-12-24, a type hunt).**
+- [ ] **`createCompanionPlugin<C, "record">` accepts entry types that `Val.Record` rejects (2026-12-24, a type hunt).**
 
   ```ts
-  createPlugin<{ (): void; [k: string]: number }, "record">(); // accepted; the call signature is dropped
-  createPlugin<Record<string, number> | Record<string, string>, "record">(); // accepted; read as `number | string`
+  createCompanionPlugin<{ (): void; [k: string]: number }, "record">(); // accepted; the call signature is dropped
+  createCompanionPlugin<Record<string, number> | Record<string, string>, "record">(); // accepted; read as `number | string`
   ```
 
   - Index signatures of different value types are accepted too, and are read as one value type, the union of theirs
