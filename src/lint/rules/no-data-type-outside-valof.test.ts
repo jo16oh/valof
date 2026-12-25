@@ -92,6 +92,17 @@ test("spares the type argument of createCompanionPlugin and CompanionPlugin", as
   ).toEqual([]);
 });
 
+test("spares a payload type in a plugin's type arguments, and not in another call's", async () => {
+  const outside =
+    "Named is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate";
+  expect(await reported({}, "plugin-payload")).toEqual([
+    `13:28 ${outside}`,
+    `15:56 ${outside}`,
+    `19:53 ${outside}`,
+    `21:34 ${outside}`,
+  ]);
+});
+
 test("reads a nested object in a variant, beside an intersected base, in an array and in a mapped type", async () => {
   const nests = (name: string): string =>
     `${name} nests an object that is not a Val; nest a Val instead`;
