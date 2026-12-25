@@ -1148,18 +1148,40 @@ export type Synchronous<R, Checked> =
       : Invalid<"a seal is synchronous; await before sealing">;
 
 /**
- * What `create` must be: any arguments, a payload out. The result is not a value yet. The type's
- * seal closes it, so `create` cannot bypass the seal.
- */
-type CreateImpl<V extends AnyVal> = (...args: never[]) => SourceOf<V>;
-
-/**
  * What `create` returns: the payload, or the entries of a {@link ValRecord}, since a plain object
  * could hide entries.
  */
 type SourceOf<V extends AnyVal> = [Declared<V>] extends [Collection]
   ? Gathered<Declared<V>>
   : SeedOf<V>;
+
+// Checks the return of a generic function with each type parameter as its constraint.
+// `G extends (...args: never[]) => S` alone misses a wrong return, because TypeScript infers each
+// type parameter as `never` from the `never[]` parameters, and a return such as
+// `F & { id: string }` becomes `never`, which fits any payload. Without the conditional type,
+// TypeScript infers `never[]` as the parameters of a function such as `(id = "1") => …`.
+export type CheckedCreate<S, G extends AnyFn> = G extends unknown
+  ? G & ((...args: Parameters<G>) => S) & CheckedOverload<S, G>
+  : never;
+
+// Checks the return of the last overload, whose parameters `create` takes. TypeScript replaces type
+// parameters with `any` when it compares an overloaded function, so an overload such as
+// `<T>(x: T): T` fits any payload. The check is skipped where the last two signatures are the same,
+// with each type parameter read as its constraint. That covers a function with one signature, which
+// matches both patterns, and on which the check would stay deferred inside a generic function.
+type CheckedOverload<S, G> = G extends {
+  (...args: infer A): infer R;
+  (...args: infer B): infer Q;
+}
+  ? [A, B, R, Q] extends [B, A, Q, R]
+    ? unknown
+    : CheckedReturn<S, Q>
+  : unknown;
+
+/** `unknown` where `create` returns the payload `S`, for {@link CheckedCreate}'s intersection. */
+export type CheckedReturn<S, R> = [R] extends [S]
+  ? unknown
+  : Invalid<"`create` must return the payload">;
 
 /** Marks a `create` registered by `.implCreate.noseal`. */
 export type Unsealed = { readonly [NoSeal]: true };
@@ -1612,9 +1634,28 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
     ? unknown
     : {
         /** Registers a function that creates a payload, as `create`. Any arguments, a payload out. */
-        implCreate: (<G extends CreateImpl<V>>(
-          create: G,
-        ) => CompanionBuilder<V, G, F, O, Record<never, never>, D | "implCreate">) & {
+        // The first signature infers the whole function. Its `never[]` parameters let an unannotated
+        // parameter take the type of its default. The second is for a function whose type is a type
+        // parameter, as in `<F extends (id: string) => SeedOf<User>>(f: F) => ….implCreate(f)`.
+        // `CheckedCreate` stays deferred for it, so the first signature rejects it. The second one's
+        // `(...args: A) => SourceOf<V>` is there for the error, which names the missing field.
+        implCreate: {
+          <G extends (...args: never[]) => SourceOf<V>>(
+            create: CheckedCreate<SourceOf<V>, G>,
+          ): CompanionBuilder<V, G, F, O, Record<never, never>, D | "implCreate">;
+          <A extends readonly unknown[], R>(
+            create: ((...args: A) => R) &
+              ((...args: A) => SourceOf<V>) &
+              CheckedReturn<SourceOf<V>, R>,
+          ): CompanionBuilder<
+            V,
+            (...args: A) => unknown,
+            F,
+            O,
+            Record<never, never>,
+            D | "implCreate"
+          >;
+        } & {
           /**
            * A `create` that bypasses the seal and returns the Val, for a payload the seal always
            * accepts, such as a random id. Takes no arguments. Development still runs the seal, and

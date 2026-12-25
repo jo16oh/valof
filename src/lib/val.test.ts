@@ -3880,6 +3880,93 @@ describe("building", () => {
       expectTypeOf(renamed).toEqualTypeOf<Member>();
     });
 
+    test("a generic function returns the payload for its constraint, not only for `never`", () => {
+      type Member = Val<"GenericMember", { id: string; role: "admin" | "guest" }>;
+      const builder = Val.companion<Member>();
+      // @ts-expect-error `object` has no `role`
+      builder.implCreate(<F extends object>(f: F) => ({ ...f, id: "1" }));
+      const copy = <T>(value: T): { [K in keyof T]: T[K] } => value;
+      // @ts-expect-error nor has a mapped type over it
+      builder.implCreate(<F extends object>(f: F) => copy({ ...f, id: "1" }));
+
+      const Member = builder
+        .implCreate(<F extends { role: "admin" | "guest" }>(f: F) => ({ ...f, id: "1" }))
+        .build();
+      expectTypeOf(Member.create).parameters.toEqualTypeOf<[f: { role: "admin" | "guest" }]>();
+    });
+
+    test("the payload may hold a type parameter of the function around the chain", () => {
+      type Member = Val<"OuterMember", { id: string; role: "admin" | "guest" }>;
+      const withRole = <R extends "admin" | "guest">(role: R) =>
+        Val.companion<Member>().implCreate((id: string) => ({ id, role }));
+      expectTypeOf(withRole).toBeFunction();
+    });
+
+    test("an unannotated parameter takes the type of its default", () => {
+      type Member = Val<"DefaultMember", { id: string; role: "admin" | "guest" }>;
+      const Member = Val.companion<Member>()
+        .implCreate((id = "1") => ({ id, role: "guest" }))
+        .build();
+      expectTypeOf(Member.create).parameters.toEqualTypeOf<[id?: string | undefined]>();
+    });
+
+    test("a function whose type is a type parameter is accepted", () => {
+      const withCreate = <F extends (name: string) => SeedOf<User>>(create: F) =>
+        Val.companion<User>().implCreate(create).build();
+      const Named = withCreate((name) => ({ id: "1", name, nickname: undefined }));
+      expectTypeOf(Named.create).parameters.toEqualTypeOf<[name: string]>();
+    });
+
+    test("the last overload returns the payload", () => {
+      type Member = Val<"OverloadMember", { id: string }>;
+      const builder = Val.companion<Member>();
+      function loose(id: string): { id: string };
+      function loose<T>(value: T): T;
+      function loose(value: unknown) {
+        return value;
+      }
+      // @ts-expect-error the last overload returns its argument
+      builder.implCreate(loose);
+
+      // In each pair, one signature is assignable to the other.
+      type Wider = { (x: { a: 1 }): unknown; <T>(x: T): T };
+      type Longer = { <T>(x: T, y?: 1): T; <T>(x: T): T };
+      type Narrower = { (x: string | number): { id: string }; (x: string): unknown };
+      type SameInput = { (x: string): { id: string }; (y: string): unknown };
+      const wider: Wider = <T>(x: T) => x;
+      const longer: Longer = <T>(x: T) => x;
+      const narrower: Narrower = (x: string | number) => ({ id: String(x) });
+      // @ts-expect-error the last overload returns its argument
+      builder.implCreate(wider);
+      // @ts-expect-error here too
+      builder.implCreate(longer);
+      const sameInput: SameInput = (x: string) => ({ id: x });
+      // @ts-expect-error the last overload returns `unknown`
+      builder.implCreate(narrower);
+      // @ts-expect-error here too
+      builder.implCreate(sameInput);
+
+      function either(id: string): { id: string };
+      function either(id: number, suffix: string): { id: string };
+      function either(id: string | number, suffix = "") {
+        return { id: `${id}${suffix}` };
+      }
+      const Member = builder.implCreate(either).build();
+      expectTypeOf(Member.create).parameters.toEqualTypeOf<[id: number, suffix: string]>();
+    });
+
+    test("a union of functions with different parameters is accepted", () => {
+      type Member = Val<"UnionMember", { id: string }>;
+      const byText = (id: string) => ({ id });
+      const byNumber = (id: number) => ({ id: String(id) });
+      Val.companion<Member>().implCreate(Math.random() < 0.5 ? byText : byNumber);
+    });
+
+    test("a literal in the returned payload keeps its type", () => {
+      type Member = Val<"LiteralMember", { id: string; role: "admin" | "guest" }>;
+      Val.companion<Member>().implCreate((id: string) => ({ id, role: "guest" }));
+    });
+
     describe("noseal", () => {
       type SectionId = Val<"SectionId", string>;
       const hex = (text: string, seal: (text: string) => SectionId): SectionId | undefined =>

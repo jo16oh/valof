@@ -44,6 +44,8 @@ import {
   type AnyFn,
   type AnyVal,
   type Argumentless,
+  type CheckedCreate,
+  type CheckedReturn,
   type AssocMembers,
   type CallBuildFirst,
   type CompanionMembers,
@@ -1000,9 +1002,17 @@ export type VariantSteps<
         ? unknown
         : {
             /** Registers a function that creates this variant's payload, as `create`. */
-            implCreate: (<G extends (...args: never[]) => SeedFor<E, N>>(
-              create: G,
-            ) => EnumBuilder<E, O, VM & { [K in `${N}:create`]: G }, M, N>) & {
+            // Two signatures, for the reason given at `Val`'s `implCreate`.
+            implCreate: {
+              <G extends (...args: never[]) => SeedFor<E, N>>(
+                create: CheckedCreate<SeedFor<E, N>, G>,
+              ): EnumBuilder<E, O, VM & { [K in `${N}:create`]: G }, M, N>;
+              <A extends readonly unknown[], R>(
+                create: ((...args: A) => R) &
+                  ((...args: A) => SeedFor<E, N>) &
+                  CheckedReturn<SeedFor<E, N>, R>,
+              ): EnumBuilder<E, O, VM & { [K in `${N}:create`]: (...args: A) => unknown }, M, N>;
+            } & {
               /**
                * A `create` that bypasses the seal and returns the variant. See `Val`'s
                * `implCreate.noseal`.
@@ -1125,9 +1135,16 @@ export type EnumBuilder<
                * Registers a function that creates a tagged payload, as `create`. Any arguments, a
                * payload of one variant out, which `seal` then receives.
                */
-              implCreate: (<G extends (...args: never[]) => Exclusive<E>>(
-                create: G,
-              ) => EnumBuilder<E, O, VM, M, L, F, G, D | "implCreate">) & {
+              implCreate: {
+                <G extends (...args: never[]) => Exclusive<E>>(
+                  create: CheckedCreate<Exclusive<E>, G>,
+                ): EnumBuilder<E, O, VM, M, L, F, G, D | "implCreate">;
+                <A extends readonly unknown[], R>(
+                  create: ((...args: A) => R) &
+                    ((...args: A) => Exclusive<E>) &
+                    CheckedReturn<Exclusive<E>, R>,
+                ): EnumBuilder<E, O, VM, M, L, F, (...args: A) => unknown, D | "implCreate">;
+              } & {
                 /**
                  * A `create` that bypasses every seal and returns the variant its payload's tag
                  * names, for a payload the seals always accept. Takes no arguments. Development

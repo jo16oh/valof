@@ -1981,6 +1981,36 @@ describe("the enum's seal", () => {
       .build();
   });
 
+  test("`create` may be generic, have defaults, or be a type parameter, and returns a tagged payload", () => {
+    const builder = Enum.companion<Money>();
+    // @ts-expect-error `object` has no `yen`
+    builder.implCreate(<F extends object>(f: F) => ({ ...f, _tag: "Cash" as const, id: "m" }));
+    const Money = builder
+      .implCreate(<N extends number>(yen: N) => ({ _tag: "Cash" as const, id: "m", yen }))
+      .build();
+    expectTypeOf(Money.create).parameters.toEqualTypeOf<[yen: number]>();
+    type Single = Enum<"Single", { Only: { n: number } }>;
+    const Single = Enum.companion<Single>()
+      .implCreate((n = 1) => ({ _tag: "Only", n }))
+      .build();
+    expectTypeOf(Single.create).parameters.toEqualTypeOf<[n?: number | undefined]>();
+    type Cash = { _tag: "Cash"; id: string; yen: number };
+    function loose(yen: number): Cash;
+    function loose<T>(value: T): T;
+    function loose(value: unknown) {
+      return value;
+    }
+    // @ts-expect-error the last overload returns its argument
+    builder.implCreate(loose);
+    const withCreate = <F extends (yen: number) => Cash>(create: F) =>
+      builder.implCreate(create).build();
+    const Custom = withCreate((yen) => ({ _tag: "Cash", id: "m", yen }));
+    expectTypeOf(Custom.create).parameters.toEqualTypeOf<[yen: number]>();
+    const withYen = <N extends number>(yen: N) =>
+      builder.implCreate(() => ({ _tag: "Cash" as const, id: "m", yen }));
+    expectTypeOf(withYen).toBeFunction();
+  });
+
   test("`implSeal` comes before `implCreate`, each once", () => {
     Enum.companion<Money>()
       .implCreate((yen: number) => ({ _tag: "Cash" as const, id: "m", yen }))
@@ -2031,6 +2061,38 @@ describe("a variant's create", () => {
       // @ts-expect-error `.implCreate.noseal` takes a function with no arguments
       .Done.implCreate.noseal((at: number) => ({ id: "d", at }))
       .build();
+  });
+
+  test("a literal in the variant's payload keeps its type", () => {
+    type Door = Enum<"Door", { Open: { width: number }; Shut: { lock: "bolt" | "chain" } }>;
+    Enum.companion<Door>().Shut.implCreate(() => ({ lock: "bolt" }));
+  });
+
+  test("its function may be generic, have defaults, or be a type parameter", () => {
+    const builder = Enum.companion<Task>();
+    // @ts-expect-error `object` has no `text`
+    builder.Todo.implCreate(<F extends object>(f: F) => ({ ...f, id: "t" }));
+    const Task = builder.Todo.implCreate(<F extends { text: string }>(f: F) => ({
+      ...f,
+      id: "t",
+    })).build();
+    expectTypeOf(Task.Todo.create).parameters.toEqualTypeOf<[f: { text: string }]>();
+    const Defaulted = builder.Todo.implCreate((text = "x") => ({ id: "t", text })).build();
+    expectTypeOf(Defaulted.Todo.create).parameters.toEqualTypeOf<[text?: string | undefined]>();
+    function loose(text: string): { id: string; text: string };
+    function loose<T>(value: T): T;
+    function loose(value: unknown) {
+      return value;
+    }
+    // @ts-expect-error the last overload returns its argument
+    builder.Todo.implCreate(loose);
+    const withCreate = <F extends (text: string) => { id: string; text: string }>(create: F) =>
+      builder.Todo.implCreate(create).build();
+    const Custom = withCreate((text) => ({ id: "t", text }));
+    expectTypeOf(Custom.Todo.create).parameters.toEqualTypeOf<[text: string]>();
+    const withText = <T extends string>(text: T) =>
+      builder.Todo.implCreate(() => ({ id: "t", text }));
+    expectTypeOf(withText).toBeFunction();
   });
 
   test("without `implCreate`, writes the tag and passes the payload to the seal", () => {

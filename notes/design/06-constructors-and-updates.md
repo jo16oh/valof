@@ -500,10 +500,10 @@ The structure cannot reject this. Requiring "the argument is exactly the payload
 
 A seal "seals a payload", so **`seal(the payload of v)` must return `v`**. Generating an ID, a timestamp or a sequence number breaks this law, so it goes to `create`. Each is registered in its own step.
 
-| step            | constraint                                                                                  | adds     |
-| --------------- | ------------------------------------------------------------------------------------------- | -------- |
-| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown`)           | `seal`   |
-| `implCreate(f)` | `f: CreateImpl<V>` (`(...args: never[]) => SeedOf<V>`. Any parameters, returns the payload) | `create` |
+| step            | constraint                                                                        | adds     |
+| --------------- | --------------------------------------------------------------------------------- | -------- |
+| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown`) | `seal`   |
+| `implCreate(f)` | `f: (...args: never[]) => SourceOf<V>`. Any parameters, returns the payload       | `create` |
 
 1. **The error appears where the mistake is.** A constructor with several parameters is rejected **when `implSeal` registers it**. Before, the error appeared ten lines below, at `Point.patch(...)`. The branch that explained "write your own patch" became unnecessary and was removed
 2. **`create` and the seal can coexist.** This is exactly DDD's split between create and reconstitute. `create` generates the payload, the seal seals it, and `patch` goes through the seal, so `create` does not run again. The ID example for which §6.6 said "you have to write your own `patch`" works correctly with the defaults
@@ -668,6 +668,89 @@ wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`, `TraitPh
 
 **Cost.** core 13,466 → 13,537, enum 59,623 → 60,598 instantiations, `index.d.ts` 126.71 → 127.66 kB. The core budget goes from
 13,500 to 13,600. The production bundle does not change.
+
+### `implCreate` checks the return of a generic function, 2026-12-24
+
+A generic `create` could return a payload with a field missing:
+
+```ts
+type User = Val<"User", { id: string; name: string }>;
+const User = Val.companion<User>()
+  .implCreate(<F extends object>(f: F) => ({ ...f, id: "1" })) // Before, accepted. Now a type error
+  .build();
+User.create({}); // a User with no `name`
+```
+
+`implCreate` infers the whole function as one type argument, `G extends (...args: never[]) => SourceOf<V>`. To check a generic
+function against that constraint, TypeScript infers `F` as `never`, and the return `never & { id: string }` is assignable to
+any payload. `CheckedCreate` checks the function again with its own parameters, and TypeScript then checks the return with `F` as
+its constraint, `object`:
+
+```ts
+type CheckedCreate<S, G extends AnyFn> = G extends unknown
+  ? G & ((...args: Parameters<G>) => S) & CheckedOverload<S, G>
+  : never;
+
+implCreate: {
+  <G extends (...args: never[]) => SourceOf<V>>(create: CheckedCreate<SourceOf<V>, G>): CompanionBuilder<V, G, …>;
+  <A extends readonly unknown[], R>(
+    create: ((...args: A) => R) & ((...args: A) => SourceOf<V>) & CheckedReturn<SourceOf<V>, R>,
+  ): CompanionBuilder<V, (...args: A) => unknown, …>;
+};
+```
+
+- `SourceOf<V>` is the payload, or the entries for a `Val.Record`. A variant's `implCreate` and the enum's have the same shape
+- The conditional type keeps the type of an unannotated parameter with a default (see the third rejected form below). It also distributes
+  over a union of functions, so each is checked with its own parameters
+- The second signature accepts a function whose type is a type parameter, as in `<F extends (id: string) => SeedOf<User>>(f: F) => ….implCreate(f)`.
+  `CheckedCreate` stays deferred there, and nothing is assignable to it
+- With two signatures, the error starts with "No overload matches this call". The missing field is named below it
+
+`CheckedOverload` and `CheckedReturn` check the last overload, which gives `create` its parameters. TypeScript replaces type parameters
+with `any` when it compares an overloaded function, so the function below was accepted, and its `create` took any value:
+
+```ts
+declare function make(id: string): SeedOf<User>;
+declare function make<T>(value: T): T;
+Val.companion<User>().implCreate(make); // Before, accepted. Now a type error
+```
+
+The check runs only where the last two signatures differ, with each type parameter read as its constraint. If it ran on every function,
+it would reject `(id: string) => ({ id, name })` inside a function generic in the type of `name`, because the conditional type stays
+deferred there. The parameters and the returns are each compared both ways. Comparing the two functions one way skipped the check on
+`<T>(x: T, y?: 1): T` followed by `<T>(x: T): T`.
+
+**Rejected: the second signature alone.** The first version of this change used it. An unannotated parameter was then typed `unknown`, and
+`(id = "1") => ({ id, name: "x" })` was a type error. TypeScript gives such a parameter the type of its default only where the
+contextual type is assignable to the default's type, and the default's type is not assignable to the contextual type. `never` meets both
+conditions, and `unknown` does not. It also rejected a union of functions with
+different parameters, a constraint that refers to itself, and a call that writes `implCreate<G>(…)`.
+
+**Rejected: the first signature alone.** Its errors are shorter, but it rejects the function whose type is a type parameter.
+
+**Rejected: `G & ((...args: Parameters<G>) => S)` with no conditional type.** An unannotated parameter with a default gives a `create`
+that takes `never`.
+
+**Rejected: check `ReturnType<G>` against the payload** in a conditional type (type-hunt).
+
+- Inside a function generic in `R`, a valid `create` whose return mentions `R` was rejected, because the conditional type stays deferred
+- `ReturnType` gives `any` for some generic functions that return a mapped type, such as one over `F & { id: string }`, so the hole
+  stayed open there
+
+**Accepted holes:**
+
+- A type parameter that appears only in the return, as in `<T>() => ({}) as T`. TypeScript infers `T` from the payload, and `.noseal` accepts it
+  too. The function needs a cast, which is outside what Valof guarantees
+- A constraint where a payload field has the type of the type parameter itself, as in `<T extends { name: T }>(x: T) => ({ ...x, id: "1" })`.
+  TypeScript reads the inner `T` as `any`, so `create` takes `{ name: any }`
+- An overloaded function whose last two signatures are the same with each type parameter read as its constraint, as in `<T>(x: T): unknown`
+  followed by `<T>(x: T): T`. The check does not run there
+
+**What we lost:** an overloaded function declared inside a generic function, where the return of the last overload mentions a type parameter of
+the enclosing function. The check of the last overload stays deferred. An arrow function that calls it passes.
+
+**Cost.** core 13,537 → 13,848, trait 28,056 → 28,389 instantiations. enum does not change. `index.d.ts` 127.65 → 128.80 kB. The core
+budget goes from 13,600 to 14,000, and the declaration budget from 128 to 132 kB. The production bundle does not change.
 
 ### Rejected: `create` on a sealer
 
