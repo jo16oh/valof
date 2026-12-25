@@ -10,7 +10,7 @@ passes its payload to that seal, so the seal checks every Val the companion buil
 an input or convert it into the payload, add an
 [`.implAssoc`](#define-other-constructors-with-implassoc) member.
 
-Write the checks directly in the seal:
+For example, this seal only checks that an age is a non-negative integer:
 
 ```ts
 import { Val } from "valof";
