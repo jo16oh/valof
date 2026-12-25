@@ -11,7 +11,7 @@ import { Bindings } from "./bindings.ts";
 import { stepOf } from "./chains.ts";
 
 /** The types whose arguments Valof checks. */
-const VALOF: ReadonlySet<string> = new Set(["Val", "Enum", "Trait", "Payload"]);
+const VALOF: ReadonlySet<string> = new Set(["Val", "Enum", "Trait", "Payload", "CompanionPlugin"]);
 
 /** Built-in types that declare data. */
 const DATA: ReadonlySet<string> = new Set([
