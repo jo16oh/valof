@@ -3465,6 +3465,23 @@ describe("building", () => {
       assoc.impl(() => ({ price: (i: Item) => `${i.cents}` }));
     });
 
+    test("a step that returns no member takes no name", () => {
+      const Item = Val.companion<Money>()
+        .impl(() => ({}))
+        .implAssoc(() => ({}))
+        .implAssoc(() => ({ doubled: (cents: number) => cents * 2 }))
+        .build();
+
+      expectTypeOf(Item).not.toHaveProperty("whatever");
+      expect(Item.doubled(2)).toBe(4);
+      const fns: Record<string, () => number> = { any: () => 1 };
+      // A step that returns a record keeps it.
+      const Held = Val.companion<Money>()
+        .implAssoc(() => fns)
+        .build();
+      expect(Held["any"]?.()).toBe(1);
+    });
+
     test("a name in `Wired` is not accepted", () => {
       // @ts-expect-error a name the library reserves
       Val.companion<Money>().implAssoc(() => ({ seal: (cents: number) => cents }));
@@ -5090,10 +5107,8 @@ describe("building", () => {
         Val.companion<Member>()
           // @ts-expect-error this name is already taken
           .impl(() => ({ greet: (m) => m.name }))
-          // @ts-expect-error another member already answers to one of these names
           .implTrait(Greetable, () => ({ toWire: (m, sep) => `${m.id}${sep}` }))
           .build();
-        // The directive above takes any error on the line, so the branch is named here.
         expectTypeOf<
           Takes<Member, Greetable, { greet: unknown }, "ok">
         >().toEqualTypeOf<"another member already answers to one of these names">();

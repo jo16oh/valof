@@ -2158,6 +2158,19 @@ describe("the order of the steps", () => {
     expect([Coin.named(tails), Coin.negated(tails)]).toEqual(["rejected", undefined]);
   });
 
+  test("a step that returns no member takes no name", () => {
+    const Empty = Enum.companion<Shape>()
+      .Circle.impl(() => ({}))
+      .Circle.implAssoc(() => ({}))
+      .Circle.implAssoc(() => ({ area: (r: number) => r * r }))
+      .impl(() => ({}))
+      .implAssoc(() => ({}))
+      .implAssoc(() => ({ corners: () => 4 }))
+      .build();
+
+    expect([Empty.Circle.area(2), Empty.corners()]).toEqual([4, 4]);
+  });
+
   test("a variant named `dyn` keeps its frame beside the enum's `dyn`", () => {
     type Named = Trait<"DynNamed", { id: string }, { named: (self: Self) => string }>;
     const Named = Trait.companion<Named>().build();
