@@ -84,8 +84,8 @@ An enum value can be built from three kinds of input, and each has its own call:
 | a payload including its tag, such as a schema library's output | `Shape.seal(payload)`             |
 | the tag alone, with the fields kept elsewhere                  | `Shape[Tag].match(tag, handlers)` |
 
-The default `Shape.seal(payload)` reads the tag, selects that variant, and passes the payload to the
-variant's seal. When you know which variant the payload is, call that variant's seal, as in
+`Shape.seal(payload)` reads the tag, selects that variant, and passes the payload to the variant's
+seal. When you know which variant the payload is, call that variant's seal, as in
 `Shape.Circle.seal(payload)`.
 
 When you have the tag alone, `Shape[Tag].match` calls the handler for that tag. For example, the
@@ -191,8 +191,8 @@ A variant with no steps keeps the default companion. The builder enforces this o
 2. Each variant's steps, grouped per variant and in the
    [same order as in `Val.companion`](default-companion.md). Once another variant's step follows,
    the chain no longer offers the earlier variant.
-3. The enum's own steps, in the same order. After the first enum step, the chain no longer offers
-   any variant's steps.
+3. The enum's own steps: `.impl`, `.implTrait` and `.implAssoc`, in any order. After the first enum
+   step, the chain no longer offers any variant's steps.
 4. `.build()` at the end.
 
 ## Check the payload
@@ -213,6 +213,8 @@ const Shape = Enum.companion<Shape>()
 Shape.Circle.create({ r: 2 }); // VariantOf<Shape, "Circle"> | Error
 Shape.Square.create({ side: 1 }); // VariantOf<Shape, "Square">
 ```
+
+`Shape.seal` runs the seal of the variant that the tag selects.
 
 To check data from outside, such as an object from `JSON.parse`, add an
 [`.implAssoc`](custom-constructors.md#define-other-constructors-with-implassoc) member that
@@ -242,19 +244,11 @@ const Shape = Enum.companion<Shape>()
 Shape.parse(JSON.parse('{ "_tag": "Triangle" }')); // readonly StandardSchemaV1.Issue[]
 ```
 
-The enum's `.implSeal` runs in `Shape.seal` before the tag selects a variant. The `seal` that it
-receives selects the variant and runs that variant's seal. A variant's own `seal`, `create` and
-`patch` do not run the enum's `.implSeal`.
-
 ## Create a payload
 
-Unlike its variants, the enum has no default `create`.
-[`.implCreate`](custom-constructors.md#generate-fields-with-create) replaces a variant's `create`,
-or adds one to the enum.
-
-A function given to a variant's `.implCreate` returns a payload without the tag field. Valof adds
-the tag field before the variant's seal receives the payload. A function given to the enum's
-`.implCreate` returns a payload with the tag field, and the enum's seal receives it:
+[`.implCreate`](custom-constructors.md#generate-fields-with-create) replaces a variant's `create`.
+Its function returns a payload without the tag field. Valof adds the tag field before the variant's
+seal receives the payload:
 
 ```ts
 import { Enum } from "valof";
@@ -263,14 +257,13 @@ type Task = Enum<"Task", { Todo: { text: string }; Done: { at: number } }, { id:
 
 const Task = Enum.companion<Task>()
   .Todo.implCreate((text: string) => ({ id: crypto.randomUUID(), text }))
-  .implCreate((at: number) => ({ _tag: "Done" as const, id: crypto.randomUUID(), at }))
   .build();
 
 Task.Todo.create("write the docs"); // VariantOf<Task, "Todo">
-Task.create(Date.now()); // Task
 ```
 
-[`.implCreate.noseal`](custom-constructors.md#bypass-the-seal-in-create) also works on the enum.
+The enum has no `create`. Where the input decides the variant, add an `.implAssoc` member that calls
+`seal`, as `parse` does above.
 
 ## Restrict the companion with options
 
@@ -299,8 +292,8 @@ const Order = Enum.companion<
 
 `PrivateSeal` removes `Order.seal` and every variant's `seal`, because `Order.seal` can build any
 variant from its tag. `PrivateCreate` removes `create`, whether it is the default one or one
-registered with `.implCreate`. On the enum, it removes `Order.create` and every variant's `create`.
-In `VariantOptions`, it removes that variant's `create`.
+registered with `.implCreate`. On the enum, it removes every variant's `create`. In
+`VariantOptions`, it removes that variant's `create`.
 
 Each variant's default `create` takes every field except the tag, `id` included, so `PrivateSeal`
 alone does not stop callers from choosing an `id`. Add `PrivateCreate` too, or register a `create`
