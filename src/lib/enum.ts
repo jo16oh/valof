@@ -4,8 +4,8 @@ import type {
   EnumTypes,
   TagKey,
   TagTypes,
-  VariantOptionsKey,
-  VariantOptionsTypes,
+  VariantOptionKey,
+  VariantName,
 } from "./keys.ts";
 import * as Enum from "./namespace/enum.ts";
 import type {
@@ -41,6 +41,7 @@ import {
   type CallBuildFirst,
   type CompanionMembers,
   type Complete,
+  type HiddenBy,
   type Own,
   type Checked,
   type Code,
@@ -51,8 +52,7 @@ import {
   type IsOneLiteral,
   type OneLiteral,
   type IsUnion,
-  type Listed,
-  type OneList,
+  type NoOption,
   type Options,
   type Passes,
   type Prior,
@@ -564,28 +564,11 @@ type CheckedSeal<S extends (...args: never[]) => unknown, A extends readonly unk
       ...args: Parameters<S>
     ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
 
-/** A list a variant's options sit in. See {@link VariantOptions}. */
-declare class VariantOptionsPhantom<N extends string, L> {
-  private readonly [VariantOptionsKey]: [N, L];
-  /** Declaration emit erases private field types; protected keeps the type arguments recoverable. */
-  protected readonly [VariantOptionsTypes]: [N, L];
+/** What `option` on variant `N` added, among the enum's options. */
+export declare class VariantOption<N extends string, X> {
+  readonly [VariantOptionKey]: X;
+  readonly [VariantName]: N;
 }
-
-/**
- * The options one variant takes, in the list after the enum. The enum's own options cover every
- * variant, and these add to them.
- *
- * ```ts
- * const Order = Enum.companion<Order, [
- *   Unpatchable<"id">, // every variant holding `id`
- *   VariantOptions<"Shipped", [Unpatchable<"shippedAt">]>,
- * ]>().build();
- * ```
- *
- * {@link PrivateSeal} is set on the enum alone, because `Order.seal` builds any variant from its
- * tag. {@link PrivateCreate} may be set on one variant.
- */
-export type VariantOptions<N extends string, L extends Options> = VariantOptionsPhantom<N, L>;
 
 /** Every key some variant's seal takes. */
 type AnyKey<E extends AnyEnum> = {
@@ -593,37 +576,29 @@ type AnyKey<E extends AnyEnum> = {
 }[keyof VariantsOf<E>] &
   string;
 
-/** What the list after the enum accepts. */
-type EnumOption<E extends AnyEnum> =
-  | PrivateSeal
-  | PrivateCreate
-  | UnpatchablePhantom<AnyKey<E>>
-  | {
-      [N in keyof VariantsOf<E>]: VariantOptionsPhantom<
-        N & string,
-        readonly (PrivateCreate | UnpatchablePhantom<keyof SeedFor<E, N> & string>)[]
-      >;
-    }[keyof VariantsOf<E>];
+/** What the enum's `option` takes. */
+type EnumOption<E extends AnyEnum> = PrivateSeal | PrivateCreate | UnpatchablePhantom<AnyKey<E>>;
 
-type ListFor<O extends Options, N> = O[number] extends infer X
-  ? X extends VariantOptionsPhantom<infer M, infer L extends Options>
-    ? M extends N
-      ? L
-      : never
-    : never
-  : never;
+/**
+ * What one variant's `option` takes. Not {@link PrivateSeal}, because the enum's `seal` builds
+ * any variant from its tag.
+ */
+type OptionOn<E extends AnyEnum, N extends keyof VariantsOf<E>> =
+  | PrivateCreate
+  | UnpatchablePhantom<keyof SeedFor<E, N> & string>;
+
+type OptionsOf<X, N> =
+  X extends VariantOption<N & string, unknown> ? X[typeof VariantOptionKey] : never;
 
 /** The keys `patch` leaves out on one variant: the enum's, and the variant's own. */
-type Unpatched<O extends Options, N> = UnpatchableKeys<O> | UnpatchableKeys<ListFor<O, N>>;
+type Unpatched<O extends Options, N> =
+  | UnpatchableKeys<O[number]>
+  | UnpatchableKeys<OptionsOf<O[number], N>>;
 
-type Hidden<O extends Options> = [Extract<O[number], PrivateSeal>] extends [never] ? false : true;
-
-/** Whether `PrivateCreate` takes `create` off variant `N`: on the enum, or in its own list. */
-type NoCreate<O extends Options, N> = [
-  Extract<O[number] | ListFor<O, N>[number], PrivateCreate>,
-] extends [never]
-  ? false
-  : true;
+/** The names hidden on variant `N`: those its own `option` hides, and the enum's `create`. */
+type HiddenOn<O extends Options, N> =
+  | HiddenBy<OptionsOf<O[number], N>>
+  | (HiddenBy<O[number]> & "create");
 
 /** What one variant's builder state holds under `` `${N}:${K}` ``, or `D` where nothing does. */
 type At<VM, N extends string, K extends string, D = undefined> = `${N}:${K}` extends keyof VM
@@ -678,8 +653,8 @@ type Framed<
   A,
   U = Unpatched<O, N>,
 > = Prior<VariantOf<E, N>, Omit<T, Wired>, A> &
-  (NoCreate<O, N> extends true ? unknown : CreateMethod<E, N, C, R>) &
-  (Hidden<O> extends true ? unknown : VariantSeal<E, N, R>) &
+  ("create" extends HiddenOn<O, N> ? unknown : CreateMethod<E, N, C, R>) &
+  ("seal" extends HiddenBy<O[number]> ? unknown : VariantSeal<E, N, R>) &
   VariantPatch<E, N, R, U> &
   TraitHost &
   VariantDyn<VariantOf<E, N>, TraitNames<DeclaredTraits<E>>>;
@@ -852,7 +827,7 @@ export type EnumCompanion<
 > = {
   [N in keyof VariantsOf<E>]: Frame<E, O, VM, N & string>;
 } & EnumPrior<E, M, A> &
-  (Hidden<O> extends true ? unknown : EnumSeal<E, VM>) & {
+  ("seal" extends HiddenBy<O[number]> ? unknown : EnumSeal<E, VM>) & {
     /**
      * Dispatches on the tag. Every variant needs a handler, so adding one to the declaration
      * fails here rather than falling through at run time. `_` handles the variants that have no
@@ -996,6 +971,13 @@ export type VariantSteps<
       LooseArity<G> &
       ThisType<undefined>,
   ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: Own<G, AssocMembers> }, M, N>;
+  /**
+   * Adds `PrivateCreate` or `Unpatchable` to this variant alone. The enum's `option` covers every
+   * variant. See `Val`'s `option`.
+   */
+  option: <X extends OptionOn<E, N> = never>(
+    ...none: NoOption<X>
+  ) => EnumBuilder<E, [...O, VariantOption<N, X>], VM, M, N>;
 } & ("members" extends S
   ? unknown
   : ("implSeal" extends S
@@ -1085,6 +1067,15 @@ export type EnumBuilder<
    * frames, `seal`, `match` and the members are the companion's.
    */
   build: Build<EnumMissing<E, VM, M>, EnumCompanion<E, O, VM, M, A>>;
+  /**
+   * Adds `PrivateSeal`, `PrivateCreate` or `Unpatchable`. Write it anywhere in the chain, any
+   * number of times. See `Val`'s `option`.
+   *
+   * It also covers every variant. For one variant, write `.Circle.option<…>()`.
+   */
+  option: <X extends EnumOption<E> = never>(
+    ...none: NoOption<X>
+  ) => EnumBuilder<E, [...O, X], VM, M, L, D, A>;
 } & ([D] extends [never]
   ? {
       readonly [
@@ -1136,11 +1127,11 @@ export type EnumBuilder<
   };
 
 /** Where the chain starts: a tag of its own is named first, since the builder writes it. */
-type Start<E extends AnyEnum, O extends Options> = [TagOf<E>] extends ["_tag"]
-  ? EnumBuilder<E, O>
+type Start<E extends AnyEnum> = [TagOf<E>] extends ["_tag"]
+  ? EnumBuilder<E>
   : {
       /** Names the tag field, which the companion writes at run time. */
-      tag: (key: TagOf<E>) => EnumBuilder<E, O>;
+      tag: (key: TagOf<E>) => EnumBuilder<E>;
     };
 
 type Payload = Record<string, unknown>;
@@ -1204,7 +1195,7 @@ const resolving = (
  * enforce. A name that is not a step is a variant's, whose steps register under it.
  */
 const builder = (tag: string, variants: Variants, own: Registered): object => {
-  const { impl, implTrait, implAssoc } = steps(own, (change) =>
+  const { impl, implTrait, implAssoc, option } = steps(own, (change) =>
     builder(tag, variants, { ...own, ...change }),
   );
   return resolving(
@@ -1213,6 +1204,7 @@ const builder = (tag: string, variants: Variants, own: Registered): object => {
       impl,
       implTrait,
       implAssoc,
+      option,
       build: () => assemble(tag, variants, own),
     },
     (name) =>
@@ -1304,21 +1296,6 @@ type OneEnum<E> = {
 
 /**
  * Bundles an enum's `seal`, its variants and its members. `.build()` closes the chain.
- *
- * A list may follow `E`: {@link PrivateSeal}, {@link PrivateCreate}, `Unpatchable`, and
- * {@link VariantOptions} for one variant, as in `Enum.companion<Order, [PrivateSeal, Unpatchable<"id">]>()`.
  */
-export const companion = <
-  E extends NotVal<E> & AnyEnum & OneEnum<E>,
-  const O extends readonly EnumOption<E>[] & OneList<O> = [],
->(): Listed<O | Lists<O>, Start<E, O>> =>
-  builder("_tag", {}, {}) as Listed<O | Lists<O>, Start<E, O>>;
-
-/** The variants' own option lists, which `any` satisfies as it does the enum's. */
-type Lists<O> = O extends readonly unknown[]
-  ? O[number] extends infer X
-    ? X extends VariantOptionsPhantom<string, infer L>
-      ? L
-      : never
-    : never
-  : never;
+export const companion = <E extends NotVal<E> & AnyEnum & OneEnum<E>>(): Start<E> =>
+  builder("_tag", {}, {}) as Start<E>;
