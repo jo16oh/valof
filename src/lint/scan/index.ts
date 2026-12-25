@@ -139,6 +139,20 @@ export type HiddenParameter = Val<
 >;
 export const HiddenParameter = Val.companion<HiddenParameter>().build();
 
+/** A changed payload that a step passes to `seal`, or to a record's `set`. */
+export type ChangedPayload = Val<
+  "ChangedPayload",
+  {
+    at: Position;
+    /**
+     * Whether `at` is a field that a generic plugin writes after a spread. Otherwise, `at` is a value
+     * that an `implSeal` passes in place of the one it receives.
+     */
+    replacesField: boolean;
+  }
+>;
+export const ChangedPayload = Val.companion<ChangedPayload>().build();
+
 /** A member read from a `Val.dyn<Trait>(value)` box. `holders` is as in {@link DynBox}. */
 export type DynRead = Val<"DynRead", { trait: SymbolRef; holders: Holder[]; member: string }>;
 export const DynRead = Val.companion<DynRead>().build();
@@ -202,8 +216,7 @@ export type Scan = Val<
     genericRecipes: Position[];
     /** Rest elements that copy a `patch` recipe's draft. */
     restDrafts: Position[];
-    /** Values an `implSeal` passes to `seal` in place of the one it receives. */
-    changedPayloads: Position[];
+    changedPayloads: ChangedPayload[];
     /** Where each import and re-export from `valof/internal/*` names its module. */
     internalImports: Position[];
     /** Keys read off a local name, each a set. */
@@ -657,7 +670,9 @@ function scan(
     draftAliases,
     genericRecipes,
     restDrafts,
-    changedPayloads: changedPayloads(program).map((start) => Lines.at(lines, start)),
+    changedPayloads: changedPayloads(program, bound).map(({ start, replacesField }) =>
+      ChangedPayload.seal({ at: Lines.at(lines, start), replacesField }),
+    ),
     internalImports,
     hiddenParameters: hidden(program, file, bound, lines),
     memberSources,
