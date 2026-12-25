@@ -6,6 +6,10 @@ payload to that seal, so the seal checks every Val the companion builds.
 
 ## Validate in the seal
 
+**By convention, a seal only checks the payload and does not change it.** To
+[normalize](#normalize-before-sealing) an input or convert it into the payload, add an
+[`.implAssoc`](#define-other-constructors-with-implassoc) member.
+
 Write the checks directly in the seal:
 
 ```ts
@@ -61,10 +65,6 @@ libraries implement.
 
 The schema runs on every `patch` too, because `patch` calls `seal` with the new payload. To build
 the seal from any schema, write a helper like the one in [Patterns](patterns.md#schema-libraries).
-
-**By convention, a seal only checks the payload and does not change it.** To
-[normalize](#normalize-before-sealing) an input or convert it into the payload, add an
-[`.implAssoc`](#define-other-constructors-with-implassoc) member.
 
 ## Generate fields with `create`
 
