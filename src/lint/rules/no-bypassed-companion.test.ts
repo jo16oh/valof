@@ -34,6 +34,13 @@ test("reads the chain through `.implCreate.noseal`", async () => {
   ]);
 });
 
+test("finds an implSeal written before an option step", async () => {
+  expect(await messages("options")).toEqual([
+    "Val.of<Age> bypasses Age.seal, which checks the payload",
+    'Val.of<VariantOf<Shape, "Circle">> bypasses Shape.Circle.seal, the constructor for it',
+  ]);
+});
+
 test("says nothing where the type has no companion", async () => {
   expect(await lint("no-companion")).toEqual([]);
 });
