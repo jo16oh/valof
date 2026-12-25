@@ -208,6 +208,13 @@ type RecKeys<T> = string extends keyof T
       ? true
       : false;
 
+// The messages that several checks give.
+type Intersected = "a primitive cannot be intersected with an object type; write the plain type";
+
+type SharedField = "only null and undefined can share a field with a Val; declare an Enum";
+
+type Collision = "a union cannot hold objects `equals` cannot tell apart; declare an Enum of them";
+
 /**
  * Resolves an allowed payload to `T` itself, which {@link Payload} relies on. `Owner` is what the
  * payload is declared for, read at the root alone.
@@ -219,13 +226,13 @@ type Validate<T, Root extends boolean = true, Owner extends "Val" | "Payload" = 
   // names. `IsRec` reads a `Rec` by its keys, so the check compares the `Rec`s themselves.
   (IsRec<T> extends true ? 1 : [T] extends [AnyVal] ? 1 : 0) extends 1
     ? IsUnion<Kinds<T>> extends true
-      ? Invalid<"only null can share a field with a Val; declare an Enum">
+      ? Invalid<SharedField>
       : [T] extends [Primitive]
         ? true extends HoldsObject<T>
           ? Invalid<"no value fits a Val holding an object intersected with a primitive">
           : [Tagged<T>] extends [never]
             ? T
-            : Invalid<"a primitive cannot be intersected with an object type; write the plain type">
+            : Invalid<Intersected>
         : // `PayloadOf` reads a Val by its payload, and drops a key the object type adds.
           IsRec<T> extends true
           ? [Exclude<keyof T, keyof Rec<unknown>>] extends [never]
@@ -306,19 +313,15 @@ type ValidateValue<T, Root extends boolean = false> = [T] extends [Primitive]
       [Extract<T, AnyVal>] extends [never]
       ? T
       : Beside<T, Root>
-    : Invalid<"a primitive cannot be intersected with an object type; write the plain type">
+    : Invalid<Intersected>
   : [T] extends [ReadonlyArray<unknown>]
     ? // Arrays are replaced whole, so a union of them passes unless their elements together break
       // a rule about Vals.
       [
         IsUnion<T> extends true
           ? [Extract<T, AnyVal>] extends [never]
-            ? Extract<
-                Validate<T[number], false>,
-                | Invalid<"only null can share a field with a Val; declare an Enum">
-                | Invalid<"a union cannot hold objects `equals` cannot tell apart; declare an Enum of them">
-              >
-            : Invalid<"only null can share a field with a Val; declare an Enum">
+            ? Extract<Validate<T[number], false>, Invalid<SharedField> | Invalid<Collision>>
+            : Invalid<SharedField>
           : never,
       ] extends [infer M]
       ? [M] extends [never]
@@ -355,7 +358,7 @@ type ValidateValue<T, Root extends boolean = false> = [T] extends [Primitive]
               : Invalid<"not a plain value">
         : [Tagged<T>] extends [never]
           ? Beside<T, Root>
-          : Invalid<"a primitive cannot be intersected with an object type; write the plain type">;
+          : Invalid<Intersected>;
 
 /**
  * The members of `T` that intersect a primitive with an object type, such as `string & { format?:
@@ -418,7 +421,7 @@ type Beside<
   : [Exclude<P, null>] extends [never]
     ? P | Validate<O, false>
     : true extends HoldsVal<O>
-      ? Invalid<"only null can share a field with a Val; declare an Enum">
+      ? Invalid<SharedField>
       : P | Validate<O, false>;
 
 /**
@@ -427,10 +430,10 @@ type Beside<
  */
 type Clash<T, E = T extends unknown ? Validate<T, false> : never> =
   true extends HoldsVal<T>
-    ? Invalid<"only null can share a field with a Val; declare an Enum">
+    ? Invalid<SharedField>
     : [Extract<E, Invalid<string>>] extends [never]
       ? true extends Collides<Exclude<T, ReadonlyArray<unknown>>>
-        ? Invalid<"a union cannot hold objects `equals` cannot tell apart; declare an Enum of them">
+        ? Invalid<Collision>
         : Invalid<"an object payload cannot be a union; patch sets one field at a time, so it cannot switch variants">
       : Extract<E, Invalid<string>>;
 
