@@ -5,13 +5,11 @@ import { createCompanionPlugin, Enum, Val } from "valof";
 type User = Val<"User", { id: string; name: string; at: number }>;
 type Shape = Enum<"Shape", { Circle: { name: string; r: number }; Rect: { w: number } }>;
 
-const checked = createCompanionPlugin()((b) =>
-  b.implSeal((value, seal) => ({ value: seal(value) })),
-);
+const checked = createCompanionPlugin()((b) => b.implSeal((_value, seal) => ({ value: seal() })));
 
 const named = createCompanionPlugin<{ readonly name: string }>()(
-  <S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" }>(
-    b: Val.Steps<S>,
+  <S extends Val.CompanionBuilderState & { val: { readonly name: string }; readonly kind: "val" }>(
+    b: Val.CompanionBuilder<S>,
   ) =>
     b
       .impl(() => ({ upper: (self, mark: string) => self.name.toUpperCase() + mark }))

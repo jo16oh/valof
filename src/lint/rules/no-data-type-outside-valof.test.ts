@@ -75,11 +75,12 @@ test("reports classes, constraints and types taken out of values, each only when
   ]);
 });
 
-test("spares an intersection with Val.BuilderState, in a constraint or a named type", async () => {
+test("spares an intersection with Val.CompanionBuilderState, in a constraint or a named type", async () => {
   expect(await reported({ constraints: true }, "plugin")).toEqual([
     "14:33 this constraint declares a data shape; write a Trait or an Enum",
     `18:13 ${data("Pair")}`,
-    `21:50 ${data("Foreign")}`,
+    `21:59 ${data("Foreign")}`,
+    `27:74 ${data("Tallies")}`,
   ]);
 });
 
