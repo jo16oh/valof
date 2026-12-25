@@ -59,11 +59,12 @@ User.seal({ name: "alice", age: 20 }); // User | readonly StandardSchemaV1.Issue
 `~standard` is the [Standard Schema](https://standardschema.dev) interface, which validation
 libraries implement.
 
-The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,
-write a helper like the one in [Patterns](patterns.md#schema-libraries).
+The schema runs on every `patch`, not just on `seal`. To build the seal from any schema, write a
+helper like the one in [Patterns](patterns.md#schema-libraries).
 
-The custom seal's first parameter is the payload, and the companion's `seal` takes the payload too.
-To take any other input, add an [`.implAssoc`](#define-other-constructors-with-implassoc) member.
+A seal checks the payload and does not change it. To [normalize](#normalize-before-sealing) an input
+or convert it into the payload, add an [`.implAssoc`](#define-other-constructors-with-implassoc)
+member.
 
 ## Generate fields with `create`
 
@@ -302,7 +303,7 @@ The `Interval` type can now represent only valid intervals.
 [^revalidate]:
     When the member also validates the payload, as with a schema that normalizes, the seal validates
     it a second time. To validate it once, the member can brand it with
-    [`Val.of`](utilities.md#valof) or `Val.of.nocopy`, which skip the seal's checks, so you must
+    [`Val.of`](utilities.md#valof) or `Val.of.nocopy`. Both skip the seal's checks, so you must
     ensure that the payload passes all of them. `Val.of.nocopy` also skips the copy, so you must
     also ensure that nothing else mutates the payload or anything inside it (see
     [Avoid a copy with `.nocopy`](immutability.md#avoid-a-copy-with-nocopy)).
