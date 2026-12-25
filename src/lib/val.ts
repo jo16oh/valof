@@ -1704,7 +1704,7 @@ export type CompanionBuilder<
         ThisType<undefined>,
     ) => CompanionBuilder<V, N, F, O, T, D | "members", A & Own<M, AssocMembers>>;
     /**
-     * Applies a plugin, a function over the steps. See `createPlugin`.
+     * Applies a plugin, a function over the steps. See `createCompanionPlugin`.
      */
     use: <B extends Additions>(
       plugin: Plugin<PluginState<V, N, F, O>, B> &
