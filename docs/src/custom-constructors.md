@@ -59,8 +59,8 @@ User.seal({ name: "alice", age: 20 }); // User | readonly StandardSchemaV1.Issue
 `~standard` is the [Standard Schema](https://standardschema.dev) interface, which validation
 libraries implement.
 
-`patch` calls `seal` with the new payload, so the schema runs on every `patch` too. To build the
-seal from any schema, write a helper like the one in [Patterns](patterns.md#schema-libraries).
+The schema runs on every `patch` too, because `patch` calls `seal` with the new payload. To build
+the seal from any schema, write a helper like the one in [Patterns](patterns.md#schema-libraries).
 
 A seal checks the payload and does not change it. To [normalize](#normalize-before-sealing) an input
 or convert it into the payload, add an [`.implAssoc`](#define-other-constructors-with-implassoc)
