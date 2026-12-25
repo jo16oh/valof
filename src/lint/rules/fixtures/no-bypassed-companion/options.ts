@@ -1,10 +1,10 @@
-import { Enum, type PrivateCreate, type Unpatchable, Val, type VariantOf } from "valof";
+import { Enum, type Private, type Unpatchable, Val, type VariantOf } from "valof";
 
 type Age = Val<"Age", number>;
 
 const Age = Val.companion<Age>()
   .implSeal((n, seal) => (n < 0 ? undefined : seal(n)))
-  .option<PrivateCreate>()
+  .option<Private<"create">>()
   .build();
 
 export const zero = (): Age => Val.of<Age>(0);

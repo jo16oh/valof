@@ -8,8 +8,7 @@ import {
   Trait,
   Val,
   type Final,
-  type PrivateCreate,
-  type PrivateSeal,
+  type Private,
   type Self,
   type Unpatchable,
 } from "valof";
@@ -84,10 +83,10 @@ export const Animal = variantTrait.build();
 
 export type Scores = Val.Record<"Scores", { [key: string]: number }>;
 export type Pet = Val<"Pet", { name: string }>;
-export const petOption = Val.companion<Pet>().option<PrivateSeal | Unpatchable<"name">>();
-export const scoresOption = Val.Record.companion<Scores>().option<PrivateCreate>();
-export const variantOption = enumStart.Circle.option<PrivateCreate | Unpatchable<"r">>();
+export const petOption = Val.companion<Pet>().option<Private<"seal"> | Unpatchable<"name">>();
+export const scoresOption = Val.Record.companion<Scores>().option<Private<"create">>();
+export const variantOption = enumStart.Circle.option<Private<"create"> | Unpatchable<"r">>();
 export const enumOption = variantOption
   .implTrait(Greetable, () => ({ greet: (s) => s.name }))
-  .option<PrivateSeal | Unpatchable<"name">>();
+  .option<Private<"seal"> | Unpatchable<"name">>();
 export const Restricted = enumOption.build();
