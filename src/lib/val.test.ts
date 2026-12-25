@@ -3325,18 +3325,24 @@ describe("building", () => {
       ]);
     });
 
-    test("is written once, and `implTrait` may follow it", () => {
+    test("is written any number of times, before and after `implTrait`", () => {
       type Yelling = Trait<"Yelling", { name: string }, { yell: (self: Self) => string }>;
       const Yelling = Trait.companion<Yelling>().build();
       type Crier = Val<"Crier", Record<never, never>, Yelling>;
-      const implemented = Val.companion<Crier>().impl(() => ({ greet: (c) => c.name }));
-      const Crier = implemented
+      const Crier = Val.companion<Crier>()
+        .impl(() => ({ greet: (c) => c.name }))
+        .impl(() => ({ initial: (c) => c.name.slice(0, 1) }))
         .implTrait(Yelling, () => ({ yell: (c) => c.name.toUpperCase() }))
+        .impl(() => ({ size: (c) => c.name.length }))
         .build();
       const bob = Crier.seal({ name: "bob" });
 
-      expectTypeOf(implemented).not.toHaveProperty("impl");
-      expect([Crier.greet(bob), Crier.yell(bob)]).toEqual(["bob", "BOB"]);
+      expect([Crier.greet(bob), Crier.initial(bob), Crier.yell(bob), Crier.size(bob)]).toEqual([
+        "bob",
+        "b",
+        "BOB",
+        3,
+      ]);
     });
 
     test("takes the members: `.build()` closes the chain, not `.impl()`", () => {
@@ -3599,17 +3605,27 @@ describe("building", () => {
       assoc.implAssoc(() => ({ price: (cents: number) => `${cents}` }));
       // @ts-expect-error this name is already taken
       assoc.impl(() => ({ price: (i: Item) => `${i.cents}` }));
+      const impl = Val.companion<Item>().impl(() => ({ cost: (i) => i.cents }));
+      // @ts-expect-error this name is already taken
+      impl.impl(() => ({ cost: (i: Item) => i.cents }));
+      // @ts-expect-error this name is already taken
+      impl.implAssoc(() => ({ cost: (cents: number) => cents }));
+      const unit = Val.companion<Item>().implAssoc(() => ({ unit: () => "$" }));
+      // @ts-expect-error this name is already taken
+      unit.impl(() => ({ unit: (i: Item) => i.cents }));
+      // The error a constant gets says so too.
+      unit.impl(() => ({ unit: null! as Invalid<"this name is already taken"> }));
     });
 
     test("a step that returns no member takes no name", () => {
       const Item = Val.companion<Money>()
         .impl(() => ({}))
         .implAssoc(() => ({}))
-        .implAssoc(() => ({ doubled: (cents: number) => cents * 2 }))
+        .impl(() => ({ doubled: (m) => m.cents * 2 }))
         .build();
 
       expectTypeOf(Item).not.toHaveProperty("whatever");
-      expect(Item.doubled(2)).toBe(4);
+      expect(Item.doubled(Item.seal({ cents: 2 }))).toBe(4);
       const fns: Record<string, () => number> = { any: () => 1 };
       // A step that returns a record keeps it.
       const Held = Val.companion<Money>()
@@ -5001,8 +5017,8 @@ describe("building", () => {
     });
 
     describe("names", () => {
-      // Every message is the parameter type, so passing the literal is what pins the wording.
-      const taken = "this name is already taken";
+      // Every message is the parameter type, so passing the type itself is what pins the wording.
+      const taken = null! as Invalid<"this name is already taken">;
 
       test("a companion may not grow a function over a member", () => {
         Val.companion<Member>()

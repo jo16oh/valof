@@ -16,6 +16,7 @@ test("reports a default or a rest parameter under an annotation, in this file or
     { rule: HiddenOptional, at: "members/user.ts:11:40" },
     { rule: HiddenOptional, at: "members/user.ts:19:37" },
     { rule: HiddenOptional, at: "members/user.ts:31:33" },
+    { rule: HiddenOptional, at: "members/user.ts:44:28" },
   ]);
   const hides = (name: string, what: string): string =>
     `the annotation on ${name} hides this ${what} from the types. A member cannot have a ${what}, because the argument count decides whether a call passes the value last; drop the ${what}, or write the member inline`;
@@ -26,6 +27,7 @@ test("reports a default or a rest parameter under an annotation, in this file or
     hides("short", "default"),
     hides("labels.label", "default"),
     hides("glue", "default"),
+    hides("joined", "default"),
   ]);
 });
 
