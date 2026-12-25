@@ -38,3 +38,12 @@ export const Item = Val.companion<Item>()
   .build();
 
 export const readItem = [Item.plain, Item.glue];
+
+export type Pair = Val<"Pair", { name: string }>;
+type Joined = (p: Pair, sep: string) => string;
+const joined: Joined = (p, sep = ",") => p.name + sep;
+export const Pair = Val.companion<Pair>()
+  .impl(() => ({ first: (p) => p.name }))
+  .impl(() => ({ joined }))
+  .build();
+export const readPair = [Pair.first, Pair.joined];
