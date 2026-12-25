@@ -1431,8 +1431,7 @@ export type Companion<
   F = undefined,
   O extends Options = [],
   A = Record<never, never>,
-> = Duals<Omit<M, Wired>, V> &
-  Looses<A> &
+> = Prior<V, Omit<M, Wired>, A> &
   ([Extract<O[number], PrivateCreate>] extends [never] ? CreateMethod<V, N, F> : unknown) &
   // A record's companion has no `seal`: a caller could pass an object typed with fewer keys.
   ([Declared<V>] extends [Collection]
@@ -1535,15 +1534,15 @@ export type Passes<Tr extends AnyTrait, G, I, S> =
       : [impl: (supplied: NoInfer<S>) => I & Arity<I> & ThisType<undefined>];
 
 /**
- * What a step's function receives: `seal`, `create` where `.implCreate` registered one, and
- * `patch` for an object payload. A {@link ValRecord}'s receives `fromEntries`, `set`, `delete`,
- * `has`, `keys`, `values` and `entries` in place of `seal` and `patch`. `PrivateSeal` and
- * `PrivateCreate` do not remove them here.
- *
- * Each step wraps it in `NoInfer` where it uses it. It holds no type parameter to infer, but unwrapped, inference walks all of it anyway and more than doubles the instantiations (notes §15.4). Wrapped
- * inside this alias, the parameter's hover shows the expanded type instead of `Supplied<…>`.
+ * What a step's function receives, as `impl` on {@link CompanionBuilder} lists. `PrivateSeal` and
+ * `PrivateCreate` remove nothing here.
  */
-type Supplied<V extends AnyVal, N, F, O extends Options> = CreateMethod<V, N, F> &
+// Each step wraps it in `NoInfer` where it uses it. It holds no type parameter to infer, but
+// unwrapped, inference walks all of it anyway and more than doubles the instantiations (notes
+// §15.4). Wrapped inside this alias, the parameter's hover shows the expanded type instead of
+// `Supplied<…>`.
+type Supplied<V extends AnyVal, N, F, O extends Options, T, A> = Prior<V, T, A> &
+  CreateMethod<V, N, F> &
   ([Declared<V>] extends [Collection]
     ? CollectionMethods<V, F>
     : SealMethod<V, F> & PatchMethod<V, F, O>);
@@ -1557,6 +1556,12 @@ type CanDeclareTrait<V extends AnyVal> = 0 extends 1 & Declared<V>
     : [Declared<V>] extends [Collection]
       ? false
       : true;
+
+/**
+ * The members the steps registered, as the companion holds them and as a later step's function
+ * receives them.
+ */
+export type Prior<V, M, A> = Duals<M, V> & Looses<A>;
 
 /** The steps a companion has taken. `"members"` stands for every step of the chain's second half. */
 type Taken = "implSeal" | "implCreate" | "members";
@@ -1575,7 +1580,8 @@ export interface CallBuildFirst {
  *
  * The first half sets up the gates, in this order: `implSeal`, then `implCreate`.
  * Each comes once. The second half registers members, in any order: `impl` and `implAssoc` any
- * number of times, and `implTrait` for each trait. Its first step ends the first half.
+ * number of times, and `implTrait` for each trait. Its first step ends the first half, and each
+ * step's function receives the members registered before it.
  *
  * `implSeal` and `implCreate` are separate steps because a seal must not change the payload.
  * Generating ids, timestamps and the like belongs in `create`, whose payload is then sealed like any
@@ -1603,10 +1609,11 @@ export type CompanionBuilder<
      * Collects the members the function returns. Write it any number of times. Everything the
      * library reserves has its own step.
      *
-     * The function receives `seal`, `create` where `.implCreate` registered one, and `patch` for an
-     * object payload. A {@link ValRecord}'s receives `fromEntries`, `set`, `delete`, `has`, `keys`,
-     * `values` and `entries` in place of `seal` and `patch`. A member calling another member
-     * references the companion and annotates its return type.
+     * The function receives `seal`, `create` where `.implCreate` registered one, `patch` for an
+     * object payload, and the members that earlier steps registered. A {@link ValRecord}'s receives
+     * `fromEntries`, `set`, `delete`, `has`, `keys`, `values` and `entries` in place of `seal` and
+     * `patch`. A member calling another member
+     * that the same function returns references the companion and annotates its return type.
      *
      * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}. Called with the value last, a generic member loses its type parameters. To keep them, call it with the value first inside a function: `pipe(u, (v) => User.pick(v, "name"))`.
      */
@@ -1616,7 +1623,7 @@ export type CompanionBuilder<
     // types `this` as `undefined`, its value at run time.
     impl: <M extends CompanionMembers<V>>(
       fns: (
-        supplied: NoInfer<Supplied<V, N, F, O>>,
+        supplied: NoInfer<Supplied<V, N, F, O, T, A>>,
       ) => Grown<keyof T | keyof A | Promised<V>, M> & Arity<M> & ThisType<undefined>,
     ) => CompanionBuilder<V, N, F, O, Own<M, CompanionMembers<V>> & T, D | "members", A>;
     /**
@@ -1624,14 +1631,14 @@ export type CompanionBuilder<
      * `parse`, a constant, written as `zero: () => …`. Write it any number of times.
      *
      * The function receives what the function passed to `.impl` receives. A member calling another member
-     * references the companion and annotates its return type.
+     * that the same function returns references the companion and annotates its return type.
      *
      * A member can be called with its first argument first, or last: `Money.scaled(5, 2)` or
      * `Money.scaled(2)(5)`. A member taking one argument or none has no second form.
      */
     implAssoc: <M extends AssocMembers & RecordMembers<V>>(
       fns: (
-        supplied: NoInfer<Supplied<V, N, F, O>>,
+        supplied: NoInfer<Supplied<V, N, F, O, T, A>>,
       ) => Grown<keyof T | keyof A | Promised<V> | RecordNames<V>, M> &
         LooseArity<M> &
         ThisType<undefined>,
@@ -1650,7 +1657,7 @@ export type CompanionBuilder<
          */
         implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, V>>(
           trait: Takes<V, Tr, T & A, Complete<Tr, G>>,
-          ...impl: Passes<Tr, G, I, Supplied<V, N, F, O>>
+          ...impl: Passes<Tr, G, I, Supplied<V, N, F, O, T, A>>
         ) => CompanionBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "members", A>;
       }
     : unknown);
@@ -2084,7 +2091,7 @@ export type Registered<P = unknown> = {
   seal?: (value: P, seal: (value: P) => unknown) => unknown;
   create?: AnyFn;
   noseal?: boolean;
-  /** In the order written. */
+  /** In the order written, since a step's function receives what the ones before it returned. */
   members?: MemberStep[];
 };
 
@@ -2225,7 +2232,8 @@ export const attach = (
   if (gates) Object.assign(target, gates(seal));
   else attachGates(target, seal, nocopy, keep);
 
-  return Object.assign(target, register(registered, target));
+  register(registered, target);
+  return target;
 };
 
 /** Puts `seal` and `patch` on a companion. */
@@ -2263,8 +2271,8 @@ const attachGates = (
 };
 
 /**
- * Runs the steps' functions in the order written, once the gates they receive exist, and returns the
- * members to add to the companion.
+ * Runs the steps' functions once the gates exist, and adds what each returns to `members`, which the
+ * next one receives. An enum's `members` starts as a copy of its `gates`. A Val's is the same object.
  *
  * The record under {@link Traits} is what a trait's `dyn` reads, and keeping it here means `val.ts`
  * never imports `trait.ts`.
@@ -2272,18 +2280,17 @@ const attachGates = (
 export const register = (
   { members: steps = [] }: Registered,
   gates: Record<PropertyKey, unknown>,
-): Record<string, unknown> => {
+  members: object = gates,
+): void => {
   const traits = (gates[Traits] = {});
-  const members = {};
   for (const { fns, loose, trait } of steps) {
-    const own = { ...trait?.[Shared], ...fns?.(gates) };
+    const own = { ...trait?.[Shared], ...fns?.(members) };
     if (trait) {
       Object.assign(traits, own);
       gates["dyn"] ??= (value: unknown) => trait[Traits](gates, value);
     }
     Object.assign(members, createMembers(own, loose));
   }
-  return members;
 };
 
 /**
