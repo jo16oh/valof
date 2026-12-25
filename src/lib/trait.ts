@@ -10,7 +10,6 @@ import { Shared, Traits } from "./keys.ts";
 import type { InvalidKey, RefusedKey, TraitBrands, TraitTypes } from "./keys.ts";
 import * as Trait from "./namespace/trait.ts";
 import {
-  associated,
   type AnyVal,
   type AssocMembers,
   type Checked,
@@ -568,18 +567,11 @@ export type Implement<Tr extends AnyTrait, G, V> = Unbound<Omit<MembersOf<Tr>, k
 /**
  * What `Trait.companion` returns, which `impl` adds to and `.build()` closes.
  */
-// Interfaces rather than `{ … } & (Open extends true ? { impl } : unknown)`. After `impl` is
-// called, that intersection reduces to its first member and loses the alias name, so the emitted
-// declaration of an inferred builder repeats the builder in full, nested once per `implAssoc`.
-export type TraitBuilder<
+export interface TraitBuilder<
   Tr extends LoneTrait<Tr>,
   G = Record<never, never>,
-  Open = true,
   A = Record<never, never>,
-> = Open extends true ? TraitImplStep<Tr, G, A> : TraitSteps<Tr, G, A, Open>;
-
-/** The steps a {@link TraitBuilder} has in every state. */
-export interface TraitSteps<Tr extends LoneTrait<Tr>, G, A, Open> {
+> {
   /**
    * Closes the chain and returns the companion. The builder holds the steps alone: the members
    * are the companion's.
@@ -595,25 +587,21 @@ export interface TraitSteps<Tr extends LoneTrait<Tr>, G, A, Open> {
    */
   implAssoc: <M extends TraitAssoc<Tr>>(
     fns: () => Grown<keyof A, M> & LooseArity<M> & ThisType<undefined>,
-  ) => TraitBuilder<Tr, G, Open, A & Own<M, AssocMembers>>;
-}
-
-/** A {@link TraitBuilder} before `impl`. */
-export interface TraitImplStep<Tr extends LoneTrait<Tr>, G, A> extends TraitSteps<Tr, G, A, true> {
+  ) => TraitBuilder<Tr, G, A & Own<M, AssocMembers>>;
   /**
    * Implements over the trait the members the function returns. The declaration says which
    * side of the contract implements a member: a Val may replace an ordinary member through
    * `implTrait`, and may not replace one declared {@link Final}.
    *
-   * It takes one call. A member calling a {@link Final} sibling references the companion and
-   * annotates its return type. A member a Val may replace is not on the companion; see
-   * {@link TraitCompanion}.
+   * Write it any number of times. The function receives nothing. A member calling a {@link Final}
+   * sibling references the companion and annotates its return type. A member a Val may replace is
+   * not on the companion; see {@link TraitCompanion}.
    *
    * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
    */
   impl: <H extends Shared<Tr, H>>(
-    fns: () => H & Arity<H> & ThisType<undefined>,
-  ) => TraitBuilder<Tr, G & H, false, A>;
+    fns: () => Grown<keyof G, H> & Arity<H> & ThisType<undefined>,
+  ) => TraitBuilder<Tr, G & H, A>;
 }
 
 /** What `.implAssoc` accepts: anything but a member's name and a name the library reserves. */
@@ -656,9 +644,12 @@ export const companion = <Tr extends LoneTrait<Tr> = never>(): [Tr] extends [nev
 
 type Step = () => Record<string, unknown>;
 
-/** One builder state: the `impl` function and the `implAssoc` ones registered so far. */
-const builder = (impl?: Step, assoc: Step[] = []): object => ({
-  impl: (fns: Step) => builder(fns, assoc),
+/** One builder state: the `impl` functions and the `implAssoc` ones registered so far. */
+const builder = (impl: Step[] = [], assoc: Step[] = []): object => ({
+  impl: (fns: Step) => builder([...impl, fns], assoc),
   implAssoc: (fns: Step) => builder(impl, [...assoc, fns]),
-  build: () => ({ ...make(impl?.() ?? {}), ...associated(assoc, {}) }),
+  build: () => ({ ...make(merged(impl)), ...createMembers(merged(assoc), true) }),
 });
+
+const merged = (steps: Step[]): Record<string, unknown> =>
+  Object.assign({}, ...steps.map((fns) => fns())) as Record<string, unknown>;
