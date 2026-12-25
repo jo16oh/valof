@@ -14,4 +14,6 @@ export { Trait } from "./trait.ts";
 
 export type { Dyn, Final, Impl, Self } from "./trait.ts";
 
-export { createPlugin } from "./plugin.ts";
+export { createCompanionPlugin } from "./plugin.ts";
+
+export type { CompanionPlugin } from "./plugin.ts";

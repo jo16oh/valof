@@ -498,10 +498,28 @@ type Loose<T> = unknown extends T
             : T;
 
 /**
+ * The type of a plugin, with the type arguments of `createCompanionPlugin`. Write it after
+ * `satisfies`, or as the constraint of a type parameter:
+ *
+ * ```ts
+ * const greets = ((b) =>
+ *   b.impl(() => ({ greet: (self) => `Hi, ${self.name}` }))) satisfies CompanionPlugin<{
+ *   readonly name: string;
+ * }>;
+ * ```
+ *
+ * `.use` rejects a variable annotated with it, because the annotation drops what the plugin adds.
+ */
+export type CompanionPlugin<
+  C extends Requirable<C, Kind> = unknown,
+  Kind extends BuilderState["kind"] = "val",
+> = <S extends StateFor<C, Kind>>(steps: Steps<S>) => Plugged<unknown>;
+
+/**
  * Creates a plugin, which `.use` applies to a companion:
  *
  * ```ts
- * const greets = createPlugin<{ readonly name: string }>()((b) =>
+ * const greets = createCompanionPlugin<{ readonly name: string }>()((b) =>
  *   b.impl(() => ({ greet: (self) => `Hi, ${self.name}` })),
  * );
  *
@@ -514,7 +532,7 @@ type Loose<T> = unknown extends T
  */
 // `F` is the function as written, generic over `S`, so what it registers depends on the companion
 // it is applied to.
-export const createPlugin =
+export const createCompanionPlugin =
   <C extends Requirable<C, Kind> = unknown, Kind extends BuilderState["kind"] = "val">() =>
-  <F extends <S extends StateFor<C, Kind>>(steps: Steps<S>) => Plugged<unknown>>(plugin: F): F =>
+  <F extends CompanionPlugin<C, Kind>>(plugin: F): F =>
     plugin;
