@@ -29,20 +29,19 @@ order. `implSeal` and `implCreate` are written once, `implTrait` once per trait,
 `implAssoc` any number of times. `option` can be written anywhere, any number of times.
 
 The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create`, `patch`, and
-the members that earlier steps registered. It receives `seal` and `create` even where `PrivateSeal`
-and `PrivateCreate` remove them from the companion. It receives `create` only where `implCreate`
-registered one, and `patch` only for a Val that holds an object payload.
+the members that earlier steps registered. It receives them even where `Private` removes them from
+the companion. It receives `create` only where `implCreate` registered one, and `patch` only for a
+Val that holds an object payload.
 
 ## Val Companion Options
 
 `option` takes one of the options below as its type argument, or several joined with `|`, as in
-`.option<PrivateSeal | Unpatchable<"id">>()`.
+`.option<Private<"seal"> | Unpatchable<"id">>()`.
 
-| Option           | Description                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| `PrivateSeal`    | removes `seal` from the companion                                                                |
-| `PrivateCreate`  | removes `create` from the companion                                                              |
-| `Unpatchable<K>` | makes keys `K` read-only in the companion's `patch`, and in the `patch` that later steps receive |
+| Option           | Description                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, the name of a member that an earlier `.impl` or `.implAssoc` registered, or a union of them |
+| `Unpatchable<K>` | makes keys `K` read-only in the companion's `patch`, and in the `patch` that later steps receive                                                         |
 
 ## Val Companion
 
@@ -50,9 +49,9 @@ registered one, and `patch` only for a Val that holds an object payload.
 
 | API                             | Description                                                                                                                        |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `User.seal(value)`              | applies the seal registered with `.implSeal(f)`, or the default one. Removed by `PrivateSeal`                                      |
+| `User.seal(value)`              | applies the seal registered with `.implSeal(f)`, or the default one. Removed by `Private<"seal">`                                  |
 | `User.seal.nocopy(value)`       | the same, without copying the payload                                                                                              |
-| `User.create(...args)`          | creates a payload with the function registered with `.implCreate(f)`, then passes it to the seal. Removed by `PrivateCreate`       |
+| `User.create(...args)`          | creates a payload with the function registered with `.implCreate(f)`, then passes it to the seal. Removed by `Private<"create">`   |
 | `User.create.nocopy(...args)`   | the same, without copying the payload                                                                                              |
 | `User.dyn<Tr>(user)`            | boxes `user` with this companion's implementation of `Tr`. The box's `value` returns `user`. Only for a type that declares a trait |
 | `User.patch(user, recipe)`      | runs the recipe on a draft of the payload, then seals the result. Only for an object payload                                       |
@@ -65,27 +64,27 @@ registered one, and `patch` only for a Val that holds an object payload.
 A `Val.Record`'s builder takes every step of `Val.companion` except `.implTrait`, because a record
 declares no trait. Its companion has no `seal` and no `patch`. The seal registered with `.implSeal`
 receives the object the entries fold into. The default seal passed to it takes that object or
-entries. The function passed to `.implCreate` returns entries. `option` accepts only
-`PrivateCreate`. The function passed to `impl` and `implAssoc` receives the members below, `create`
-where `implCreate` registered one, and the members that earlier steps registered. `Prices` stands
-for a `Val.Record`'s companion. It has these members:
+entries. The function passed to `.implCreate` returns entries. `option` accepts only `Private<K>`,
+and `K` cannot be `"seal"`. The function passed to `impl` and `implAssoc` receives the members
+below, `create` where `implCreate` registered one, and the members that earlier steps registered.
+`Prices` stands for a `Val.Record`'s companion. It has these members:
 
-| API                               | Description                                                                                                                                           |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Prices.fromEntries(entries)`     | folds the entries into an object, then passes it to the seal                                                                                          |
-| `Prices.create(...args)`          | creates entries with the function registered with `.implCreate(f)`, folds them into an object, then passes it to the seal. Removed by `PrivateCreate` |
-| `Prices.create.nocopy(...args)`   | the same, without copying the payload                                                                                                                 |
-| `Prices.set(record, key, value)`  | returns the record with the value under the key, through the seal                                                                                     |
-| `Prices.delete(record, key)`      | returns the record without the key, through the seal                                                                                                  |
-| `Prices.has(record, key)`         | whether the record holds the key                                                                                                                      |
-| `Prices.set(key, value)(record)`  | the same as `set`, with the record last                                                                                                               |
-| `Prices.delete(key)(record)`      | the same as `delete`, with the record last                                                                                                            |
-| `Prices.has(key)(record)`         | the same as `has`, with the record last                                                                                                               |
-| `Prices.keys(record)`             | the keys, typed as the record type declares them                                                                                                      |
-| `Prices.values(record)`           | the values, typed as the record type declares them                                                                                                    |
-| `Prices.entries(record)`          | the entries, as `[key, value]` tuples                                                                                                                 |
-| `Prices.[member](first, ...rest)` | runs a member registered with `.impl(f)` or `.implAssoc(f)`                                                                                           |
-| `Prices.[member](...rest)(first)` | the same, with the first argument last, for a member taking more than one argument                                                                    |
+| API                               | Description                                                                                                                                               |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Prices.fromEntries(entries)`     | folds the entries into an object, then passes it to the seal                                                                                              |
+| `Prices.create(...args)`          | creates entries with the function registered with `.implCreate(f)`, folds them into an object, then passes it to the seal. Removed by `Private<"create">` |
+| `Prices.create.nocopy(...args)`   | the same, without copying the payload                                                                                                                     |
+| `Prices.set(record, key, value)`  | returns the record with the value under the key, through the seal                                                                                         |
+| `Prices.delete(record, key)`      | returns the record without the key, through the seal                                                                                                      |
+| `Prices.has(record, key)`         | whether the record holds the key                                                                                                                          |
+| `Prices.set(key, value)(record)`  | the same as `set`, with the record last                                                                                                                   |
+| `Prices.delete(key)(record)`      | the same as `delete`, with the record last                                                                                                                |
+| `Prices.has(key)(record)`         | the same as `has`, with the record last                                                                                                                   |
+| `Prices.keys(record)`             | the keys, typed as the record type declares them                                                                                                          |
+| `Prices.values(record)`           | the values, typed as the record type declares them                                                                                                        |
+| `Prices.entries(record)`          | the entries, as `[key, value]` tuples                                                                                                                     |
+| `Prices.[member](first, ...rest)` | runs a member registered with `.impl(f)` or `.implAssoc(f)`                                                                                               |
+| `Prices.[member](...rest)(first)` | the same, with the first argument last, for a member taking more than one argument                                                                        |
 
 ## Val Types
 
@@ -134,7 +133,8 @@ variant's `seal`, `create` and `patch`, and the members that the variant's earli
 ## Enum Companion Options
 
 The enum's `option` accepts the [companion options](#val-companion-options). They apply to the enum
-and every variant. A variant's `option` accepts `PrivateCreate` and `Unpatchable<K>`.
+and every variant, except that `Private` with a member's name removes only the enum's own member. A
+variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not `"seal"`.
 
 ## Enum Companion
 
@@ -148,13 +148,13 @@ and every variant. A variant's `option` accepts `PrivateCreate` and `Unpatchable
 | `E[Tag].match(tag, handlers)`                         | matches on a tag string, the same way                                                                                                        |
 | `E[Tag].match(handlers)(tag)`                         | the same, with the tag last                                                                                                                  |
 | `E[Tag].key`                                          | the tag field's name                                                                                                                         |
-| `E.seal(payload)`                                     | builds the variant that the payload's tag selects. Removed by `PrivateSeal`                                                                  |
-| `E.create(...args)`                                   | creates a payload with the function registered with `.implCreate(f)`, then passes it to `E.seal`. Removed by `PrivateCreate`                 |
+| `E.seal(payload)`                                     | builds the variant that the payload's tag selects. Removed by `Private<"seal">`                                                              |
+| `E.create(...args)`                                   | creates a payload with the function registered with `.implCreate(f)`, then passes it to `E.seal`. Removed by `Private<"create">`             |
 | `E.[member](first, ...rest)`                          | runs a member registered for the union with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                              |
 | `E.[member](...rest)(first)`                          | the same, with the first argument last, for a member taking more than one argument                                                           |
-| `E.[VariantName].seal(payload)`                       | builds that variant from a payload including its tag. Removed by `PrivateSeal`                                                               |
+| `E.[VariantName].seal(payload)`                       | builds that variant from a payload including its tag. Removed by `Private<"seal">`                                                           |
 | `E.[VariantName].seal.nocopy(payload)`                | the same, without copying the payload                                                                                                        |
-| `E.[VariantName].create(fields)`                      | writes the tag and passes the payload to that variant's seal. Removed by `PrivateCreate`                                                     |
+| `E.[VariantName].create(fields)`                      | writes the tag and passes the payload to that variant's seal. Removed by `Private<"create">`                                                 |
 | `E.[VariantName].create(...args)`                     | the same, with the arguments of the function registered with `.[VariantName].implCreate(f)`                                                  |
 | `E.[VariantName].create.nocopy(...args)`              | either `create`, without copying the payload                                                                                                 |
 | `E.dyn<Tr>(value)` / `E.[VariantName].dyn<Tr>(value)` | boxes a value with the implementation of a trait the enum, or the variant, declares                                                          |
