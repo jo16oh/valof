@@ -39,15 +39,16 @@ import type {
 } from "./val.ts";
 
 /**
- * What a builder's steps have set up so far, for an annotation such as `S["sealed"]` in a plugin:
- * `<S extends Val.BuilderState>(b: Val.Steps<S>) => …`.
+ * The state of a companion's builder at the point where a plugin is applied, for an annotation such
+ * as `S["sealed"]` in the plugin:
+ * `<S extends Val.CompanionBuilderState>(b: Val.CompanionBuilder<S>) => …`.
  *
- * To constrain a key, intersect `BuilderState`. An interface extending it removes the check on what
- * the plugin seals.
+ * To constrain a key, intersect `CompanionBuilderState`. An interface extending it removes the
+ * check on what the plugin seals.
  */
 // A key's write type is `never`. TypeScript checks a value assigned to `S["payload"]` against the
 // constraint's write type, so with a plain `unknown` key a plugin could seal any value.
-export interface BuilderState {
+export interface CompanionBuilderState {
   /** The Val, the enum or the variant the plugin is applied to. */
   get val(): unknown;
   set val(value: never);
@@ -84,7 +85,7 @@ export interface BuilderState {
   readonly kind: "val" | "record" | "enum";
 }
 
-// The `BuilderState` a plugin's `S` is inferred as.
+// The `CompanionBuilderState` a plugin's `S` is inferred as.
 export interface StateOf<
   V,
   P,
@@ -95,7 +96,7 @@ export interface StateOf<
   D,
   K,
   E,
-  Kind extends BuilderState["kind"],
+  Kind extends CompanionBuilderState["kind"],
 > {
   val: V;
   payload: P;
@@ -111,7 +112,7 @@ export interface StateOf<
 
 export type None = Record<never, never>;
 
-// What a plugin's steps registered. `sealed` and `create` are as in `BuilderState`.
+// What a plugin's steps registered. `sealed` and `create` are as in `CompanionBuilderState`.
 export interface Additions {
   sealed: unknown;
   create: unknown;
@@ -127,7 +128,7 @@ export interface Additions {
 }
 
 // The `Additions` before the first step.
-export interface Nothing<S extends BuilderState> {
+export interface Nothing<S extends CompanionBuilderState> {
   sealed: S["sealed"];
   create: S["create"];
   seal: undefined;
@@ -151,7 +152,9 @@ export interface Plugged<A> {
   readonly [Added]: A;
 }
 
-export type Plugin<S extends BuilderState, A> = (steps: Steps<S>) => Plugged<A>;
+export type Plugin<S extends CompanionBuilderState, A> = (
+  builder: CompanionBuilder<S>,
+) => Plugged<A>;
 
 export type Copying<F> = F & {
   /** The same, without copying the payload. */
@@ -178,8 +181,8 @@ export type OwnDraft<F, D> = F extends (draft: infer P) => unknown
     : Drafts<F, D>
   : unknown;
 
-// What the default seal takes beside the payload, by `BuilderState.kind`.
-export interface Folded<S extends BuilderState> {
+// What the default seal takes beside the payload, by `CompanionBuilderState.kind`.
+export interface Folded<S extends CompanionBuilderState> {
   val: never;
   enum: never;
   record: S["val"] | S["source"] | EmptyField;
@@ -189,8 +192,9 @@ export type NoArguments<X extends readonly unknown[]> = [X] extends [readonly []
   ? unknown
   : Invalid<"`.implCreate.noseal` takes a function with no arguments">;
 
-// What a step's function receives, by `BuilderState.kind`. `X` holds the plugin's `Unpatchable` keys.
-export interface Gates<S extends BuilderState, R, X> {
+// What a step's function receives, by `CompanionBuilderState.kind`. `X` holds the plugin's
+// `Unpatchable` keys.
+export interface Gates<S extends CompanionBuilderState, R, X> {
   val: {
     // The Val is assignable to its payload, which TypeScript cannot tell while both are unresolved.
     seal: Copying<(value: S["payload"] | S["val"]) => R>;
@@ -208,7 +212,7 @@ export interface Gates<S extends BuilderState, R, X> {
   };
 }
 
-export type Supplied<S extends BuilderState, A extends Additions> = Gates<
+export type Supplied<S extends CompanionBuilderState, A extends Additions> = Gates<
   S,
   A["sealed"],
   UnpatchableKeys<A["options"]>
@@ -218,11 +222,14 @@ export type Supplied<S extends BuilderState, A extends Additions> = Gates<
 // oxlint-disable-next-line no-explicit-any -- as in `CompanionMembers`
 type PluginMembers<V> = { [key: string]: ((value: V, ...rest: any[]) => unknown) | NonFn };
 
-/** The steps a plugin takes, each as on the builder. */
+/** The builder a plugin receives, with the state `S`. */
 // No conditional type here reads `S`. A plugin is written before `S` is known, and TypeScript
 // leaves such a type unresolved, which would hide every step behind it. What needs the Val is
 // checked by `use`, where the Val is known.
-export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>> {
+export interface CompanionBuilder<
+  S extends CompanionBuilderState,
+  A extends Additions = Nothing<S>,
+> {
   readonly [Added]: A;
   /** Replaces the seal. It comes first. */
   implSeal: [A["steps"]] extends [never]
@@ -234,7 +241,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
         R = unknown,
       >(
         seal: (...args: P) => R,
-      ) => Steps<
+      ) => CompanionBuilder<
         S,
         Put<
           A,
@@ -253,7 +260,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
         // Two signatures, for the reason given at `Val`'s `implCreate`.
         <G extends (...args: never[]) => S["source"]>(
           create: CheckedCreate<S["source"], G>,
-        ): Steps<
+        ): CompanionBuilder<
           S,
           Put<
             A,
@@ -268,7 +275,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
           create: ((...args: P) => R) &
             ((...args: P) => S["source"]) &
             CheckedReturn<S["source"], R>,
-        ): Steps<
+        ): CompanionBuilder<
           S,
           Put<
             A,
@@ -283,7 +290,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
         /** A `create` that bypasses the seal and returns the Val. Takes no arguments. */
         noseal: <X extends readonly unknown[], P extends S["source"]>(
           create: ((...args: X) => P) & NoInfer<NoArguments<X>>,
-        ) => Steps<
+        ) => CompanionBuilder<
           S,
           Put<
             A,
@@ -301,7 +308,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
     fns: (
       supplied: NoInfer<Supplied<S, A>>,
     ) => Grown<NamesIn<A>, M> & Arity<M> & ThisType<undefined>,
-  ) => Steps<
+  ) => CompanionBuilder<
     S,
     Put<
       A,
@@ -314,7 +321,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
       ? Complete<Tr, G>
       : "another member already answers to one of these names",
     ...impl: Passes<Tr, G, I, Supplied<S, A>>
-  ) => Steps<
+  ) => CompanionBuilder<
     S,
     Put<
       A,
@@ -330,7 +337,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
     fns: (
       supplied: NoInfer<Supplied<S, A>>,
     ) => Grown<NamesIn<A>, M> & LooseArity<M> & ThisType<undefined>,
-  ) => Steps<
+  ) => CompanionBuilder<
     S,
     Put<A, { assoc: A["assoc"] & Own<M, Record<string, unknown>>; steps: A["steps"] | "members" }>
   >;
@@ -343,7 +350,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
       never,
   >(
     ...none: NoOption<X>
-  ) => Steps<S, Put<A, { options: A["options"] | X }>>;
+  ) => CompanionBuilder<S, Put<A, { options: A["options"] | X }>>;
   /** Applies another plugin. */
   use: <B extends Additions>(
     plugin: Plugin<
@@ -362,7 +369,7 @@ export interface Steps<S extends BuilderState, A extends Additions = Nothing<S>>
       B
     > &
       NoInfer<Pluggable<B, A["steps"], NamesIn<A>, unknown, unknown, unknown>>,
-  ) => Steps<
+  ) => CompanionBuilder<
     S,
     {
       sealed: B["sealed"];
@@ -411,8 +418,8 @@ export type Pluggable<
       : Invalid<"a plugin that registers `create` comes before the members, and `create` comes once">
     : Invalid<"a plugin that registers the seal comes first, and the seal comes once">;
 
-// A registered `create` as `BuilderState` holds it.
-export type CreatedBy<N, V, R, Kind extends BuilderState["kind"]> = [N] extends [undefined]
+// A registered `create` as `CompanionBuilderState` holds it.
+export type CreatedBy<N, V, R, Kind extends CompanionBuilderState["kind"]> = [N] extends [undefined]
   ? undefined
   : N extends { readonly [NoSeal]: true }
     ? Creates<() => V>[Kind]
@@ -433,7 +440,7 @@ export type Unbranded<C> = C extends string
 
 // The constraint on `S` in a plugin created for `C`. A Val or an enum is assignable to `C`, and its
 // payload to `C` without the brand. A record's entries fit those of `C`.
-export type StateFor<C, Kind extends BuilderState["kind"]> = BuilderState & {
+export type StateFor<C, Kind extends CompanionBuilderState["kind"]> = CompanionBuilderState & {
   readonly kind: Kind;
 } & (unknown extends C
     ? unknown
@@ -512,8 +519,8 @@ type Loose<T> = unknown extends T
  */
 export type CompanionPlugin<
   C extends Requirable<C, Kind> = unknown,
-  Kind extends BuilderState["kind"] = "val",
-> = <S extends StateFor<C, Kind>>(steps: Steps<S>) => Plugged<unknown>;
+  Kind extends CompanionBuilderState["kind"] = "val",
+> = <S extends StateFor<C, Kind>>(builder: CompanionBuilder<S>) => Plugged<unknown>;
 
 /**
  * Creates a plugin, which `.use` applies to a companion:
@@ -533,6 +540,6 @@ export type CompanionPlugin<
 // `F` is the function as written, generic over `S`, so what it registers depends on the companion
 // it is applied to.
 export const createCompanionPlugin =
-  <C extends Requirable<C, Kind> = unknown, Kind extends BuilderState["kind"] = "val">() =>
+  <C extends Requirable<C, Kind> = unknown, Kind extends CompanionBuilderState["kind"] = "val">() =>
   <F extends CompanionPlugin<C, Kind>>(plugin: F): F =>
     plugin;
