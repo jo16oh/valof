@@ -75,7 +75,7 @@ Try every pattern on every type in scope.
 
 A name, a key or a type argument meant to be one thing: a union (`"A" | "B"`), `string`, a template
 (`` `X${string}` ``), an intersection of literals (`"A" & "B"`). The same for a structure: a union
-of member records, of shared fields, of option lists, of a companion's type arguments.
+of member records, of shared fields, of a companion's type arguments.
 
 **What breaks.** `Pick` keeps the common keys of a union, and a mapped type distributes over it, so
 the type weakens with no error.

@@ -3,13 +3,15 @@
 `Val.companion<V>().build()` returns the default companion: [`seal`](val.md#construct-values), and
 `patch` for a Val that holds an object payload.
 
-The steps between `Val.companion` and `.build()` replace `seal` or add functions to the companion.
-Write `.implSeal` first, then `.implCreate`. `.impl`, `.implTrait` and `.implAssoc` come next, in
-any order.
+The steps between `Val.companion` and `.build()` replace `seal`, add functions to the companion, or
+restrict it. Write `.implSeal` first, then `.implCreate`. `.impl`, `.implTrait` and `.implAssoc`
+come next, in any order.
 
 - [Adding Functions to the Companion](adding-functions.md) covers `.impl` and `.implAssoc`.
 - [Custom Constructors and Invariants](custom-constructors.md) covers `.implSeal` and `.implCreate`.
 - [Traits](traits.md) covers `.implTrait`.
+- [Restrict the companion with options](custom-constructors.md#restrict-the-companion-with-options)
+  covers `.option`, which can be written anywhere in the chain.
 
 ## Derive a changed value with `patch`
 
