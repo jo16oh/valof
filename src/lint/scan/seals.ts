@@ -1,7 +1,7 @@
 import type { Node } from "../parse/ast.ts";
 import type { Bindings } from "./bindings.ts";
 import { stepOf } from "./chains.ts";
-import { overriddenField, pluginSteps } from "./plugins.ts";
+import { overriddenField, builderSteps } from "./plugins.ts";
 import { eachSealed, isReceived } from "./steps.ts";
 
 /**
@@ -13,12 +13,12 @@ export function changedPayloads(
   program: Node,
   bound: Bindings,
 ): { start: number; replacesField: boolean }[] {
-  const inPlugins = pluginSteps(program, bound);
+  const steps = builderSteps(program, bound);
   // Keyed by position, because two calls can seal one object held in a const.
   const found = new Map<number, boolean>();
   const visit = (node: Node): void => {
-    const inPlugin = inPlugins.has(node);
-    const custom = isImplSeal(node);
+    const inPlugin = steps.get(node) === true;
+    const custom = steps.has(node) && isImplSeal(node);
     if (inPlugin || custom) {
       eachSealed(node, (sealed, names) => {
         const field = inPlugin ? overriddenField(sealed, names) : undefined;

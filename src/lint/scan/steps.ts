@@ -1,6 +1,5 @@
 import { keyName, paramsOf, unparenthesized, type Node } from "../parse/ast.ts";
-import type { Bindings } from "./bindings.ts";
-import { chainRoot, stepOf } from "./chains.ts";
+import { stepOf } from "./chains.ts";
 
 /** The value `implSeal` passes to its function. */
 const RECEIVED = "received";
@@ -29,19 +28,8 @@ const TYPE_ONLY: ReadonlySet<string> = new Set([
   "TSNonNullExpression",
 ]);
 
-/** What each local name of a step stands for: one of the marks above, a gate, or a const's value. */
+/** What each name in scope stands for: a mark, a gate, or a const's value. */
 export type StepNames = ReadonlyMap<string, Node | string>;
-
-/** Each step under a node that can seal a value, except in a companion's own chain. */
-export function sealingSteps(node: Node, bound: Bindings): Node[] {
-  const inner = () => node.children.flatMap((child) => sealingSteps(child, bound));
-  if (node.type === "CallExpression" && node.callee.type === "MemberExpression") {
-    if (chainRoot(node.callee, bound)) return [];
-    if (SEALING_STEPS.has(stepOf(node.callee).name ?? "")) return [node, ...inner()];
-  }
-
-  return inner();
-}
 
 /** Calls `each` with every value a step passes to a gate, and the names in scope there. */
 export function eachSealed(step: Node, each: (sealed: Node, names: StepNames) => void): void {
@@ -56,6 +44,33 @@ export function eachSealed(step: Node, each: (sealed: Node, names: StepNames) =>
   for (const child of fn.children) {
     inStep(child, names, gates, each);
   }
+}
+
+/** The names inside a node, where its own declarations shadow the outer ones. */
+export function scopeOf(node: Node, names: StepNames): StepNames {
+  const params = paramsOf(node);
+  const caught = caughtBy(node);
+  const declarations = declarationsIn(node);
+  if (params.length === 0 && !caught && declarations.length === 0) return names;
+
+  const scope = new Map(names);
+  for (const param of caught ? [...params, caught] : params) {
+    shadow(scope, param);
+  }
+  for (const one of declarations) {
+    if (one.type === "FunctionDeclaration" && one.id) {
+      shadow(scope, one.id);
+    }
+    if (one.type !== "VariableDeclaration") continue;
+    for (const declarator of one.declarations) {
+      if (declarator.type !== "VariableDeclarator") continue;
+      shadow(scope, declarator.id);
+      if (one.kind === "const" && declarator.init) {
+        bind(scope, declarator.id, declarator.init);
+      }
+    }
+  }
+  return scope;
 }
 
 /** Whether a value is the one `implSeal` passes to its function, under any name. */
@@ -161,35 +176,22 @@ function inStep(
   }
 }
 
-/** The names inside a node, where its own declarations shadow the outer ones. */
-function scopeOf(node: Node, names: StepNames): StepNames {
-  const scope = new Map(names);
-  for (const param of paramsOf(node)) {
-    shadow(scope, param);
-  }
-  if (node.type === "Other" && node.nodeType === "CatchClause") {
-    const [caught] = node.children;
-    if (caught && caught.type !== "BlockStatement") {
-      shadow(scope, caught);
-    }
-  }
-  // A block, a `case` and a `for` each hold declarations of their own.
-  if (node.type !== "BlockStatement" && node.type !== "Other") return scope;
+/** What a `catch` clause binds. */
+function caughtBy(node: Node): Node | undefined {
+  if (node.type !== "Other" || node.nodeType !== "CatchClause") return undefined;
+  const [caught] = node.children;
 
-  for (const one of node.children) {
-    if (one.type === "FunctionDeclaration" && one.id) {
-      shadow(scope, one.id);
-    }
-    if (one.type !== "VariableDeclaration") continue;
-    for (const declarator of one.declarations) {
-      if (declarator.type !== "VariableDeclarator") continue;
-      shadow(scope, declarator.id);
-      if (one.kind === "const" && declarator.init) {
-        bind(scope, declarator.id, declarator.init);
-      }
-    }
-  }
-  return scope;
+  return caught?.type === "BlockStatement" ? undefined : caught;
+}
+
+/** The functions and variables declared directly in a node, with `export` removed. */
+function declarationsIn(node: Node): Node[] {
+  // A block, a `case` and a `for` each hold declarations of their own.
+  if (node.type !== "Program" && node.type !== "BlockStatement" && node.type !== "Other") return [];
+
+  return node.children
+    .map((one) => (one.type === "ExportNamedDeclaration" ? (one.declaration ?? one) : one))
+    .filter((one) => one.type === "FunctionDeclaration" || one.type === "VariableDeclaration");
 }
 
 /** Records what a const stands for: the received value, a gate, what the step passes, or the value it holds. */

@@ -97,6 +97,8 @@ export const Bindings = Val.companion<Bindings>()
         ? "Val"
         : undefined;
     },
+    /** The name the exporting module uses, or `undefined` when the file did not import it. */
+    importedName: (bound, local: string) => ImportMap.get(bound.imported, local)?.name,
     /** The name the exporting module uses, or the local one when it was not imported. */
     originalName: (bound, local: string) => ImportMap.nameOf(bound.imported, local),
     /**

@@ -1,26 +1,55 @@
-import { keyName, paramsOf, unparenthesized, type Node } from "../parse/ast.ts";
+import { keyName, paramsOf, rootPath, type Node } from "../parse/ast.ts";
 import { Bindings } from "./bindings.ts";
-import { sealingSteps, valueOf, type StepNames } from "./steps.ts";
+import { fromRoot, stepOf, variantOf } from "./chains.ts";
+import { scopeOf, valueOf, type StepNames } from "./steps.ts";
+
+/** The marks for a name that holds a builder: one a generic plugin receives, or one whose Val is known. */
+const GENERIC = "generic";
+const KNOWN = "known";
 
 /**
- * Each step that can seal a value in a generic plugin, the ones inside a nested `.use` included. A
- * generic plugin is the function passed to `createCompanionPlugin()`, or a function that takes a `Val.CompanionBuilder`
- * of a type parameter.
+ * Maps each step on a builder from Valof to whether the builder is one a generic plugin receives.
+ * `false` means that the builder's Val is known. A chain belongs to Valof where it starts at one of
+ * these, so another library's builder is not read:
+ *
+ * - `Val.companion()`, `Val.Record.companion()` or `Enum.companion()`
+ * - the parameter of the function passed to `createCompanionPlugin()`, or written with
+ *   `satisfies CompanionPlugin<…>`
+ * - a parameter typed `Val.CompanionBuilder<…>`, generic where the state contains a type parameter
+ * - the parameter of the function passed to `.use` on one of these chains
+ *
+ * A name counts only where the file imports it. A `const` is followed where it holds a builder,
+ * `createCompanionPlugin`, or what `createCompanionPlugin()` returns.
  */
-export function pluginSteps(program: Node, bound: Bindings): ReadonlySet<Node> {
-  const found = new Set<Node>();
-  const visit = (node: Node, outer: ReadonlySet<string>): void => {
+export function builderSteps(program: Node, bound: Bindings): ReadonlyMap<Node, boolean> {
+  const found = new Map<Node, boolean>();
+  // What the first parameter of a function holds, set before the walk reaches the function.
+  const receivers = new Map<Node, string>();
+  const visit = (node: Node, outer: ReadonlySet<string>, names: StepNames): void => {
     const generics = new Set([...outer, ...typeParameters(node)]);
-    const plugin =
-      createdPlugin(node, bound) ?? (takesBuilder(node, generics, bound) ? node : undefined);
-    for (const step of plugin ? sealingSteps(plugin, bound) : []) {
-      found.add(step);
+    const builders = buildersOf(node, receivers.get(node), generics, bound);
+    const declared = scopeOf(node, names);
+    const scope = builders.length === 0 ? declared : new Map([...declared, ...builders]);
+
+    const plugin = createdPlugin(node, scope, bound) ?? satisfyingPlugin(node, bound);
+    if (plugin) {
+      receivers.set(valueOf(plugin), GENERIC);
+    }
+    if (node.type === "CallExpression" && node.callee.type === "MemberExpression") {
+      const builder = builderAt(stepOf(node.callee).receiver, scope, bound);
+      const [used] = node.arguments;
+      if (builder !== undefined) {
+        found.set(node, builder === GENERIC);
+      }
+      if (builder !== undefined && used && stepOf(node.callee).name === "use") {
+        receivers.set(valueOf(used), builder);
+      }
     }
     for (const child of node.children) {
-      visit(child, generics);
+      visit(child, generics, scope);
     }
   };
-  visit(program, new Set());
+  visit(program, new Set(), new Map());
 
   return found;
 }
@@ -31,22 +60,104 @@ export function overriddenField(sealed: Node, names: StepNames): number | undefi
 }
 
 /** The function in `createCompanionPlugin<C>()(f)`. */
-function createdPlugin(node: Node, bound: Bindings): Node | undefined {
+function createdPlugin(node: Node, names: StepNames, bound: Bindings): Node | undefined {
   if (node.type !== "CallExpression") return undefined;
-  const created = unparenthesized(node.callee);
-  if (created?.type !== "CallExpression") return undefined;
+  const created = heldBy(node.callee, names);
 
-  const { callee } = created;
-  const name =
-    callee.type === "Identifier"
-      ? Bindings.originalName(bound, callee.name)
-      : callee.type === "MemberExpression" &&
-          callee.object.type === "Identifier" &&
-          Bindings.hasNamespace(bound, callee.object.name)
-        ? keyName(callee.property, callee.computed)
-        : undefined;
+  return created?.type === "CallExpression" &&
+    isImported(heldBy(created.callee, names), "createCompanionPlugin", bound, names)
+    ? node.arguments[0]
+    : undefined;
+}
 
-  return name === "createCompanionPlugin" ? node.arguments[0] : undefined;
+/**
+ * The expression a name stands for, through each `const` that holds it. A name the scan does not
+ * follow has none, and a name the file imports stands for itself.
+ */
+function heldBy(written: Node, names: StepNames): Node | undefined {
+  const node = valueOf(written);
+  const held = node.type === "Identifier" ? names.get(node.name) : node;
+  if (held === undefined || held === node) return node;
+
+  return typeof held === "string" ? undefined : heldBy(held, without(names, node));
+}
+
+/** The names without the one a node reads, so `const a = a` does not loop. */
+function without(names: StepNames, read: Node): StepNames {
+  return new Map([...names].filter(([name]) => read.type !== "Identifier" || name !== read.name));
+}
+
+/** The function in `f satisfies CompanionPlugin<C>`. */
+function satisfyingPlugin(node: Node, bound: Bindings): Node | undefined {
+  if (node.type !== "Other" || node.nodeType !== "TSSatisfiesExpression") return undefined;
+  const [fn, type] = node.children;
+
+  return type?.type === "TSTypeReference" && isImported(type.typeName, "CompanionPlugin", bound)
+    ? fn
+    : undefined;
+}
+
+/**
+ * The builder a step is called on: {@link GENERIC}, {@link KNOWN}, or `undefined` for any other value.
+ * A const's value is read with the names at the step, not with the ones where the const is declared.
+ */
+function builderAt(receiver: Node, names: StepNames, bound: Bindings): string | undefined {
+  const written = valueOf(receiver);
+  const node = variantOf(written)?.builder ?? written;
+  if (node.type === "Identifier") {
+    const held = names.get(node.name);
+    if (typeof held === "string") return held === GENERIC || held === KNOWN ? held : undefined;
+
+    return held && builderAt(held, without(names, node), bound);
+  }
+  if (node.type !== "CallExpression" || node.callee.type !== "MemberExpression") return undefined;
+  const { name, receiver: before } = stepOf(node.callee);
+  // What a finished companion's member returns is no builder.
+  if (name === "build") return undefined;
+  const isFirst = (variantOf(before)?.builder ?? before).type !== "CallExpression";
+
+  return isFirst && startsChain(node.callee, names, bound)
+    ? KNOWN
+    : builderAt(before, names, bound);
+}
+
+/** Whether a callee is `Val.companion` or another entry point, under a name the file imports. */
+function startsChain(callee: Node, names: StepNames, bound: Bindings): boolean {
+  const root = rootPath(callee)?.[0];
+
+  return (
+    root !== undefined &&
+    !names.has(root) &&
+    (Bindings.importedName(bound, root) !== undefined || Bindings.hasNamespace(bound, root)) &&
+    fromRoot(callee, bound) !== undefined
+  );
+}
+
+/**
+ * Whether an expression or a type name refers to the import `name`, directly or as `valof.name`
+ * through a namespace import. `names` holds the values in scope, which can shadow the namespace.
+ */
+function isImported(
+  written: Node | undefined,
+  name: string,
+  bound: Bindings,
+  names: StepNames = new Map(),
+): boolean {
+  if (!written) return false;
+  if (written.type === "Identifier") return Bindings.importedName(bound, written.name) === name;
+  const [namespace, member] =
+    written.type === "MemberExpression"
+      ? [written.object, keyName(written.property, written.computed)]
+      : written.type === "TSQualifiedName" && written.right.type === "Identifier"
+        ? [written.left, written.right.name]
+        : [];
+
+  return (
+    member === name &&
+    namespace?.type === "Identifier" &&
+    !names.has(namespace.name) &&
+    Bindings.hasNamespace(bound, namespace.name)
+  );
 }
 
 /** The names of the type parameters a function declares. */
@@ -57,18 +168,26 @@ function typeParameters(node: Node): string[] {
     .flatMap((name) => (name?.type === "Identifier" ? [name.name] : []));
 }
 
-/** Whether a node is a function written `(b: Val.CompanionBuilder<S>) => …`, where `S` is one of `generics`. */
-function takesBuilder(node: Node, generics: ReadonlySet<string>, bound: Bindings): boolean {
-  if (generics.size === 0) return false;
+/**
+ * The parameters of a function that hold a builder: the first, where `received` says what the
+ * function is passed, and each one typed `Val.CompanionBuilder<S>`.
+ */
+function buildersOf(
+  node: Node,
+  received: string | undefined,
+  generics: ReadonlySet<string>,
+  bound: Bindings,
+): (readonly [string, string])[] {
+  return paramsOf(node).flatMap((param, index) => {
+    if (param.type !== "Identifier") return [];
+    const type = param.children
+      .flatMap((one) => (one.type === "TSTypeAnnotation" ? [one.typeAnnotation] : []))
+      .map((one) => companionBuilder(one, bound))
+      .find((one) => one !== undefined);
+    if (type) return [[param.name, mentions(type, generics) ? GENERIC : KNOWN] as const];
 
-  return paramsOf(node).some((param) =>
-    param.children.some(
-      (one) =>
-        one.type === "TSTypeAnnotation" &&
-        isCompanionBuilder(one.typeAnnotation, bound) &&
-        mentions(one.typeAnnotation, generics),
-    ),
-  );
+    return received !== undefined && index === 0 ? [[param.name, received] as const] : [];
+  });
 }
 
 /** Whether a type contains one of these names. */
@@ -79,21 +198,19 @@ function mentions(type: Node, names: ReadonlySet<string>): boolean {
   );
 }
 
-/** Whether a type is `Val.CompanionBuilder<…>`, or `valof.Val.CompanionBuilder<…>` through a namespace import. */
-function isCompanionBuilder(type: Node, bound: Bindings): boolean {
-  if (type.type !== "TSTypeReference" || type.typeName.type !== "TSQualifiedName") return false;
+/** The `Val.CompanionBuilder<…>` a type is, alone or in an intersection. */
+function companionBuilder(type: Node, bound: Bindings): Node | undefined {
+  if (type.type === "TSIntersectionType") {
+    return type.types.find((one) => companionBuilder(one, bound));
+  }
 
-  const { left, right } = type.typeName;
-  if (right.type !== "Identifier" || right.name !== "CompanionBuilder") return false;
-  if (left.type === "Identifier") return Bindings.originalName(bound, left.name) === "Val";
-
-  return (
-    left.type === "TSQualifiedName" &&
-    left.left.type === "Identifier" &&
-    Bindings.hasNamespace(bound, left.left.name) &&
-    left.right.type === "Identifier" &&
-    left.right.name === "Val"
-  );
+  return type.type === "TSTypeReference" &&
+    type.typeName.type === "TSQualifiedName" &&
+    type.typeName.right.type === "Identifier" &&
+    type.typeName.right.name === "CompanionBuilder" &&
+    isImported(type.typeName.left, "Val", bound)
+    ? type
+    : undefined;
 }
 
 /**
