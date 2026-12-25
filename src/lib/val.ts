@@ -1613,7 +1613,7 @@ export type Passes<Tr extends AnyTrait, G, I, S> =
       : [impl: (supplied: NoInfer<S>) => I & Arity<I> & ThisType<undefined>];
 
 /**
- * What a step's function receives, as `impl` on {@link CompanionBuilder} lists. `Private` removes
+ * What a step's function receives, as `impl` on {@link ValBuilder} lists. `Private` removes
  * nothing here.
  */
 // Each step wraps it in `NoInfer` where it uses it. It holds no type parameter to infer, but
@@ -1702,7 +1702,7 @@ export interface CallBuildFirst {
  * Generating ids, timestamps and the like belongs in `create`, whose payload is then sealed like any
  * other.
  */
-export type CompanionBuilder<
+export type ValBuilder<
   V extends AnyVal,
   N = undefined,
   F = undefined,
@@ -1731,7 +1731,7 @@ export type CompanionBuilder<
    */
   option: <X extends CompanionOption<V> & Hideable<X, Unhideable<V>> = never>(
     ...none: NoOption<X>
-  ) => CompanionBuilder<V, N, F, [...O, X], T, D, A>;
+  ) => ValBuilder<V, N, F, [...O, X], T, D, A>;
 } & ("members" extends D ? unknown : FirstHalf<V, N, F, O, D, A>) & {
     /**
      * Collects the members the function returns. Write it any number of times. Everything the
@@ -1753,7 +1753,7 @@ export type CompanionBuilder<
       fns: (
         supplied: NoInfer<Supplied<V, N, F, O, T, A>>,
       ) => Grown<keyof T | keyof A | Promised<V>, M> & Arity<M> & ThisType<undefined>,
-    ) => CompanionBuilder<V, N, F, O, Own<M, CompanionMembers<V>> & T, D | "members", A>;
+    ) => ValBuilder<V, N, F, O, Own<M, CompanionMembers<V>> & T, D | "members", A>;
     /**
      * Collects the members the function returns that do not take the Val first: `fromRow`,
      * `parse`, a constant, written as `zero: () => …`. Write it any number of times.
@@ -1770,7 +1770,7 @@ export type CompanionBuilder<
       ) => Grown<keyof T | keyof A | Promised<V> | RecordNames<V>, M> &
         LooseArity<M> &
         ThisType<undefined>,
-    ) => CompanionBuilder<V, N, F, O, T, D | "members", A & Own<M, AssocMembers>>;
+    ) => ValBuilder<V, N, F, O, T, D | "members", A & Own<M, AssocMembers>>;
     /**
      * Applies a plugin, a function over the steps. See `createCompanionPlugin`.
      */
@@ -1786,7 +1786,7 @@ export type CompanionBuilder<
             CompanionOption<V, keyof T | keyof A | NamesIn<B>>
           >
         >,
-    ) => CompanionBuilder<
+    ) => ValBuilder<
       V,
       Or<B["creator"], N>,
       Or<B["seal"], F>,
@@ -1810,7 +1810,7 @@ export type CompanionBuilder<
         implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, V>>(
           trait: Takes<V, Tr, T & A, Complete<Tr, G>>,
           ...impl: Passes<Tr, G, I, Supplied<V, N, F, O, T, A>>
-        ) => CompanionBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "members", A>;
+        ) => ValBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "members", A>;
       }
     : unknown);
 
@@ -1841,10 +1841,10 @@ type FirstHalf<
       implSeal: "implCreate" extends D
         ? (
             seal: "write `implSeal` before `implCreate`",
-          ) => CompanionBuilder<V, N, F, O, Record<never, never>, D>
-        : <A extends readonly unknown[] = [value: SeedOf<V>, sealed: () => V], R = unknown>(
+          ) => ValBuilder<V, N, F, O, Record<never, never>, D>
+        : <A extends readonly unknown[] = [value: SeedOf<V>, seal: () => V], R = unknown>(
             seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
-          ) => CompanionBuilder<V, N, (...args: A) => R, O, Record<never, never>, D | "implSeal">;
+          ) => ValBuilder<V, N, (...args: A) => R, O, Record<never, never>, D | "implSeal">;
     }) &
   ("implCreate" extends D
     ? unknown
@@ -1858,12 +1858,12 @@ type FirstHalf<
         implCreate: {
           <G extends (...args: never[]) => SourceOf<V>>(
             create: CheckedCreate<SourceOf<V>, G>,
-          ): CompanionBuilder<V, G, F, O, Record<never, never>, D | "implCreate", A>;
+          ): ValBuilder<V, G, F, O, Record<never, never>, D | "implCreate", A>;
           <P extends readonly unknown[], R>(
             create: ((...args: P) => R) &
               ((...args: P) => SourceOf<V>) &
               CheckedReturn<SourceOf<V>, R>,
-          ): CompanionBuilder<
+          ): ValBuilder<
             V,
             (...args: P) => unknown,
             F,
@@ -1880,7 +1880,7 @@ type FirstHalf<
            */
           noseal: <G extends AnyFn>(
             create: Argumentless<SourceOf<V>, G>,
-          ) => CompanionBuilder<V, Unsealed, F, O, Record<never, never>, D | "implCreate", A>;
+          ) => ValBuilder<V, Unsealed, F, O, Record<never, never>, D | "implCreate", A>;
         };
       });
 
@@ -2546,7 +2546,7 @@ export const recordCompanion = <
   V extends AnyVal & IsValRecord<V> & OneVal<V, "a companion builds one Val"> = never,
 >(): [V] extends [never]
   ? Invalid<"name the record: `Val.Record.companion<R>()`">
-  : CompanionBuilder<V> => recordBuilder({}) as never;
+  : ValBuilder<V> => recordBuilder({}) as never;
 
 // The key is the error message. For a union of Vals, the checker reports the key as missing. A Val
 // with a boolean payload is a union of two types with one brand, so the check compares brands.
@@ -2586,5 +2586,5 @@ export const unwrap = detach as <V extends AnyVal>(value: V) => PayloadOf<V>;
 // first parameter to the Val. A constructor does not fit that shape.
 export const companion = <
   V extends AnyVal & NotEnum<V> & OneVal<V, "a companion builds one Val"> = never,
->(): [V] extends [never] ? Invalid<"name the Val: `Val.companion<V>()`"> : CompanionBuilder<V> =>
+>(): [V] extends [never] ? Invalid<"name the Val: `Val.companion<V>()`"> : ValBuilder<V> =>
   builder({}) as never;
