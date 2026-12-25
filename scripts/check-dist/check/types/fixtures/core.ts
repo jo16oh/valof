@@ -35,7 +35,8 @@ type Order = Val<
   }
 >;
 
-const Order = Val.companion<Order, [Unpatchable<"id">]>()
+const Order = Val.companion<Order>()
+  .option<Unpatchable<"id">>()
   .implSeal((seed, seal) => seal(seed))
   .implCreate((seed: Omit<SeedOf<Order>, "id">) => ({ ...seed, id: "generated" }))
   .implAssoc(({ seal, create }) => ({

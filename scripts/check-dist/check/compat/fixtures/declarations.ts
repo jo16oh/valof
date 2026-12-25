@@ -42,7 +42,8 @@ export const userNocopy = User.seal.nocopy;
 export const userPatch = User.patch;
 
 export type Session = Val<"Session", { id: string; token: string }>;
-export const Session = Val.companion<Session, [PrivateSeal, Unpatchable<"id">]>()
+export const Session = Val.companion<Session>()
+  .option<PrivateSeal | Unpatchable<"id">>()
   .implCreate(() => ({ id: crypto.randomUUID(), token: "t" }))
   .build();
 export const Unsealed = Val.companion<Session>()
@@ -50,7 +51,10 @@ export const Unsealed = Val.companion<Session>()
   .build();
 
 export type Token = Val<"Token", { value: string }>;
-export const Token = Val.companion<Token, [PrivateCreate]>().build();
+export const Token = Val.companion<Token>().option<PrivateCreate>().build();
+// What each option leaves.
+export const tokenSeal = Token.seal;
+export const sessionCreate = Session.create;
 
 export type Tree = Val<"Tree", { value: number; children: Rec<Tree>[] }>;
 export const Tree = Val.companion<Tree>().build();

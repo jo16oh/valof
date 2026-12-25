@@ -2,7 +2,17 @@
 // its name, the compiler prints the builder's steps again inside each step. The nesting either
 // exceeds what the compiler serializes (TS7056) or is truncated to `/*elided*/ any`, which
 // `round-trip.ts` rejects.
-import { Enum, Tag, Trait, Val, type Final, type Self } from "valof";
+import {
+  Enum,
+  Tag,
+  Trait,
+  Val,
+  type Final,
+  type PrivateCreate,
+  type PrivateSeal,
+  type Self,
+  type Unpatchable,
+} from "valof";
 
 export type Greetable = Trait<
   "Greetable",
@@ -71,3 +81,13 @@ export const variantTrait = Enum.companion<Animal>().Dog.implTrait(Plain, () => 
   hello: (d) => d.name,
 }));
 export const Animal = variantTrait.build();
+
+export type Scores = Val.Record<"Scores", { [key: string]: number }>;
+export type Pet = Val<"Pet", { name: string }>;
+export const petOption = Val.companion<Pet>().option<PrivateSeal | Unpatchable<"name">>();
+export const scoresOption = Val.Record.companion<Scores>().option<PrivateCreate>();
+export const variantOption = enumStart.Circle.option<PrivateCreate | Unpatchable<"r">>();
+export const enumOption = variantOption
+  .implTrait(Greetable, () => ({ greet: (s) => s.name }))
+  .option<PrivateSeal | Unpatchable<"name">>();
+export const Restricted = enumOption.build();
