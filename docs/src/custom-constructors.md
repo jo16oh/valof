@@ -1,13 +1,13 @@
 # Custom Constructors and Invariants
 
-Without `.implSeal`, a companion's `seal` accepts every payload allowed by the type. When
-construction has rules of its own, replace it with `.implSeal`. Every other constructor passes its
-payload to that seal, so the seal checks every Val the companion builds.
+Without `.implSeal`, a companion's `seal` accepts every payload allowed by the type. When a payload
+must follow rules that the type cannot express, replace it with `.implSeal`. Every other constructor
+passes its payload to that seal, so the seal checks every Val the companion builds.
 
 ## Validate in the seal
 
-**By convention, a seal only checks the payload and does not change it.** To
-[normalize](#normalize-before-sealing) an input or convert it into the payload, add an
+**A seal should only check the payload, not change it.** To [normalize](#normalize-before-sealing)
+an input or convert it into the payload, add an
 [`.implAssoc`](#define-other-constructors-with-implassoc) member.
 
 Write the checks directly in the seal:
