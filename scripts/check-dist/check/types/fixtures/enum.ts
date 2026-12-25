@@ -46,7 +46,7 @@ type Event = Enum<
 >;
 const Event = Enum.companion<Event>()
   .tag("kind")
-  .Key.implSeal((k, seal) => (k.code ? seal(k) : new RangeError("code must not be empty")))
+  .Key.implSeal((k, seal) => (k.code ? seal() : new RangeError("code must not be empty")))
   .implTrait(Named, ({ seal }) => ({
     label: (e, sep): string => {
       const checked = seal(e);

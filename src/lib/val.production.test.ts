@@ -134,14 +134,38 @@ describe("patch in production", () => {
   });
 });
 
+describe("a custom seal in production", () => {
+  test("`seal()` copies the received payload, and adopts it under `nocopy`", () => {
+    type Count = Value<"ProductionCount", { n: number }>;
+    const Count = Val.companion<Count>()
+      .implSeal((c, seal) => (c.n > 0 ? seal() : undefined))
+      .build();
+    const raw = { n: 1 };
+
+    expect(Count.seal(raw)).toEqual({ n: 1 });
+    expect(Count.seal(raw)).not.toBe(raw);
+    expect(Count.seal.nocopy(raw)).toBe(raw);
+  });
+
+  test("a variant with a custom seal and one without both build the variant", () => {
+    type Step = EnumOf<"ProductionStep", { Move: { n: number }; Stop: {} }>;
+    const Step = Enum.companion<Step>()
+      .Move.implSeal((m, seal) => (m.n > 0 ? seal() : undefined))
+      .build();
+
+    expect(Step.Move.create({ n: 1 })).toEqual({ n: 1, _tag: "Move" });
+    expect(Step.Stop.create({})).toEqual({ _tag: "Stop" });
+  });
+});
+
 describe("implCreate.noseal in production", () => {
   test("skips the custom seal", () => {
     type SectionId = Value<"ProductionSectionId", string>;
     let sealed = 0;
     const SectionId = Val.companion<SectionId>()
-      .implSeal((text, seal): SectionId | undefined => {
+      .implSeal((_text, seal): SectionId | undefined => {
         sealed += 1;
-        return seal(text);
+        return seal();
       })
       .implCreate.noseal(() => "0123abcd")
       .build();
@@ -189,7 +213,7 @@ describe("a variant's implCreate.noseal in production", () => {
   test("returns the variant without running the seal", () => {
     type Task = EnumOf<"ProductionTask", { Done: { at: number }; Todo: { text: string } }>;
     const Task = Enum.companion<Task>()
-      .Done.implSeal((d, seal) => (d.at > 0 ? seal(d) : new RangeError("at must be positive")))
+      .Done.implSeal((d, seal) => (d.at > 0 ? seal() : new RangeError("at must be positive")))
       .Done.implCreate.noseal(() => ({ at: 0 }))
       .build();
     expect(Task.Done.create()).toEqual({ at: 0, _tag: "Done" });

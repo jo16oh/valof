@@ -11,5 +11,5 @@ export const read = [Mode.Off.named, Mode.On.create(1)];
 
 export type Tag = Val<"Tag", { name: Name }>;
 export const Tag = Val.companion<Tag>()
-  .implSeal((tag: { name: Name }, seal) => seal(tag))
+  .implSeal((_tag: { name: Name }, seal) => seal())
   .build();
