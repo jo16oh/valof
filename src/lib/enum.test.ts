@@ -71,6 +71,20 @@ describe("the declaration", () => {
     expectTypeOf(Circle.seal).parameter(0).toEqualTypeOf<SeedOf<VariantOf<Shape, "Circle">>>();
   });
 
+  test("`VariantOf` with several names is the union of those variants", () => {
+    type Trio = Enum<"Trio", { A: { n: number }; B: { s: string }; C: { b: boolean } }>;
+    const Trio = Enum.companion<Trio>().build();
+    type Pair = VariantOf<Trio, "A" | "B">;
+    expectTypeOf<Pair>().toEqualTypeOf<VariantOf<Trio, "A"> | VariantOf<Trio, "B">>();
+    const pair: Pair[] = [Trio.A.create({ n: 1 }), Trio.B.create({ s: "s" })];
+    expectTypeOf<VariantOf<Trio, "C">>().not.toExtend<Pair>();
+
+    const tagOf = <N extends "A" | "B">(value: VariantOf<Trio, N>): "A" | "B" => value._tag;
+    expect(pair.map(tagOf)).toEqual(["A", "B"]);
+    const widened = <N extends "A" | "B">(value: VariantOf<Trio, N>): Trio => value;
+    expect(pair.map(widened)).toEqual(pair);
+  });
+
   test("the brand is derived from the enum's name", () => {
     type Named = Val<"Shape.Circle", { r: number; _tag: "Circle" }>;
     expectTypeOf(CIRCLE).toExtend<Named>();
