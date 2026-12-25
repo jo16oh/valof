@@ -1,13 +1,15 @@
 // `.use` under `vp run check-dist --types`: a generic plugin on a Val, a variant and an enum, and an
 // inline one that calls every step.
-import { createPlugin, Enum, Val } from "valof";
+import { createCompanionPlugin, Enum, Val } from "valof";
 
 type User = Val<"User", { id: string; name: string; at: number }>;
 type Shape = Enum<"Shape", { Circle: { name: string; r: number }; Rect: { w: number } }>;
 
-const checked = createPlugin()((b) => b.implSeal((value, seal) => ({ value: seal(value) })));
+const checked = createCompanionPlugin()((b) =>
+  b.implSeal((value, seal) => ({ value: seal(value) })),
+);
 
-const named = createPlugin<{ readonly name: string }>()(
+const named = createCompanionPlugin<{ readonly name: string }>()(
   <S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" }>(
     b: Val.Steps<S>,
   ) =>
