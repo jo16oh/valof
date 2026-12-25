@@ -1092,7 +1092,7 @@ export type RecordMembers<V> = Partial<Record<RecordNames<V>, never>>;
  */
 type Constructed<V extends AnyVal, F> = F extends (...args: never[]) => infer R ? R : V;
 
-type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown;
+type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: () => V) => unknown;
 
 /**
  * The seal must take the payload and return synchronously. {@link OfPayload} rejects a parameter
@@ -1108,7 +1108,7 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
       // a seal whose second parameter has only optional keys.
       (
         value: SeedOf<V>,
-        seal: (value: SeedOf<V>) => V,
+        seal: () => V,
       ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
 
 /**
@@ -1525,7 +1525,7 @@ export interface CallBuildFirst {
  * Each comes once. The second half registers members, in any order: `impl` once, `implTrait` for
  * each trait, and `implAssoc` any number of times. Its first step ends the first half.
  *
- * `implSeal` and `implCreate` are separate steps because a seal must not change the payload.
+ * `implSeal` and `implCreate` are separate steps because a seal cannot change the payload.
  * Generating ids, timestamps and the like belongs in `create`, whose payload is then sealed like any
  * other.
  */
@@ -1621,8 +1621,9 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
   ? unknown
   : {
       /**
-       * Replaces the seal. Its parameter is the payload. To take any other input, add an `.implAssoc`
-       * member that checks or decodes it and calls `seal`.
+       * Replaces the seal. Its first parameter is the payload, and calling the second, `seal()`,
+       * brands that payload and copies it. To take any other input, or to change the payload, add an
+       * `.implAssoc` member that builds the payload and calls the companion's `seal`.
        */
       // `A` and `R` are separate, so that TypeScript infers a generic helper's type parameters here.
       // Inferred as one function type, the helper stays generic, and its return is read as
@@ -1633,10 +1634,7 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
         ? (
             seal: "write `implSeal` before `implCreate`",
           ) => CompanionBuilder<V, N, F, O, Record<never, never>, D>
-        : <
-            A extends readonly unknown[] = [value: SeedOf<V>, seal: (value: SeedOf<V>) => V],
-            R = unknown,
-          >(
+        : <A extends readonly unknown[] = [value: SeedOf<V>, seal: () => V], R = unknown>(
             seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
           ) => CompanionBuilder<V, N, (...args: A) => R, O, Record<never, never>, D | "implSeal">;
     }) &
@@ -1669,7 +1667,7 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
           /**
            * A `create` that bypasses the seal and returns the Val, for a payload the seal always
            * accepts, such as a random id. Takes no arguments. Development still runs the seal, and
-           * throws if it rejects the payload or changes it.
+           * throws if it rejects the payload.
            */
           noseal: <G extends AnyFn>(
             create: Argumentless<SourceOf<V>, G>,
@@ -1850,8 +1848,8 @@ const changedDuringSeal = (): never => {
   throw new TypeError("The payload changed while the custom seal was running.");
 };
 
-export const notFixedPoint = (): never => {
-  throw new TypeError("The seal rejected or changed a payload from `.implCreate.noseal`.");
+const rejectedUnsealed = (): never => {
+  throw new TypeError("The seal rejected a payload from `.implCreate.noseal`.");
 };
 
 /**
@@ -2035,7 +2033,7 @@ type Implementation = [
 
 /** What a builder's steps registered: a Val's, an enum's, or one of its variants'. */
 export type Registered<P = unknown> = {
-  seal?: (value: P, seal: (value: P) => unknown) => unknown;
+  seal?: (value: P, seal: () => unknown) => unknown;
   create?: AnyFn;
   noseal?: boolean;
   members?: Members;
@@ -2118,7 +2116,7 @@ const drafted = (
  *
  * Everything that produces a value goes through `seal`: the registered one, or a copy when the
  * type did not replace it. Nothing is copied before that. The one deep copy happens in the
- * default seal that a custom one returns through.
+ * default seal, which a custom one calls with no argument.
  *
  * `gates` replaces `seal` and `patch` with the members it builds from the seal, ahead of the
  * steps' functions, which receive them.
@@ -2141,36 +2139,31 @@ export const attach = (
       ? development
         ? (value) => {
             const before = snapshotSealInput(value);
-            return custom(value, (candidate) => {
-              if (before !== unsnapshotable) {
-                const current = snapshotSealInput(value);
-                if (current !== unsnapshotable && !equalsUnknown(before, current))
-                  changedDuringSeal();
-              }
+            const check = (current: unknown): void => {
+              if (before === unsnapshotable || current === unsnapshotable) return;
+              if (!equalsUnknown(before, current)) changedDuringSeal();
+            };
 
-              const candidateBefore = snapshotSealInput(candidate);
-              const sealed = terminal(candidate);
-              if (candidateBefore !== unsnapshotable && !equalsUnknown(candidateBefore, sealed)) {
-                changedDuringSeal();
-              }
+            return custom(value, () => {
+              // Checked before `terminal` too, so that `nocopy` does not freeze a changed payload.
+              check(snapshotSealInput(value));
+              const sealed = terminal(value);
+              check(sealed);
+
               return sealed;
             });
           }
-        : (value) => custom(value, terminal)
+        : (value) => custom(value, () => terminal(value))
       : terminal;
   const seal = sealedWith(own);
   const nocopy = sealedWith(adopt);
-  // Development runs the seal anyway, and throws unless it calls the default seal with an
-  // equal payload.
+  // Development runs the seal anyway, and throws unless the seal calls the default seal.
   const unsealed = (terminal: (value: unknown) => unknown): ((value: unknown) => unknown) =>
     custom && development
       ? (value) => {
           const result: { sealed?: unknown } = {};
-          sealedWith((candidate) => {
-            if (!equalsUnknown(value, candidate)) notFixedPoint();
-            return (result.sealed = terminal(candidate));
-          })(value);
-          return "sealed" in result ? result.sealed : notFixedPoint();
+          sealedWith((payload) => (result.sealed = terminal(payload)))(value);
+          return "sealed" in result ? result.sealed : rejectedUnsealed();
         }
       : terminal;
   // A derivation that changed nothing returns the value it started from, so a framework comparing
@@ -2372,8 +2365,7 @@ export type HasAny<L> = 0 extends 1 & L
 
 /**
  * The default seal, with the type named explicitly: brand the payload and copy it. `seal` on a
- * companion without `.implSeal`, and the seal passed to a custom one, do the same thing; only the
- * type differs.
+ * companion without `.implSeal` does the same thing; only the type differs.
  */
 export const of = /* @__PURE__ */ Object.assign(own as Of, {
   /**

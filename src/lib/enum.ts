@@ -551,11 +551,11 @@ type Creates<A extends unknown[], R> = ((...args: A) => R) & {
 
 /**
  * One variant's seal. It takes the payload a value holds, tag included, so it can check the tag
- * the way it checks any other field. The seal it receives brands the payload and copies it.
+ * the way it checks any other field. The seal it receives brands that payload and copies it.
  */
 type VariantSealImpl<E extends AnyEnum, N extends keyof VariantsOf<E>> = (
   value: Tagged<E, N>,
-  seal: (value: Tagged<E, N>) => VariantOf<E, N>,
+  seal: () => VariantOf<E, N>,
 ) => unknown;
 
 /**
@@ -965,16 +965,13 @@ export type VariantSteps<
       ? unknown
       : {
           /**
-           * Replaces this variant's seal. It takes the payload with its tag, and the seal it
-           * receives brands the payload and copies it.
+           * Replaces this variant's seal. Its first parameter is the payload with its tag, and
+           * calling the second, `seal()`, brands that payload and copies it.
            */
           implSeal: "create" extends S
             ? (seal: "write `implSeal` before `implCreate`") => EnumBuilder<E, O, VM, M, N>
             : <
-                A extends readonly unknown[] = [
-                  value: Tagged<E, N>,
-                  seal: (value: Tagged<E, N>) => VariantOf<E, N>,
-                ],
+                A extends readonly unknown[] = [value: Tagged<E, N>, seal: () => VariantOf<E, N>],
                 R = unknown,
               >(
                 seal: ((...args: A) => R) & NoInfer<CheckedSeal<VariantSealImpl<E, N>, A, R>>,
@@ -1224,7 +1221,7 @@ const frame = (tag: string, name: string, registered: Registered): object => {
     ...registered,
     seal: (value, terminal) => {
       assertVariantPayload(value);
-      return seal ? seal(value as Payload, terminal) : terminal(value);
+      return seal ? seal(value as Payload, terminal) : terminal();
     },
     // The tag is minted as the payload comes out, the way `create` generates what it generates.
     create: create ? (...args: never[]) => mint(create(...args) as Payload) : mint,
