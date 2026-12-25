@@ -3,7 +3,7 @@ import type { CheckedRecord, OneLiteral, ValRecord } from "../val.ts";
 
 export { companion, of, unwrap } from "../val.ts";
 export * as Record from "./record.ts";
-export type { BuilderState, Steps } from "../plugin.ts";
+export type { CompanionBuilderState, CompanionBuilder } from "../plugin.ts";
 
 /** {@link ValRecord} */
 export type Record<

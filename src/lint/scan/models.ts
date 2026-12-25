@@ -107,10 +107,11 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       inside.type === "TSArrayType"
     )
       return inside;
-    // A plugin's state, `Val.BuilderState & { val: … }`, which no Val or Trait can replace.
+    // The state a plugin requires, `Val.CompanionBuilderState & { val: … }`, which no Val or Trait
+    // can replace.
     if (
       inside.type === "TSIntersectionType" &&
-      inside.types.some((one) => isBuilderState(one, bound))
+      inside.types.some((one) => isCompanionBuilderState(one, bound))
     )
       return undefined;
     const name = nameOf(inside, bound);
@@ -291,8 +292,11 @@ function createsPlugin(callee: Node, bound: Bindings): boolean {
   );
 }
 
-/** Whether a type is `Val.BuilderState`, or `valof.Val.BuilderState` through a namespace import. */
-function isBuilderState(node: Node, bound: Bindings): boolean {
+/**
+ * Whether a type is `Val.CompanionBuilderState`, or `valof.Val.CompanionBuilderState` through a
+ * namespace import.
+ */
+function isCompanionBuilderState(node: Node, bound: Bindings): boolean {
   const inside = unparenthesized(node);
   if (inside?.type !== "TSTypeReference" || inside.typeName.type !== "TSQualifiedName")
     return false;
@@ -301,7 +305,7 @@ function isBuilderState(node: Node, bound: Bindings): boolean {
   return (
     val.type === "Identifier" &&
     right.type === "Identifier" &&
-    right.name === "BuilderState" &&
+    right.name === "CompanionBuilderState" &&
     Bindings.originalName(bound, val.name) === "Val"
   );
 }

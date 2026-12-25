@@ -1,7 +1,7 @@
 import type { Enum } from "../../lib/enum.ts";
 import { Val, type VariantOf } from "../../lib/index.ts";
 import type { Trait } from "../../lib/trait.ts";
-import type { AnyVal, CompanionBuilder } from "../../lib/val.ts";
+import type { AnyVal, ValBuilder } from "../../lib/val.ts";
 import {
   keyName,
   rootPath,
@@ -88,7 +88,7 @@ export function stepOf(callee: VariantOf<Node, "MemberExpression">): Step {
   const { object: receiver, property } = callee;
   const name = keyName(property, callee.computed) ?? null;
   if (
-    name === ("noseal" satisfies keyof CompanionBuilder<AnyVal>["implCreate"]) &&
+    name === ("noseal" satisfies keyof ValBuilder<AnyVal>["implCreate"]) &&
     receiver.type === "MemberExpression"
   ) {
     const outer = stepOf(receiver);
