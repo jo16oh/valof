@@ -1,15 +1,7 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
 import type { LooseArity } from "./dual/index.ts";
-import type {
-  Payload,
-  PayloadOf,
-  PrivateCreate,
-  PrivateSeal,
-  Rec,
-  SeedOf,
-  Unpatchable,
-} from "./index.ts";
+import type { Payload, PayloadOf, Private, Rec, SeedOf, Unpatchable } from "./index.ts";
 import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./index.ts";
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
@@ -2752,14 +2744,14 @@ describe("Val.Record", () => {
     expectTypeOf(Prices).not.toHaveProperty("patch");
     expect(Prices).not.toHaveProperty("patch");
     // @ts-expect-error a record has no `seal` to hide
-    Val.Record.companion<Prices>().option<PrivateSeal>();
+    Val.Record.companion<Prices>().option<Private<"seal">>();
     // @ts-expect-error nor a `patch` to restrict
     Val.Record.companion<Prices>().option<Unpatchable<"apple">>();
     // @ts-expect-error an option cannot be an intersection
-    Val.Record.companion<Prices>().option<PrivateSeal & PrivateCreate>();
+    Val.Record.companion<Prices>().option<Private<"create"> & Private<"other">>();
     expectTypeOf(
       Val.Record.companion<Prices>()
-        .option<PrivateCreate>()
+        .option<Private<"create">>()
         .implCreate(() => [])
         .build(),
     ).not.toHaveProperty("create");
@@ -3019,7 +3011,7 @@ describe("building", () => {
 
     test("takes one type argument, the Val", () => {
       // @ts-expect-error an option goes in `option`
-      Val.companion<User, [PrivateSeal]>();
+      Val.companion<User, [Private<"seal">]>();
     });
 
     // A left-out argument infers `never`.
@@ -3327,7 +3319,7 @@ describe("building", () => {
     test("the private `seal` and `create` are received too", () => {
       type Token = Val<"AssocPrivate", { id: string }>;
       const Token = Val.companion<Token>()
-        .option<PrivateSeal | PrivateCreate>()
+        .option<Private<"seal" | "create">>()
         .implCreate(() => ({ id: "fresh" }))
         .implAssoc(({ seal, create }) => ({
           fromId: (id: string) => seal({ id }),
@@ -3499,6 +3491,9 @@ describe("building", () => {
         .impl(() => ({}))
         // @ts-expect-error nothing registered `nope`
         .impl(({ nope }) => ({ read: () => nope }));
+      const empty = Val.companion<Money>().impl(() => ({}));
+      // @ts-expect-error nor may `Private` name it
+      empty.option<Private<"nope">>();
     });
 
     test("a name in `Wired` is not accepted", () => {
@@ -4579,7 +4574,7 @@ describe("building", () => {
       // @ts-expect-error there is no such field
       Val.companion<Account>().option<Unpatchable<"nope">>();
       // @ts-expect-error nor beside another option
-      Val.companion<Account>().option<PrivateSeal | Unpatchable<"nope">>();
+      Val.companion<Account>().option<Private<"seal"> | Unpatchable<"nope">>();
     });
 
     test("takes no `any`", () => {
@@ -4638,17 +4633,19 @@ describe("building", () => {
       // @ts-expect-error a key alone is not an option
       b.option<"id">();
       // @ts-expect-error nor beside one
-      b.option<PrivateSeal | "id">();
+      b.option<Private<"seal"> | "id">();
       // @ts-expect-error name an option
       b.option();
-      // @ts-expect-error two options joined with `&`
-      b.option<PrivateSeal & PrivateCreate>();
+      // @ts-expect-error two `Private`s joined with `&` are `never`
+      b.option<Private<"seal"> & Private<"create">>();
       // @ts-expect-error nor another option with one
-      b.option<PrivateSeal & Unpatchable<"id">>();
-      // @ts-expect-error `&` keeps only the keys both hold, so `owner` would stay writable
+      b.option<Private<"seal"> & Unpatchable<"id">>();
+      // @ts-expect-error `&` keeps only the names both hold, so `seal` would stay
+      b.option<Private<"seal" | "create"> & Private<"create">>();
+      // @ts-expect-error the same for keys
       b.option<Unpatchable<"id" | "owner"> & Unpatchable<"id">>();
       // @ts-expect-error nor inside a union
-      b.option<Unpatchable<"note"> | (PrivateSeal & PrivateCreate)>();
+      b.option<Unpatchable<"note"> | (Private<"seal" | "create"> & Private<"create">)>();
       // oxlint-disable-next-line no-explicit-any -- the case under test
       type Loose = any;
       // @ts-expect-error the option cannot be `any`
@@ -4656,19 +4653,22 @@ describe("building", () => {
     });
   });
 
-  describe("PrivateSeal and PrivateCreate", () => {
+  describe("Private", () => {
     type Account = Val<"SealedAccount", { id: string; owner: string }>;
     const Account = Val.companion<Account>()
-      .option<PrivateSeal>()
+      .option<Private<"seal">>()
       .implSeal((a, seal) => (a.owner ? seal() : undefined))
       .implCreate((owner: string) => ({ id: "a1", owner }))
       .build();
 
-    test("each hides its name, in one `option` or several", () => {
+    test("hides every name, in one `Private`, a union of them, or several `option`s", () => {
       const created = Val.companion<Account>().implCreate((owner: string) => ({ id: "a1", owner }));
-      const Joined = created.option<PrivateSeal | PrivateCreate>().build();
-      const Apart = created.option<PrivateSeal>().option<PrivateCreate>().build();
+      const One = created.option<Private<"seal" | "create">>().build();
+      const Joined = created.option<Private<"seal"> | Private<"create">>().build();
+      const Apart = created.option<Private<"seal">>().option<Private<"create">>().build();
 
+      expectTypeOf(One).not.toHaveProperty("seal");
+      expectTypeOf(One).not.toHaveProperty("create");
       expectTypeOf(Joined).not.toHaveProperty("seal");
       expectTypeOf(Joined).not.toHaveProperty("create");
       expectTypeOf(Apart).not.toHaveProperty("seal");
@@ -4677,9 +4677,9 @@ describe("building", () => {
 
     test("leaves the order of the steps as it is", () => {
       const Account = Val.companion<Account>()
-        .option<PrivateSeal>()
+        .option<Private<"seal">>()
         .implSeal((a, seal) => (a.owner ? seal() : undefined))
-        .option<PrivateSeal>()
+        .option<Private<"seal">>()
         .implCreate((owner: string) => ({ id: "a1", owner }))
         .option<Unpatchable<"id">>()
         .build();
@@ -4694,20 +4694,85 @@ describe("building", () => {
       const registered = Val.companion<Account>()
         .implSeal((a, seal) => (a.owner === "" ? undefined : seal()))
         .impl(() => ({ named: (a) => a.owner }))
-        .implAssoc(() => ({ zero: () => 0 }))
-        .option<PrivateCreate | Unpatchable<"id">>();
+        .option<Private<"create"> | Unpatchable<"id">>();
       expectTypeOf(registered).not.toHaveProperty("implSeal");
       const Kept = registered.build();
 
       const sealed = Kept.seal({ id: "a", owner: "bob" });
       expectTypeOf(sealed).toEqualTypeOf<Account | undefined>();
       expect(sealed && Kept.named(sealed)).toBe("bob");
-      expect(Kept.zero()).toBe(0);
     });
 
-    test("a step's function still receives the hidden `seal` and `create`", () => {
+    test("rejects a name that no earlier step registered", () => {
+      const b = Val.companion<Account>();
+      // @ts-expect-error the member comes first
+      b.option<Private<"greet">>().impl(() => ({ greet: (a) => a.owner }));
+      // @ts-expect-error `wave` is not registered
+      b.impl(() => ({ greet: (a) => a.owner })).option<Private<"greet" | "wave">>();
+      // @ts-expect-error `patch` is the library's
+      b.option<Private<"patch">>();
+      // @ts-expect-error a wide `string` names no member
+      b.option<Private<string>>();
+    });
+
+    test("does not hide a trait's member, which `dyn` still reaches", () => {
+      type Greets = Trait<"PrivateGreets", { owner: string }, { greet: (self: Self) => string }>;
+      const Greets = Trait.companion<Greets>().build();
+      type Guest = Val<"PrivateGuest", { id: string }, Greets>;
+
+      const guest = Val.companion<Guest>().implTrait(Greets, () => ({ greet: (g) => g.owner }));
+
+      // @ts-expect-error the trait's
+      guest.option<Private<"greet">>();
+    });
+
+    test("takes a member off the companion, and a later step still receives it", () => {
+      const Named = Val.companion<Account>()
+        .implAssoc(({ seal }) => ({
+          named: (owner: string, id: string) => seal({ id, owner }),
+        }))
+        .impl(() => ({ trimmed: (a) => a.owner.trim() }))
+        .option<Private<"named" | "trimmed">>()
+        .impl(({ named, trimmed }) => ({ tidy: (a) => named(trimmed(a), a.id) }))
+        .build();
+
+      expectTypeOf(Named).not.toHaveProperty("named");
+      expectTypeOf(Named).not.toHaveProperty("trimmed");
+      expect(Named.tidy(Named.seal({ id: "a1", owner: " bob " }))).toEqual({
+        id: "a1",
+        owner: "bob",
+      });
+    });
+
+    test("a trait's step receives a member that an earlier `option` hid", () => {
+      type Greets = Trait<"HiddenGreets", { owner: string }, { greet: (self: Self) => string }>;
+      const Greets = Trait.companion<Greets>().build();
+      type Guest = Val<"HiddenGuest", { id: string }, Greets>;
+      const Guest = Val.companion<Guest>()
+        .impl(() => ({ trimmed: (g) => g.owner.trim() }))
+        .option<Private<"trimmed">>()
+        .implTrait(Greets, ({ trimmed }) => ({ greet: (g) => `hi ${trimmed(g)}` }))
+        .build();
+
+      expectTypeOf(Guest).not.toHaveProperty("trimmed");
+      expect(Guest.greet(Guest.seal({ id: "g", owner: " bob " }))).toBe("hi bob");
+    });
+
+    test("takes a record's member off its companion", () => {
+      type Stock = Val.Record<"PrivateStock", { [key: string]: number }>;
+      const Stock = Val.Record.companion<Stock>()
+        .impl(({ values }) => ({ total: (s) => values(s).reduce((a, b) => a + b, 0) }))
+        .option<Private<"total">>()
+        .impl(({ total }) => ({ empty: (s) => total(s) === 0 }))
+        .build();
+
+      expectTypeOf(Stock).not.toHaveProperty("total");
+      expect(Stock.empty(Stock.fromEntries([["a", 1]]))).toBe(false);
+    });
+
+    test("a step's function still receives a private `seal` and `create`", () => {
       const Held = Val.companion<Account>()
-        .option<PrivateSeal | PrivateCreate>()
+        .option<Private<"seal" | "create">>()
         .implSeal((a, seal) => (a.owner ? seal() : undefined))
         .implCreate((owner: string) => ({ id: "a1", owner }))
         .impl(({ seal, create }) => ({
@@ -4734,10 +4799,10 @@ describe("building", () => {
     });
   });
 
-  describe("PrivateCreate", () => {
+  describe("a private `create`", () => {
     type Token = Val<"HiddenToken", { value: string }>;
     const Token = Val.companion<Token>()
-      .option<PrivateCreate>()
+      .option<Private<"create">>()
       .implCreate(() => ({ value: "t" }))
       .build();
 
@@ -4747,11 +4812,11 @@ describe("building", () => {
     });
   });
 
-  describe("PrivateSeal and Unpatchable together", () => {
+  describe("Private and Unpatchable together", () => {
     type Owned = Trait<"OptionOwned", { owner: string }, { owned: (self: Self) => string }>;
     const Owned = Trait.companion<Owned>().build();
     type Held = Val<"OptionHeld", { id: string }, Owned>;
-    const held = () => Val.companion<Held>().option<PrivateSeal | Unpatchable<"id">>();
+    const held = () => Val.companion<Held>().option<Private<"seal"> | Unpatchable<"id">>();
 
     // Each step builds the companion's type again, so each has to pass the options on.
     test("hold through every later step", () => {
