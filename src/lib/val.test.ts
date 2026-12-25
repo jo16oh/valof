@@ -3677,6 +3677,13 @@ describe("building", () => {
         expectTypeOf<
           Parameters<typeof tuples.implSeal<[Merged], unknown>>[0]
         >().toExtend<Refused>();
+        // The other tuple has no second element.
+        type Uneven = Val<"SealUnevenTuples", { r: [{ a: 1 }] | [{ b: 1 }, { c: 1 }] }>;
+        const uneven = Val.companion<Uneven>();
+        type Longer = { r: readonly [{ a: 1 }] | readonly [{ b: 1 }, { c: 1; d?: 1 }] };
+        expectTypeOf<
+          Parameters<typeof uneven.implSeal<[Longer], unknown>>[0]
+        >().toExtend<Refused>();
       });
 
       test("a tuple's elements are compared position by position", () => {
