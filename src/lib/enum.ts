@@ -49,6 +49,7 @@ import {
   type CallBuildFirst,
   type CompanionMembers,
   type Complete,
+  type Own,
   type Checked,
   type Code,
   type Fits,
@@ -959,7 +960,7 @@ export type VariantSteps<
     ) => Grown<VariantNames<VM, N> | Promised<VariantOf<E, N>>, Unclaimed<E, G>> &
       LooseArity<G> &
       ThisType<undefined>,
-  ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: G }, M, N>;
+  ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: Own<G, AssocMembers> }, M, N>;
 } & ([Extract<S, "impl" | "trait" | "assoc">] extends [never]
   ? ("seal" extends S
       ? unknown
@@ -1021,7 +1022,9 @@ export type VariantSteps<
         ) => EnumBuilder<
           E,
           O,
-          VM & { [K in `${N}:impl`]: true } & { [K in `${N}:members`]: G },
+          VM & { [K in `${N}:impl`]: true } & {
+            [K in `${N}:members`]: Own<G, CompanionMembers<VariantOf<E, N>>>;
+          },
           M,
           N
         >;
@@ -1097,7 +1100,7 @@ export type EnumBuilder<
             // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
             supplied: NoInfer<EnumSeal<E, VM>>,
           ) => Grown<keyof A, Unclaimed<E, G>> & Arity<G> & ThisType<undefined>,
-        ) => EnumBuilder<E, O, VM, M & G, L, D | "impl", A>;
+        ) => EnumBuilder<E, O, VM, M & Own<G, CompanionMembers<E>>, L, D | "impl", A>;
       }) & {
     /**
      * Collects the members that do not take the union first: `parse`, `fromArgs`, a constant.
@@ -1111,7 +1114,7 @@ export type EnumBuilder<
         // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
         supplied: NoInfer<EnumSeal<E, VM>>,
       ) => Grown<keyof M | keyof A, Unclaimed<E, G>> & LooseArity<G> & ThisType<undefined>,
-    ) => EnumBuilder<E, O, VM, M, L, D | "implAssoc", A & G>;
+    ) => EnumBuilder<E, O, VM, M, L, D | "implAssoc", A & Own<G, AssocMembers>>;
     /**
      * Implements a trait the enum declares. The implementation takes the union, so a member that
      * differs per variant is a `match` inside it.

@@ -17,6 +17,7 @@ import {
   type Code,
   type DeepReadonly,
   type Grown,
+  type Own,
   type Invalid,
   type IsOneLiteral,
   type IsRec,
@@ -594,7 +595,7 @@ export interface TraitSteps<Tr extends LoneTrait<Tr>, G, A, Open> {
    */
   implAssoc: <M extends TraitAssoc<Tr>>(
     fns: () => Grown<keyof A, M> & LooseArity<M> & ThisType<undefined>,
-  ) => TraitBuilder<Tr, G, Open, A & M>;
+  ) => TraitBuilder<Tr, G, Open, A & Own<M, AssocMembers>>;
 }
 
 /** A {@link TraitBuilder} before `impl`. */
