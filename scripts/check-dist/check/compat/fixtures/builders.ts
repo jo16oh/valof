@@ -79,7 +79,7 @@ export const Animal = variantTrait.build();
 
 export const named = createCompanionPlugin<{ readonly name: string }>()((b) =>
   b
-    .implSeal((value, seal) => ({ sealed: seal(value) }))
+    .implSeal((_value, seal) => ({ sealed: seal() }))
     .impl(() => ({ upper: (self) => self.name.toUpperCase() })),
 );
 export const greets = createCompanionPlugin<Impl<Greetable>, "enum">()((b) =>
@@ -117,8 +117,8 @@ export const petNoseal = Val.companion<Pet>().use((b) =>
 );
 export const PetNoseal = petNoseal.build();
 export const withPet = <
-  S extends Val.BuilderState & { readonly kind: "val"; payload: { name: string } },
+  S extends Val.CompanionBuilderState & { readonly kind: "val"; payload: { name: string } },
 >(
-  b: Val.Steps<S>,
+  b: Val.CompanionBuilder<S>,
 ) => b.implAssoc(() => ({ zero: () => 0 }));
 export const PetBoth = petUsed.use(withPet).build();
