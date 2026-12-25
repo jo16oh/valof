@@ -1,10 +1,10 @@
 # 21. Plugins: `use`
 
-2026-12-24. `.use(plugin)` applies a function that takes the builder's steps and returns the result of the ones it calls. `createPlugin` creates a plugin.
+2026-12-24. `.use(plugin)` applies a function that takes the builder's steps and returns the result of the ones it calls. `createCompanionPlugin` creates a plugin.
 
 ```ts
-const result = createPlugin()((b) => b.implSeal((v, seal) => ok(seal(v))));
-const greets = createPlugin<{ readonly name: string }>()((b) =>
+const result = createCompanionPlugin()((b) => b.implSeal((v, seal) => ok(seal(v))));
+const greets = createCompanionPlugin<{ readonly name: string }>()((b) =>
   b.impl(() => ({ hello: (self) => `hi ${self.name}` })),
 );
 
@@ -13,28 +13,38 @@ const User = Val.companion<User>().use(result).use(greets).impl(…).build();
 
 The requirement (user): whatever can be written by hand in a chain can be written in a plugin too. So a plugin calls the same steps, with the same checks, and its functions receive the same `seal`, `create` and `patch`.
 
-## `createPlugin`
+## `createCompanionPlugin`
 
 2026-12-24 (user). Without it, a plugin declares its own type parameter, `<S extends Val.BuilderState & { … }>(b: Val.Steps<S>) =>`, which is long.
 
-- The function is typed through `F extends <S extends …>(steps: Steps<S>) => Plugged<unknown>`, so TypeScript makes the function generic over `S`. What its seal returns is inferred for each companion, with no annotation. Confirmed on TypeScript 5.9, 6.0 and 7.0
+- The function is typed through `F extends CompanionPlugin<C, Kind>`, which is `<S extends …>(steps: Steps<S>) => Plugged<unknown>`, so TypeScript makes the function generic over `S`. What its seal returns is inferred for each companion, with no annotation. Confirmed on TypeScript 5.9, 6.0 and 7.0
 - The first type argument constrains `val`, and the payload with the same fields, so that a seal can read them. An `Impl` or a Val constrains the payload to the same type without its brand
-- The second type argument is `BuilderState`'s `kind`, `"val"` by default. A union gives a plugin that applies to each kind it lists. With `"record"` in the union, the first type argument constrains `val` and `payload`, not the entries, so `createPlugin` rejects `Record<string, number>` there. One type cannot describe both a Val and a record's entries
+- The second type argument is `BuilderState`'s `kind`, `"val"` by default. A union gives a plugin that applies to each kind it lists. With `"record"` in the union, the first type argument constrains `val` and `payload`, not the entries, so `createCompanionPlugin` rejects `Record<string, number>` there. One type cannot describe both a Val and a record's entries
 - For `"record"`, the first type argument describes the entries, as `Record<string, number>`, and constrains `key` and `value`. A `Val.Record` as the argument constrains `val` too, so another record with the same entries is rejected. **Rejected: constrain `val` for every record.** What a record is assignable to depends on its keys: `number | undefined` under a string key, and a class instance for a key Val
 - There is no type argument for the draft (see "A generic plugin cannot write a field")
 - `Val.BuilderState` and `Val.Steps` stay public, for an annotation such as `S["sealed"]`
 
 **Rejected: `Val.plugin`, `Val.Record.plugin` and `Enum.plugin`** (user). Most functions in the `Val` namespace work on a Val, and none works on a companion, as a plugin does.
 
-**Rejected: one call, `createPlugin(f)`.** TypeScript does not infer `F` where the caller gives the first type argument.
+**Rejected: one call, `createCompanionPlugin(f)`.** TypeScript does not infer `F` where the caller gives the first type argument.
+
+## `CompanionPlugin`
+
+2026-12-25 (user). The entry exports the type of a plugin, for a plugin written without `createCompanionPlugin`. It takes the same type arguments, with the same check (`Requirable`), and `createCompanionPlugin` constrains its function with it.
+
+- `(…) satisfies CompanionPlugin<C>` infers `b` and `self`, and keeps what the plugin adds
+- `<P extends CompanionPlugin<C>>(plugin: P): P` types a function that takes a plugin. Without `C`, it rejects a plugin that requires anything of the Val
+- **`use` rejects a variable annotated with it.** The function type returns `Plugged<unknown>`, so what the plugin adds is lost. The JSDoc and the book say so
+
+The internal `Plugin<S, A>` keeps its name. It takes the builder's state, which a user does not write.
 
 ## What a plugin requires follows the rules of a payload
 
-2026-12-24 (user). The first type argument of `createPlugin` is what the plugin requires of a Val. It is checked by the rules of a Val's payload (§3), with the same messages except for an index signature at the root (below):
+2026-12-24 (user). The first type argument of `createCompanionPlugin` is what the plugin requires of a Val. It is checked by the rules of a Val's payload (§3), with the same messages except for an index signature at the root (below):
 
 ```ts
 // type error: a key cannot be optional; write `k: T | undefined`
-const guard = createPlugin<{ name: string; nick?: string }>()((b) =>
+const guard = createCompanionPlugin<{ name: string; nick?: string }>()((b) =>
   b.implSeal((v, seal) => (v.nick === "a" ? undefined : seal(v))),
 );
 ```
@@ -51,15 +61,15 @@ The other rules apply unchanged. Four results need a reason:
 
 - **An index signature at the root is rejected,** even with `unknown` values. No Val satisfies it, because a Val's brand has no index signature. The message says to pass `"record"`, for a user who left it out. Where its key is a `number` or a `symbol` and its value `unknown`, only `use` rejects it
 - **For `"record"`, the check reads each key and value** as `Val.Record` does (§3.5), and accepts a value of `unknown`. Listed keys are rejected, because no record satisfies them
-- **A type parameter is rejected,** as in `<C extends { name: string }>() => createPlugin<C>()`. `Payload` rejects one too. A type parameter as the kind is rejected too, unless the first type argument is `unknown`
+- **A type parameter is rejected,** as in `<C extends { name: string }>() => createCompanionPlugin<C>()`. `Payload` rejects one too. A type parameter as the kind is rejected too, unless the first type argument is `unknown`
 - **`SeedOf<User>` is rejected where the payload has a nested object,** with a message about symbol keys, because `SeedOf` adds a symbol key to that object. `Payload` rejects it too. Pass `User` itself
 
-**Rejected: accept a union of objects for an enum, and a union of Vals in a field** (type-hunt). If `createPlugin` accepted the union below, `use` would report no error either, and `size` would throw at run time on a Square:
+**Rejected: accept a union of objects for an enum, and a union of Vals in a field** (type-hunt). If `createCompanionPlugin` accepted the union below, `use` would report no error either, and `size` would throw at run time on a Square:
 
 ```ts
 type Two = Enum<"Two", { Circle: { r: number }; Square: { r: string } }>;
-const reads = createPlugin<{ _tag: "Circle"; r: number } | { _tag: "Square" }, "enum">()((b) =>
-  b.impl(() => ({ size: (self) => ("r" in self ? self.r.toFixed(1) : "none") })),
+const reads = createCompanionPlugin<{ _tag: "Circle"; r: number } | { _tag: "Square" }, "enum">()(
+  (b) => b.impl(() => ({ size: (self) => ("r" in self ? self.r.toFixed(1) : "none") })),
 );
 Enum.companion<Two>().use(reads);
 ```
@@ -99,7 +109,7 @@ A step inside a plugin receives the members of the plugin's earlier steps. The c
 `b.option<Private<"seal"> | Unpatchable<"id">>()` adds options to the companion, as the chain's own `.option` does (§6.12, 2026-12-24).
 
 - **In the plugin, `Private` takes `"seal"`, `"create"` and the names the plugin registered.** The plugin cannot hide a member of the chain, because it is written before the chain is known
-- **`use` checks the rest,** through `Pluggable`: a key of `Unpatchable` that the payload lacks, `Private<"seal">` on a record or a variant, and `Private` with a trait's member. The plugin's own declaration does not compare the keys with `createPlugin`'s first type argument, so a plugin that gives no type argument can still list `id`
+- **`use` checks the rest,** through `Pluggable`: a key of `Unpatchable` that the payload lacks, `Private<"seal">` on a record or a variant, and `Private` with a trait's member. The plugin's own declaration does not compare the keys with `createCompanionPlugin`'s first type argument, so a plugin that gives no type argument can still list `id`
 - **The plugin's later steps, and the plugins it uses, receive a `patch` without the `Unpatchable` keys.** An inline plugin knows the Val, so its recipe could otherwise write them. `Without` reads only what the plugin registered, so it resolves before the Val is known
 - A plugin on a variant adds its options to that variant alone
 
@@ -128,6 +138,8 @@ The draft's key in `BuilderState` is therefore a symbol that the entry does not 
 - `BuilderState` (user). Its `sealed` changes as the chain goes on, so it describes a state
 - **Rejected: `Host`** (user). It does not say what it refers to
 - **Rejected: `Target`.** It suggests the finished type, not a state
+- `createCompanionPlugin` (user, 2026-12-25). A plugin extends a companion under construction, whether of a Val, a record or an enum.
+- **Withdrawn 2026-12-25: `createPlugin`.** It does not say what the plugin applies to, and valof-lint is a plugin for oxlint and ESLint
 - **Rejected: a plugin named `use…`,** such as `useResult`. React's lint rules treat it as a hook
 
 ## What a plugin cannot be checked for
@@ -147,4 +159,4 @@ valof-lint reads a chain as syntax, and does not read what a plugin's steps regi
 
 - `index.d.ts`: +15 kB for `use`, so its budget went from 132 to 144 kB. The comments on the types a user never writes are `//`, which the declaration drops
 - `Val.companion`: +23 B gzipped, within the budget. A plugin's builder is the companion's own `builder` with another `build`
-- `createPlugin`: +0.6 kB of `index.d.ts` after shorter JSDoc on `use`, `BuilderState` and `Steps`, so its budget went from 152 to 153 kB. `Val.companion`'s bundle does not change
+- `createCompanionPlugin`: +0.6 kB of `index.d.ts` after shorter JSDoc on `use`, `BuilderState` and `Steps`, so its budget went from 152 to 153 kB. `Val.companion`'s bundle does not change

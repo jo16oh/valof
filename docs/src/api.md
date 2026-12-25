@@ -2,13 +2,13 @@
 
 ## Functions
 
-| API                            | Description                                                                                                                                                           |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `equals(a, b)`                 | deeply compares two Vals of the same type                                                                                                                             |
-| `Val.of<V>(value)`             | applies the default seal, branding the value as `V`                                                                                                                   |
-| `Val.of.nocopy<V>(value)`      | the same, without copying the payload                                                                                                                                 |
-| `Val.unwrap(value)`            | returns a mutable copy of the payload                                                                                                                                 |
-| `createPlugin<C?, Kind?>()(f)` | creates a [plugin](plugins.md) from a function over the steps. `C` is what the Val must be assignable to, and `Kind` is `"val"` (the default), `"record"` or `"enum"` |
+| API                                     | Description                                                                                                                                                           |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `equals(a, b)`                          | deeply compares two Vals of the same type                                                                                                                             |
+| `Val.of<V>(value)`                      | applies the default seal, branding the value as `V`                                                                                                                   |
+| `Val.of.nocopy<V>(value)`               | the same, without copying the payload                                                                                                                                 |
+| `Val.unwrap(value)`                     | returns a mutable copy of the payload                                                                                                                                 |
+| `createCompanionPlugin<C?, Kind?>()(f)` | creates a [plugin](plugins.md) from a function over the steps. `C` is what the Val must be assignable to, and `Kind` is `"val"` (the default), `"record"` or `"enum"` |
 
 ## Val Companion Builder
 
@@ -205,10 +205,11 @@ variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not `
 
 ## Plugin Types
 
-| Type               | Description                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `Val.Steps<S>`     | the steps a [plugin](plugins.md) takes, for the companion that `S` describes                                       |
-| `Val.BuilderState` | describes a companion under construction. The type parameter `S` of a function passed to `createPlugin` extends it |
+| Type                         | Description                                                                                                                      |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `Val.Steps<S>`               | the steps a [plugin](plugins.md) takes, for the companion that `S` describes                                                     |
+| `Val.BuilderState`           | describes a companion under construction. The type parameter `S` of a function passed to `createCompanionPlugin` extends it      |
+| `CompanionPlugin<C?, Kind?>` | the type of a plugin, for `satisfies` or the constraint of a type parameter. `C` and `Kind` are those of `createCompanionPlugin` |
 
 `Val.BuilderState` has these keys:
 
