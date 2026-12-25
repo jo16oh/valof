@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
-import { createPlugin, Enum, Trait, Val } from "./index.ts";
+import { createCompanionPlugin, type CompanionPlugin, Enum, Trait, Val } from "./index.ts";
 import type { Impl, Private, Self, Unpatchable, VariantOf } from "./index.ts";
 import type { Requirable } from "./plugin.ts";
 import type { Invalid } from "./val.ts";
@@ -205,7 +205,7 @@ describe("a Val's `use`", () => {
 });
 
 describe("a plugin's `option`", () => {
-  const identified = createPlugin<{ readonly id: string }>()((b) =>
+  const identified = createCompanionPlugin<{ readonly id: string }>()((b) =>
     b.option<Private<"seal"> | Unpatchable<"id">>().implAssoc(({ seal }) => ({ remake: seal })),
   );
 
@@ -239,7 +239,7 @@ describe("a plugin's `option`", () => {
   });
 
   test("comes before the plugin's seal, and hides the plugin's own member", () => {
-    const tidied = createPlugin<{ readonly name: string }>()((b) =>
+    const tidied = createCompanionPlugin<{ readonly name: string }>()((b) =>
       b
         .option<Private<"seal">>()
         .implSeal((value, seal) => ok(seal(value)))
@@ -255,7 +255,7 @@ describe("a plugin's `option`", () => {
   });
 
   test("a nested plugin's options reach the companion", () => {
-    const outer = createPlugin<{ readonly id: string }>()((b) =>
+    const outer = createCompanionPlugin<{ readonly id: string }>()((b) =>
       b.use(identified).option<Private<"remake">>(),
     );
     const User = Val.companion<User>().use(outer).build();
@@ -295,7 +295,7 @@ describe("a plugin's `option`", () => {
   });
 
   test("applies to a record, to an enum, and to one variant alone", () => {
-    const kept = createPlugin<unknown, "val" | "record" | "enum">()((b) =>
+    const kept = createCompanionPlugin<unknown, "val" | "record" | "enum">()((b) =>
       b.option<Private<"create">>(),
     );
     const Scores = Val.Record.companion<Scores>()
@@ -308,7 +308,7 @@ describe("a plugin's `option`", () => {
     expectTypeOf(Whole.Circle).not.toHaveProperty("create");
     expectTypeOf(Whole.Square).not.toHaveProperty("create");
 
-    const fixed = createPlugin<{ readonly r: number }>()((b) =>
+    const fixed = createCompanionPlugin<{ readonly r: number }>()((b) =>
       b.use(kept).option<Unpatchable<"r">>(),
     );
     const One = Enum.companion<Shape>().Circle.use(fixed).build();
@@ -321,7 +321,7 @@ describe("a plugin's `option`", () => {
   });
 
   test("a plugin on an enum or a variant hides its own member, beside the chain's options", () => {
-    const own = createPlugin<unknown, "val" | "enum">()((b) =>
+    const own = createCompanionPlugin<unknown, "val" | "enum">()((b) =>
       b.implAssoc(() => ({ inner: () => 1 })).option<Private<"inner">>(),
     );
     const Whole = Enum.companion<Shape>().option<Private<"seal">>().use(own).build();
@@ -340,7 +340,7 @@ describe("a plugin's `option`", () => {
   });
 
   test("what is not an option, or names an unregistered member, is rejected in the plugin", () => {
-    createPlugin()((b) => {
+    createCompanionPlugin()((b) => {
       // @ts-expect-error a name alone is not an option
       b.option<"seal">();
       // @ts-expect-error no step registered it
@@ -359,13 +359,15 @@ describe("a plugin's `option`", () => {
 
   test("`use` rejects an option the type does not take", () => {
     type Tag = Val<"PluginTag", { label: string }>;
-    const byId = createPlugin()((b) => b.option<Unpatchable<"id">>());
+    const byId = createCompanionPlugin()((b) => b.option<Unpatchable<"id">>());
     // @ts-expect-error a `Tag` has no `id`
     Val.companion<Tag>().use(byId);
     // @ts-expect-error nor does any variant
     Enum.companion<Shape>().use((b) => b.option<Unpatchable<"id">>());
 
-    const sealed = createPlugin<unknown, "val" | "record">()((b) => b.option<Private<"seal">>());
+    const sealed = createCompanionPlugin<unknown, "val" | "record">()((b) =>
+      b.option<Private<"seal">>(),
+    );
     // @ts-expect-error a record has no `seal`
     Val.Record.companion<Scores>().use(sealed);
     // @ts-expect-error the enum's `seal` reaches every variant
@@ -374,7 +376,7 @@ describe("a plugin's `option`", () => {
     type Named = Trait<"PluginOptionNamed", { name: string }, { label: (self: Self) => string }>;
     const Named = Trait.companion<Named>().build();
     type City = Val<"PluginCity", { id: string }, Named>;
-    const labelled = createPlugin<Impl<Named>>()((b) =>
+    const labelled = createCompanionPlugin<Impl<Named>>()((b) =>
       b.implTrait(Named, () => ({ label: (self) => self.name })).option<Private<"label">>(),
     );
     // @ts-expect-error a trait's member stays on the companion, because `dyn` calls it
@@ -495,14 +497,14 @@ describe("inside a plugin, before the Val is known", () => {
   });
 });
 
-describe("`createPlugin`", () => {
+describe("`createCompanionPlugin`", () => {
   type Greet = Trait<"PluginCreated", { name: string }, { greet: (self: Self) => string }>;
   const Greet = Trait.companion<Greet>().build();
   type Pet = Val<"PluginCreatedPet", { age: number }, Greet>;
   type Being = Enum<"PluginCreatedBeing", { Dog: { age: number }; Cat: { lives: number } }, Greet>;
 
-  const sealing = createPlugin()((b) => b.implSeal((value, seal) => ok(seal(value))));
-  const nonEmpty = createPlugin<{ readonly name: string }>()((b) =>
+  const sealing = createCompanionPlugin()((b) => b.implSeal((value, seal) => ok(seal(value))));
+  const nonEmpty = createCompanionPlugin<{ readonly name: string }>()((b) =>
     b
       .implSeal((value, seal) => (value.name === "" ? undefined : seal(value)))
       .impl(() => ({ initial: (self) => self.name.charAt(0) })),
@@ -520,7 +522,7 @@ describe("`createPlugin`", () => {
   });
 
   test("receives the `seal` and `create` that `Private` hides", () => {
-    const exposing = createPlugin()((b) =>
+    const exposing = createCompanionPlugin()((b) =>
       b.implAssoc(({ seal, create }) => ({ gates: () => ({ seal, create }) })),
     );
     const User = Val.companion<User>()
@@ -545,7 +547,7 @@ describe("`createPlugin`", () => {
   });
 
   test("requires a primitive", () => {
-    const filled = createPlugin<string>()((b) =>
+    const filled = createCompanionPlugin<string>()((b) =>
       b.implSeal((value, seal) => (value === "" ? undefined : seal(value))),
     );
     const Title = Val.companion<Val<"PluginTitle", string>>().use(filled).build();
@@ -556,7 +558,7 @@ describe("`createPlugin`", () => {
   });
 
   test("requires a trait, and reads its fields", () => {
-    const greets = createPlugin<Impl<Greet>>()((b) =>
+    const greets = createCompanionPlugin<Impl<Greet>>()((b) =>
       b
         .implSeal((value, seal) => (value.name === "" ? undefined : seal(value)))
         .implTrait(Greet, () => ({ greet: (self) => `I am ${self.name}` })),
@@ -569,7 +571,7 @@ describe("`createPlugin`", () => {
     Val.companion<User>().use(greets);
 
     type Size = Trait<"PluginSize", string, { size: (self: Self) => number }>;
-    const sized = createPlugin<Impl<Size>>()((b) =>
+    const sized = createCompanionPlugin<Impl<Size>>()((b) =>
       b.implSeal((value, seal) => (value === "" ? undefined : seal(value))),
     );
     Val.companion<Val<"PluginWord", string, Size>>().use(sized);
@@ -579,13 +581,13 @@ describe("`createPlugin`", () => {
     type Count = Val<"PluginCount", number>;
     type Flag = Val<"PluginFlag", boolean>;
     type Big = Val<"PluginBig", bigint>;
-    const count = createPlugin<Count>()((b) =>
+    const count = createCompanionPlugin<Count>()((b) =>
       b.implSeal((value, seal) => (value > 1 ? undefined : seal(value))),
     );
-    const flag = createPlugin<Flag>()((b) =>
+    const flag = createCompanionPlugin<Flag>()((b) =>
       b.implSeal((value, seal) => (value === true ? undefined : seal(value))),
     );
-    const big = createPlugin<Big>()((b) =>
+    const big = createCompanionPlugin<Big>()((b) =>
       b.implSeal((value, seal) => (value === 0n ? undefined : seal(value))),
     );
 
@@ -595,24 +597,26 @@ describe("`createPlugin`", () => {
   });
 
   test("takes a Val as the requirement", () => {
-    const ofUser = createPlugin<User>()((b) => b.impl(() => ({ label: (user) => user.id })));
+    const ofUser = createCompanionPlugin<User>()((b) =>
+      b.impl(() => ({ label: (user) => user.id })),
+    );
 
     expect(Val.companion<User>().use(ofUser).build().label(Val.of<User>(ada))).toBe("1");
     // @ts-expect-error another Val
     Val.companion<Pet>().use(ofUser);
 
     // Its seal reads the payload's fields, and it applies a plugin that requires one of them.
-    const checked = createPlugin<User>()((b) =>
+    const checked = createCompanionPlugin<User>()((b) =>
       b.implSeal((value, seal) => (value.id === "" ? undefined : seal(value))),
     );
-    createPlugin<User>()((b) => b.use(nonEmpty));
+    createCompanionPlugin<User>()((b) => b.use(nonEmpty));
     expect(Val.companion<User>().use(checked).build().seal({ id: "", name: "" })).toBeUndefined();
-    const ofShape = createPlugin<Shape, "enum">()((b) =>
+    const ofShape = createCompanionPlugin<Shape, "enum">()((b) =>
       b.impl(() => ({ isCircle: (self) => self._tag === "Circle" })),
     );
     Enum.companion<Shape>().use(ofShape);
 
-    const ofScores = createPlugin<Scores, "record">()((b) =>
+    const ofScores = createCompanionPlugin<Scores, "record">()((b) =>
       b.impl(() => ({ same: (self): Scores => self })),
     );
     Val.Record.companion<Scores>().use(ofScores);
@@ -622,7 +626,7 @@ describe("`createPlugin`", () => {
 
   test('applies to a record with `"record"`, and requires what its entries hold', () => {
     type Id = Val<"PluginCreatedId", string>;
-    const totals = createPlugin<Record<string, number>, "record">()((b) =>
+    const totals = createCompanionPlugin<Record<string, number>, "record">()((b) =>
       b.impl(({ values }) => ({
         total: (self) => values(self).reduce<number>((sum, n) => sum + n, 0),
       })),
@@ -637,13 +641,13 @@ describe("`createPlugin`", () => {
     // @ts-expect-error a User is not a record
     Val.companion<User>().use(totals);
 
-    const byId = createPlugin<Record<Id, number>, "record">()((b) =>
+    const byId = createCompanionPlugin<Record<Id, number>, "record">()((b) =>
       b.impl(({ keys }) => ({ ids: (self): readonly Id[] => keys(self) })),
     );
     // @ts-expect-error the keys are plain strings
     Val.Record.companion<Scores>().use(byId);
 
-    const counted = createPlugin<unknown, "record">()((b) =>
+    const counted = createCompanionPlugin<unknown, "record">()((b) =>
       b.impl(({ keys }) => ({ count: (self) => keys(self).length })),
     );
     const Counted = Val.Record.companion<Scores>().use(counted).build();
@@ -651,7 +655,7 @@ describe("`createPlugin`", () => {
   });
 
   test('applies to an enum with `"enum"`', () => {
-    const greets = createPlugin<Impl<Greet>, "enum">()((b) =>
+    const greets = createCompanionPlugin<Impl<Greet>, "enum">()((b) =>
       b.implTrait(Greet, () => ({ greet: (self) => `I am ${self.name}` })),
     );
     const Being = Enum.companion<Being>().use(greets).build();
@@ -664,7 +668,7 @@ describe("`createPlugin`", () => {
   });
 
   test("applies to every kind it lists", () => {
-    const every = createPlugin<unknown, "val" | "record">()((b) =>
+    const every = createCompanionPlugin<unknown, "val" | "record">()((b) =>
       b.implSeal((value, seal) => ok(seal(value))),
     );
 
@@ -673,80 +677,81 @@ describe("`createPlugin`", () => {
       Val.Record.companion<Scores>().use(every).build().fromEntries,
     ).returns.toEqualTypeOf<Ok<Scores>>();
 
-    const tagged = createPlugin<{ readonly _tag: string }, "val" | "enum">()((b) =>
+    const tagged = createCompanionPlugin<{ readonly _tag: string }, "val" | "enum">()((b) =>
       b.impl(() => ({ tag: (self) => self._tag })),
     );
     Enum.companion<Shape>().use(tagged);
     Enum.companion<Shape>().Circle.use(tagged);
 
-    const recordTagged = createPlugin<{ readonly _tag: string }, "val" | "record">()((b) =>
+    const recordTagged = createCompanionPlugin<{ readonly _tag: string }, "val" | "record">()((b) =>
       b.impl(() => ({ tag: (self) => self._tag })),
     );
     Enum.companion<Shape>().Circle.use(recordTagged);
 
     // @ts-expect-error with another kind, the requirement does not describe a record's entries
-    createPlugin<Record<string, number>, "val" | "record">();
+    createCompanionPlugin<Record<string, number>, "val" | "record">();
   });
 
   test("a requirement follows the rules of a payload", () => {
     type Dollar = Val<"PluginDollar", { n: number }>;
 
     // @ts-expect-error a key cannot be optional
-    createPlugin<{ name: string; nick?: string }>();
+    createCompanionPlugin<{ name: string; nick?: string }>();
     // @ts-expect-error nor in a nested object
-    createPlugin<{ at: { city?: string } }>();
+    createCompanionPlugin<{ at: { city?: string } }>();
     // @ts-expect-error nor in an array's element
-    createPlugin<{ tags: { q?: string }[] }>();
+    createCompanionPlugin<{ tags: { q?: string }[] }>();
     // @ts-expect-error nor where its value is `unknown`
-    createPlugin<{ at: { nick?: unknown } }>();
+    createCompanionPlugin<{ at: { nick?: unknown } }>();
     // @ts-expect-error nor beside an index signature
-    createPlugin<{ at: { city?: string; [key: string]: unknown } }>();
+    createCompanionPlugin<{ at: { city?: string; [key: string]: unknown } }>();
     // @ts-expect-error nor beside a trait
-    createPlugin<Impl<Greet> & { nick?: string }>();
+    createCompanionPlugin<Impl<Greet> & { nick?: string }>();
     // @ts-expect-error nor beside a Val
-    createPlugin<Dollar & { nick?: string }>();
+    createCompanionPlugin<Dollar & { nick?: string }>();
     // @ts-expect-error nor beside a Val in a field
-    createPlugin<{ price: Dollar & { nick?: string } }>();
+    createCompanionPlugin<{ price: Dollar & { nick?: string } }>();
     // @ts-expect-error a tuple element cannot be optional
-    createPlugin<{ pair: [string, number?] }>();
+    createCompanionPlugin<{ pair: [string, number?] }>();
     // @ts-expect-error a union of objects
-    createPlugin<{ a: string } | { b: string }>();
+    createCompanionPlugin<{ a: string } | { b: string }>();
     // @ts-expect-error nor for an enum, where `"r" in self` could read a Square's `r` as a number
-    createPlugin<{ _tag: "Circle"; r: number } | { _tag: "Square" }, "enum">();
+    createCompanionPlugin<{ _tag: "Circle"; r: number } | { _tag: "Square" }, "enum">();
     // @ts-expect-error nor a union of Vals in a field, where `"s" in self.price` could do the same
-    createPlugin<{ price: Dollar | Val<"PluginYen", { n: number; s: string }> }>();
+    createCompanionPlugin<{ price: Dollar | Val<"PluginYen", { n: number; s: string }> }>();
     // @ts-expect-error an index signature hides entries
-    createPlugin<{ at: Record<string, number> }>();
+    createCompanionPlugin<{ at: Record<string, number> }>();
     // @ts-expect-error no Val has an index signature
-    createPlugin<Record<string, unknown>>();
+    createCompanionPlugin<Record<string, unknown>>();
     // @ts-expect-error nor one keyed by a pattern
-    createPlugin<{ id: string; [key: `x-${string}`]: unknown }>();
+    createCompanionPlugin<{ id: string; [key: `x-${string}`]: unknown }>();
     expectTypeOf<Requirable<Record<string, number>, "val">>().toEqualTypeOf<
       Invalid<'no Val has an index signature; for a record, pass "record" as the second type argument'>
     >();
     // @ts-expect-error a class instance
-    createPlugin<{ at: Date }>();
+    createCompanionPlugin<{ at: Date }>();
     // @ts-expect-error a function
-    createPlugin<{ run: () => void }>();
+    createCompanionPlugin<{ run: () => void }>();
     // @ts-expect-error a trait, where its `Impl` is meant
-    createPlugin<Greet>();
+    createCompanionPlugin<Greet>();
   });
 
   test("a record's requirement follows the rules of its keys and values", () => {
     // @ts-expect-error a value's key cannot be optional
-    createPlugin<Record<string, { n?: number }>, "record">();
+    createCompanionPlugin<Record<string, { n?: number }>, "record">();
     // @ts-expect-error a value cannot be undefined
-    createPlugin<Record<string, number | undefined>, "record">();
+    createCompanionPlugin<Record<string, number | undefined>, "record">();
     // @ts-expect-error a key cannot be a literal
-    createPlugin<{ n: number }, "record">();
+    createCompanionPlugin<{ n: number }, "record">();
     expectTypeOf<Requirable<{ n?: number }, "record">>().toEqualTypeOf<{
       n: Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">;
     }>();
 
-    createPlugin<Record<string, unknown>, "record">();
-    const cities = createPlugin<Record<string, Readonly<Record<string, unknown>>>, "record">()(
-      (b) => b,
-    );
+    createCompanionPlugin<Record<string, unknown>, "record">();
+    const cities = createCompanionPlugin<
+      Record<string, Readonly<Record<string, unknown>>>,
+      "record"
+    >()((b) => b);
     Val.Record.companion<Val.Record<"PluginCities", { [key: string]: { at: string } }>>().use(
       cities,
     );
@@ -768,23 +773,27 @@ describe("`createPlugin`", () => {
     >;
     const item = Val.companion<Item>();
 
-    item.use(createPlugin<{ id: unknown }>()((b) => b));
-    item.use(createPlugin<{ at: { city: unknown } }>()((b) => b));
-    item.use(createPlugin<{ tags: readonly unknown[] }>()((b) => b));
-    item.use(createPlugin<{ at: Readonly<Record<string, unknown>> }>()((b) => b));
-    item.use(createPlugin<{ owner: Impl<Greet> }>()((b) => b));
-    item.use(createPlugin<{ shape: Shape | null; scores: Scores }>()((b) => b));
+    item.use(createCompanionPlugin<{ id: unknown }>()((b) => b));
+    item.use(createCompanionPlugin<{ at: { city: unknown } }>()((b) => b));
+    item.use(createCompanionPlugin<{ tags: readonly unknown[] }>()((b) => b));
+    item.use(createCompanionPlugin<{ at: Readonly<Record<string, unknown>> }>()((b) => b));
+    item.use(createCompanionPlugin<{ owner: Impl<Greet> }>()((b) => b));
+    item.use(createCompanionPlugin<{ shape: Shape | null; scores: Scores }>()((b) => b));
     // A trait that requires a primitive.
-    createPlugin<{ word: Impl<Trait<"PluginWordy", string, { size: (self: Self) => number }>> }>();
+    createCompanionPlugin<{
+      word: Impl<Trait<"PluginWordy", string, { size: (self: Self) => number }>>;
+    }>();
   });
 
   test("takes an annotation, a parameter around it, and other plugins", () => {
-    const annotated = createPlugin()(<S extends Val.BuilderState>(b: Val.Steps<S>) =>
+    const annotated = createCompanionPlugin()(<S extends Val.BuilderState>(b: Val.Steps<S>) =>
       b.implSeal((value, seal): Ok<S["sealed"]> => ok(seal(value))),
     );
     const converted = <R>(to: (value: unknown) => R) =>
-      createPlugin()((b) => b.implSeal((value, seal) => to(seal(value))));
-    const both = createPlugin<{ readonly name: string }>()((b) => b.use(annotated).use(named));
+      createCompanionPlugin()((b) => b.implSeal((value, seal) => to(seal(value))));
+    const both = createCompanionPlugin<{ readonly name: string }>()((b) =>
+      b.use(annotated).use(named),
+    );
 
     expectTypeOf(Val.companion<User>().use(both).build().remake).returns.toEqualTypeOf<Ok<User>>();
     expect(
@@ -798,16 +807,16 @@ describe("`createPlugin`", () => {
   test("a value of the required type is not a payload or a draft", () => {
     // Not `readonly`, which would reject the assignment below by itself.
     type Named = { name: string };
-    createPlugin<Named>()((b) =>
+    createCompanionPlugin<Named>()((b) =>
       // @ts-expect-error a payload may have more fields
       b.implSeal((_value, seal) => seal({ name: "" })),
     );
     // oxlint-disable-next-line typescript/no-explicit-any -- a requirement written as `any`
-    createPlugin<any>()((b) =>
+    createCompanionPlugin<any>()((b) =>
       // @ts-expect-error `any` does not make every value a payload
       b.implSeal((_value, seal) => seal(5)),
     );
-    createPlugin<Named>()((b) =>
+    createCompanionPlugin<Named>()((b) =>
       b.impl(({ patch }) => ({
         rename: (self) =>
           patch(self, (d) => {
@@ -820,14 +829,14 @@ describe("`createPlugin`", () => {
 
   test("two plugins that register the seal do not combine", () => {
     // Returns the Val, because a seal that returns a result fails the check on the seal's return too.
-    const reseal = createPlugin<unknown, "val" | "record">()((b) =>
+    const reseal = createCompanionPlugin<unknown, "val" | "record">()((b) =>
       b.implSeal((value, seal) => seal(value)),
     );
 
     // @ts-expect-error on a Val
     Val.companion<User>().use(reseal).use(reseal);
     // @ts-expect-error inside one plugin
-    createPlugin()((b) => b.use(reseal).use(reseal));
+    createCompanionPlugin()((b) => b.use(reseal).use(reseal));
     // @ts-expect-error on a record
     Val.Record.companion<Scores>().use(reseal).use(reseal);
     const circle = Enum.companion<Shape>().Circle.use(reseal);
@@ -838,9 +847,61 @@ describe("`createPlugin`", () => {
 
   test("the function returns the steps", () => {
     // @ts-expect-error it returns nothing
-    createPlugin()((b) => {
+    createCompanionPlugin()((b) => {
       b.implSeal((value, seal) => seal(value));
     });
+  });
+});
+
+describe("`CompanionPlugin`", () => {
+  test("types a plugin written with `satisfies`", () => {
+    const initial = ((b) =>
+      b
+        .implSeal((value, seal) => (value.name === "" ? undefined : seal(value)))
+        .impl(() => ({
+          initial: (self) => self.name.charAt(0),
+        }))) satisfies CompanionPlugin<{ readonly name: string }>;
+    const User = Val.companion<User>().use(initial).build();
+
+    expectTypeOf(User.seal(ada)).toEqualTypeOf<User | undefined>();
+    expectTypeOf(User.initial).returns.toEqualTypeOf<string>();
+    // @ts-expect-error a Circle has no `name`
+    Enum.companion<Shape>().Circle.use(initial);
+  });
+
+  test("constrains the plugin a function takes, and keeps what it adds", () => {
+    const only = <P extends CompanionPlugin<unknown, "record">>(plugin: P): P => plugin;
+    const counted = only((b) => b.impl(({ keys }) => ({ count: (self) => keys(self).length })));
+    const Scores = Val.Record.companion<Scores>().use(counted).build();
+
+    expect(Scores.count(Scores.fromEntries([["a", 1]]))).toBe(1);
+    // @ts-expect-error a User is not a record
+    Val.companion<User>().use(counted);
+  });
+
+  test("without type arguments, is a plugin for a Val or a variant", () => {
+    const counted = ((b) => b.implAssoc(() => ({ one: () => 1 }))) satisfies CompanionPlugin;
+
+    Val.companion<User>().use(counted);
+    Enum.companion<Shape>().Circle.use(counted);
+    // @ts-expect-error an enum
+    Enum.companion<Shape>().use(counted);
+    // @ts-expect-error a record
+    Val.Record.companion<Scores>().use(counted);
+  });
+
+  test("`use` rejects a variable annotated with it, whose members the type does not hold", () => {
+    const annotated: CompanionPlugin = (b) => b.implAssoc(() => ({ one: () => 1 }));
+
+    // @ts-expect-error the annotation drops `one`
+    Val.companion<User>().use(annotated);
+  });
+
+  test("checks its type arguments as `createCompanionPlugin` does", () => {
+    // @ts-expect-error a key cannot be optional
+    expectTypeOf<CompanionPlugin<{ name: string; nick?: string }>>();
+    // @ts-expect-error a record's key cannot be a literal
+    expectTypeOf<CompanionPlugin<{ n: number }, "record">>();
   });
 });
 

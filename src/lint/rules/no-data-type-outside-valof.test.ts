@@ -83,9 +83,12 @@ test("spares an intersection with Val.BuilderState, in a constraint or a named t
   ]);
 });
 
-test("spares the type argument of createPlugin", async () => {
+test("spares the type argument of createCompanionPlugin and CompanionPlugin", async () => {
   expect(
-    await reported({ classes: true, constraints: true, extraction: true }, "create-plugin"),
+    await reported(
+      { classes: true, constraints: true, extraction: true },
+      "create-companion-plugin",
+    ),
   ).toEqual([]);
 });
 
