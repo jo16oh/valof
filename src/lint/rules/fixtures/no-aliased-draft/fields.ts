@@ -19,6 +19,10 @@ Order.patch(order, (d) => {
     audit(d);
   }
   inner(1);
+  function log(d: number) {
+    audit(d);
+  }
+  log(d.total);
   const shape = { d: 1 };
   shape.d = 2;
 });
