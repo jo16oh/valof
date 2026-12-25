@@ -347,7 +347,7 @@ they were a brand, a key type and a value type. Below, `K` is the key type and `
   - `.implCreate`'s function returns entries, and `create` folds them. Returning an object would reopen the hole
   - `fromEntries` and `create` coexist. `create` runs the function the type's author registers, and `fromEntries` is a fixed
     conversion. Both pass their result to the seal
-  - The only option is `PrivateCreate`. A record has no `seal` for `PrivateSeal` to hide, and no `patch` for `Unpatchable`
+  - The only option is `Private`, which takes `"create"` or a member's name (§6.12). A record has no `seal` to hide, and no `patch` for `Unpatchable`
     to restrict. Hiding `fromEntries` is open in §9
   - The steps' functions receive `fromEntries`, `set`, `delete`, `has`, `keys`, `values` and `entries` in place of
     `seal` and `patch` (user, 2026-11-18). `attach` puts them on the companion before it calls the steps' functions, so destructuring

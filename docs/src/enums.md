@@ -290,15 +290,17 @@ const Order = Enum.companion<Order>()
   .build();
 ```
 
-On a variant, `PrivateCreate` removes that variant's `create`. `.Shipped.option` does not accept
-`PrivateSeal`, because `Order.seal` can build any variant from its tag.
+On a variant, `Private` removes `create` or one of the variant's own members. `.Shipped.option` does
+not accept `Private<"seal">`, because `Order.seal` can build any variant from its tag.
 
-On the enum, `PrivateSeal` removes `Order.seal` and every variant's `seal`. `PrivateCreate` removes
-every variant's `create`, including the default ones.
+On the enum, `Private<"seal">` removes `Order.seal` and every variant's `seal`. `Private<"create">`
+removes every variant's `create`, including the default ones. On the enum, `Private` with a member's
+name removes the enum's own member, and not a variant's member of the same name.
 
-Each variant's default `create` takes every field except the tag, `id` included, so `PrivateSeal`
-alone does not stop callers from choosing an `id`. Add `PrivateCreate` too, or register a `create`
-that generates the `id` for each variant with `.implCreate`.
+Each variant's default `create` takes every field except the tag, `id` included, so
+`Private<"seal">` alone does not stop callers from choosing an `id`. Remove `create` too, with
+`Private<"seal" | "create">`, or register a `create` that generates the `id` for each variant with
+`.implCreate`.
 
 ## Use a variant's type
 

@@ -12,7 +12,7 @@
 - Constructor registration splits into two (`implSeal` = the only gate that seals / `implCreate` = generates a payload and feeds it to the seal, §6.7 / §6.8)
 - A `.impl` method's first parameter is fixed to the Val and needs no annotation (§6.5)
 - `patch` (independent of Result, goes through the seal, cannot be overridden, §6.6)
-- `Unpatchable<K>` and `PrivateSeal` (options that `.option` takes, which exclude keys from `patch` / hide `seal`, §6.12)
+- `Unpatchable<K>` and `Private<K>` (options that `.option` takes, which exclude keys from `patch` / hide `seal`, `create` or a registered member, §6.12)
 - `Val.of` (calls the default seal with the type name, §2.2)
 - `Val.unwrap` (the exit that takes out a mutable copy, §4)
 
@@ -85,8 +85,7 @@ The changes the check catches were measured. With `paths` restored, removing `./
 | change                                        | what fails                                                      |
 | --------------------------------------------- | --------------------------------------------------------------- |
 | remove `./internal/*`                         | 9 book blocks and the fixture's builder                         |
-| turn `PrivateSeal` back into an alias         | the fixture's `PrivateSeal` (TS4094)                            |
-| turn `PrivateCreate` back into an alias       | the fixture's `PrivateCreate` (TS4094)                          |
+| stop exporting `Private` from the entry       | the fixture's import of `Private` (TS2305)                      |
 | remove the working directory's `package.json` | 5.9 only (TS2209, the root is ambiguous through self-reference) |
 
 ### Declaration round trip, 2026-11-03

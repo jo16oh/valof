@@ -200,20 +200,20 @@ what equality means in your domain.
 `.option` restricts what the companion offers callers. It takes an option as its type argument, or
 several joined with `|`.
 
-`create` can generate an id. `PrivateSeal` removes `seal` from the companion, so a caller cannot
+`create` can generate an id. `Private<"seal">` removes `seal` from the companion, so a caller cannot
 pass it an id of their own. `Unpatchable` makes keys read-only in the draft that `patch` passes to
 its callback, so an id keeps the value `create` generated:
 
 ```ts
 // @errors: 2339 2540
-import { Val, type PrivateSeal, type Unpatchable } from "valof";
+import { Val, type Private, type Unpatchable } from "valof";
 
 declare const user: User;
 // ---cut---
 type User = Val<"User", { id: string; name: string }>;
 
 const User = Val.companion<User>()
-  .option<PrivateSeal | Unpatchable<"id">>()
+  .option<Private<"seal"> | Unpatchable<"id">>()
   .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
   .build();
 
@@ -225,15 +225,15 @@ User.patch(user, (u) => {
 });
 ```
 
-`PrivateCreate` removes `create` from the companion. Use it when callers should build the type
+`Private<"create">` removes `create` from the companion. Use it when callers should build the type
 through `seal` or other functions, not `create`. It protects no field, because callers can still
 pass every field to `seal`.
 
 `.option` can be written anywhere in the chain, any number of times. The function passed to `.impl`,
 [`.implTrait`](traits.md#implement-it-on-a-val) and `.implAssoc` receives `seal` and `create` even
-where `PrivateSeal` and `PrivateCreate` remove them, so the companion's own members can build the
-type. In a member, `patch` rejects the `Unpatchable` keys only where `.option` is written before the
-step that adds the member, so write `Unpatchable` before the members.
+where `Private` removes them, so the companion's own members can build the type. In a member,
+`patch` rejects the `Unpatchable` keys only where `.option` is written before the step that adds the
+member, so write `Unpatchable` before the members.
 
 ## Parse, don't validate
 
