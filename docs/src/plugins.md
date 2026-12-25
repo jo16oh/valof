@@ -212,8 +212,10 @@ const User = Val.companion<User>().use(logged("greets", greets)).build();
 User.greet(User.seal({ name: "Sue" })); // "Hi, Sue"
 ```
 
-Without a type argument, `CompanionPlugin` accepts only a plugin that applies to every Val. Such a
-function can return the plugin, but cannot pass it to `.use` itself.
+Without a type argument, `CompanionPlugin` accepts only a plugin that applies to every Val.
 
-Do not annotate a variable with it, as in `const greets: CompanionPlugin<Named> = …`. The annotation
-drops what the plugin adds, and `.use` rejects the variable.
+A function that takes a plugin through such a type parameter, as `logged` does, can return the
+plugin, but cannot pass it to `.use`.
+
+Do not annotate a variable with `CompanionPlugin`, as in `const greets: CompanionPlugin<Named> = …`.
+The annotation drops what the plugin adds, and `.use` rejects the variable.

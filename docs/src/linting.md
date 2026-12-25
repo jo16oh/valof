@@ -55,8 +55,8 @@ not tree-shaken, and knip does not report it when it becomes unused.
 array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. A union of Vals and a
 function type pass. It is off until a project turns it on.
 
-Mark a type meant for a payload with `Payload`. It may appear inside a Valof type, and in the
-function passed to `implSeal` or `implCreate`.
+Mark a type meant for a payload with `Payload`. It may appear inside a Valof type, in the first type
+argument of `createCompanionPlugin`, and in the function passed to `implSeal` or `implCreate`.
 
 ```ts
 import { Val, type Payload, type PayloadOf } from "valof";
