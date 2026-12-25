@@ -192,7 +192,7 @@ is different. The writer does not know the current seal, so that data really doe
 
 `-Of` means "something projected out of a Val". `PayloadOf<V>` / `SeedOf<V>` take a Val. `Patch<T>` takes a payload type, so it has no suffix. The difference is deliberate. It is what lets a custom `patch` take a patch over a subset of the fields (to exclude a generated `id` from patching).
 
-`Sealer` / `Sealed` / `Companion` / `CompanionBuilder` also take a Val, but they are shapes of the companion machinery, not something taken out of a value, so they have no suffix.
+`Sealer` / `Sealed` / `Companion` / `ValBuilder` also take a Val, but they are shapes of the companion machinery, not something taken out of a value, so they have no suffix.
 
 The brand is a phantom type and **does not exist at runtime**. This fact is the basis for the constraints in §5 and §7.6.
 

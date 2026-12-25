@@ -221,7 +221,7 @@ We found no other inferred type in a user's exports that references one of the t
 
 ## 18.7 The entry exports only the types a user writes, 2026-11-18
 
-The entry stopped exporting `Companion`, `CompanionBuilder`, `EnumBuilder`, `EnumCompanion`,
+The entry stopped exporting `Companion`, `CompanionBuilder` (now `ValBuilder`, §21), `EnumBuilder`, `EnumCompanion`,
 `TraitBuilder`, `TraitCompanion`, `Members`, `NameOf`, `SharedOf`, `TagOf` and `SeedFor` (user).
 `Draft` was removed from the entry the same day (§6.2 "A recipe goes inline").
 

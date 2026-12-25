@@ -155,7 +155,8 @@ An enum has no `.implSeal` or `.implCreate` of its own. Apply a plugin that regi
 ## Annotate what a step returns
 
 Where a step's return type depends on the companion the plugin is applied to, declare the type
-parameter `S` on the function passed to `createCompanionPlugin`. `S["sealed"]` is what `seal`
+parameter `S` on the function passed to `createCompanionPlugin`. `Val.CompanionBuilder<S>` is the
+type of the builder the function receives, and `S` is its state. `S["sealed"]` is what `seal`
 returns:
 
 ```ts
@@ -164,21 +165,24 @@ import { createCompanionPlugin, Val } from "valof";
 type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 declare function ok<T>(value: T): Result<T, never>;
 // ---cut---
-const succeeds = createCompanionPlugin()(<S extends Val.BuilderState>(b: Val.Steps<S>) =>
-  b.implSeal((value, seal): Result<S["sealed"], RangeError> => ok(seal(value))),
+const succeeds = createCompanionPlugin()(
+  <S extends Val.CompanionBuilderState>(b: Val.CompanionBuilder<S>) =>
+    b.implSeal((value, seal): Result<S["sealed"], RangeError> => ok(seal(value))),
 );
 ```
 
-[`Val.BuilderState`](api.md#plugin-types) lists every key of `S`. A plugin that requires fields
-declares them both in the first type argument and on `S`, under `val`, and under `payload` where its
-seal reads them:
+[`Val.CompanionBuilderState`](api.md#plugin-types) lists every key of `S`. A plugin that requires
+fields declares them both in the first type argument and on `S`, under `val`, and under `payload`
+where its seal reads them:
 
 ```ts
 import { createCompanionPlugin, Val } from "valof";
 // ---cut---
 type Named = { readonly name: string };
 const named = createCompanionPlugin<Named>()(
-  <S extends Val.BuilderState & { val: Named; payload: Named }>(b: Val.Steps<S>) =>
+  <S extends Val.CompanionBuilderState & { val: Named; payload: Named }>(
+    b: Val.CompanionBuilder<S>,
+  ) =>
     b.implSeal((value, seal): S["sealed"] | undefined =>
       value.name === "" ? undefined : seal(value),
     ),

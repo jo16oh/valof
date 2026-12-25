@@ -205,13 +205,13 @@ variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not `
 
 ## Plugin Types
 
-| Type                         | Description                                                                                                                      |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `Val.Steps<S>`               | the steps a [plugin](plugins.md) takes, for the companion that `S` describes                                                     |
-| `Val.BuilderState`           | describes a companion under construction. The type parameter `S` of a function passed to `createCompanionPlugin` extends it      |
-| `CompanionPlugin<C?, Kind?>` | the type of a plugin, for `satisfies` or the constraint of a type parameter. `C` and `Kind` are those of `createCompanionPlugin` |
+| Type                         | Description                                                                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Val.CompanionBuilder<S>`    | the builder a [plugin](plugins.md) receives, with the state `S`. It has no `.build()`                                                              |
+| `Val.CompanionBuilderState`  | the state of the builder at the point where a plugin is applied. The type parameter `S` of a function passed to `createCompanionPlugin` extends it |
+| `CompanionPlugin<C?, Kind?>` | the type of a plugin, for `satisfies` or the constraint of a type parameter. `C` and `Kind` are those of `createCompanionPlugin`                   |
 
-`Val.BuilderState` has these keys:
+`Val.CompanionBuilderState` has these keys:
 
 | Key       | Description                                                                             |
 | --------- | --------------------------------------------------------------------------------------- |
