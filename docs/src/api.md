@@ -204,22 +204,24 @@ variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not `
 
 ## Plugin Types
 
-| Type                         | Description                                                                                                                      |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `Val.Steps<S>`               | the steps a [plugin](plugins.md) takes, for the companion that `S` describes                                                     |
-| `Val.BuilderState`           | describes a companion under construction. The type parameter `S` of a function passed to `createCompanionPlugin` extends it      |
-| `CompanionPlugin<C?, Kind?>` | the type of a plugin, for `satisfies` or the constraint of a type parameter. `C` and `Kind` are those of `createCompanionPlugin` |
+| Type                         | Description                                                                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Val.CompanionBuilder<S>`    | the builder a [plugin](plugins.md) receives, with the state `S`. It has no `.build()`                                                              |
+| `Val.CompanionBuilderState`  | the state of the builder at the point where a plugin is applied. The type parameter `S` of a function passed to `createCompanionPlugin` extends it |
+| `CompanionPlugin<C?, Kind?>` | the type of a plugin, for `satisfies` or the constraint of a type parameter. `C` and `Kind` are those of `createCompanionPlugin`                   |
 
-`Val.BuilderState` has these keys:
+`Val.CompanionBuilderState` has these keys:
 
-| Key       | Description                                                                             |
-| --------- | --------------------------------------------------------------------------------------- |
-| `val`     | the Val, the enum or the variant                                                        |
-| `payload` | the payload `seal` takes                                                                |
-| `sealed`  | what `seal` returns                                                                     |
-| `source`  | what the function passed to `implCreate` returns                                        |
-| `create`  | the registered `create`, or a variant's default one. `undefined` where there is neither |
-| `args`    | the arguments of a variant's default `create`                                           |
-| `key`     | a `Val.Record`'s key                                                                    |
-| `value`   | a `Val.Record`'s value                                                                  |
-| `kind`    | `"val"` for a Val or a variant, `"record"` for a `Val.Record`, `"enum"` for an enum     |
+| Key           | Description                                                                             |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `val`         | the Val, the enum or the variant                                                        |
+| `payload`     | the payload `seal` takes                                                                |
+| `readPayload` | the payload as the function passed to `implSeal` reads it                               |
+| `sealed`      | what `seal` returns                                                                     |
+| `source`      | what the function passed to `implCreate` returns                                        |
+| `create`      | the registered `create`, or a variant's default one. `undefined` where there is neither |
+| `args`        | the arguments of a variant's default `create`                                           |
+| `key`         | a `Val.Record`'s key                                                                    |
+| `value`       | a `Val.Record`'s value, as `set` takes it                                               |
+| `readValue`   | a `Val.Record`'s value, as `values` and `entries` return it                             |
+| `kind`        | `"val"` for a Val or a variant, `"record"` for a `Val.Record`, `"enum"` for an enum     |

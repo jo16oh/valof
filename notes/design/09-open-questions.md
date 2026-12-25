@@ -1101,10 +1101,13 @@
 
   ```ts
   const guard = <
-    S extends Val.BuilderState & { kind: "val"; payload: { name: string; nick?: string } },
+    S extends Val.CompanionBuilderState & {
+      kind: "val";
+      readPayload: { name: string; nick?: string };
+    },
   >(
-    b: Val.Steps<S>,
-  ) => b.implSeal((v, seal) => (v.nick === "a" ? undefined : seal(v)));
+    b: Val.CompanionBuilder<S>,
+  ) => b.implSeal((v, seal) => (v.nick === "a" ? undefined : seal()));
   Val.companion<Val<"Name", { name: string }>>().use(guard); // accepted; `v.nick` can hold any value
   ```
 

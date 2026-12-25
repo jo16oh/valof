@@ -3,7 +3,7 @@
 2026-12-24. `.use(plugin)` applies a function that takes the builder's steps and returns the result of the ones it calls. `createCompanionPlugin` creates a plugin.
 
 ```ts
-const result = createCompanionPlugin()((b) => b.implSeal((v, seal) => ok(seal(v))));
+const result = createCompanionPlugin()((b) => b.implSeal((_v, seal) => ok(seal())));
 const greets = createCompanionPlugin<{ readonly name: string }>()((b) =>
   b.impl(() => ({ hello: (self) => `hi ${self.name}` })),
 );
@@ -15,14 +15,14 @@ The requirement (user): whatever can be written by hand in a chain can be writte
 
 ## `createCompanionPlugin`
 
-2026-12-24 (user). Without it, a plugin declares its own type parameter, `<S extends Val.BuilderState & { … }>(b: Val.Steps<S>) =>`, which is long.
+2026-12-24 (user). Without it, a plugin declares its own type parameter, `<S extends Val.CompanionBuilderState & { … }>(b: Val.CompanionBuilder<S>) =>`, which is long.
 
-- The function is typed through `F extends CompanionPlugin<C, Kind>`, which is `<S extends …>(steps: Steps<S>) => Plugged<unknown>`, so TypeScript makes the function generic over `S`. What its seal returns is inferred for each companion, with no annotation. Confirmed on TypeScript 5.9, 6.0 and 7.0
-- The first type argument constrains `val`, and the payload with the same fields, so that a seal can read them. An `Impl` or a Val constrains the payload to the same type without its brand
-- The second type argument is `BuilderState`'s `kind`, `"val"` by default. A union gives a plugin that applies to each kind it lists. With `"record"` in the union, the first type argument constrains `val` and `payload`, not the entries, so `createCompanionPlugin` rejects `Record<string, number>` there. One type cannot describe both a Val and a record's entries
-- For `"record"`, the first type argument describes the entries, as `Record<string, number>`, and constrains `key` and `value`. A `Val.Record` as the argument constrains `val` too, so another record with the same entries is rejected. **Rejected: constrain `val` for every record.** What a record is assignable to depends on its keys: `number | undefined` under a string key, and a class instance for a key Val
+- The function is typed through `F extends CompanionPlugin<C, Kind>`, which is `<S extends …>(builder: CompanionBuilder<S>) => Plugged<unknown>`, so TypeScript makes the function generic over `S`. What its seal returns is inferred for each companion, with no annotation. Confirmed on TypeScript 5.9, 6.0 and 7.0
+- The first type argument constrains `val`, and `readPayload` with the same fields, so that a seal can read them. An `Impl` or a Val constrains `readPayload` to the same type without its brand. `payload` stays unconstrained (see "A generic plugin cannot write a field")
+- The second type argument is `CompanionBuilderState`'s `kind`, `"val"` by default. A union gives a plugin that applies to each kind it lists. With `"record"` in the union, the first type argument constrains `val` and `readPayload`, not the entries, so `createCompanionPlugin` rejects `Record<string, number>` there. One type cannot describe both a Val and a record's entries
+- For `"record"`, the first type argument describes the entries, as `Record<string, number>`, and constrains `key` and `readValue`. A `Val.Record` as the argument constrains `val` too, so another record with the same entries is rejected. **Rejected: constrain `val` for every record.** What a record is assignable to depends on its keys: `number | undefined` under a string key, and a class instance for a key Val
 - There is no type argument for the draft (see "A generic plugin cannot write a field")
-- `Val.BuilderState` and `Val.Steps` stay public, for an annotation such as `S["sealed"]`
+- `Val.CompanionBuilderState` and `Val.CompanionBuilder` stay public, for an annotation such as `S["sealed"]`
 
 **Rejected: `Val.plugin`, `Val.Record.plugin` and `Enum.plugin`** (user). Most functions in the `Val` namespace work on a Val, and none works on a companion, as a plugin does.
 
@@ -45,7 +45,7 @@ The internal `Plugin<S, A>` keeps its name. It takes the builder's state, which 
 ```ts
 // type error: a key cannot be optional; write `k: T | undefined`
 const guard = createCompanionPlugin<{ name: string; nick?: string }>()((b) =>
-  b.implSeal((v, seal) => (v.nick === "a" ? undefined : seal(v))),
+  b.implSeal((v, seal) => (v.nick === "a" ? undefined : seal())),
 );
 ```
 
@@ -82,9 +82,9 @@ Cost: plugin 64,021 → 64,540 instantiations, `index.d.ts` 152.01 → 152.93 kB
 
 ## A builder type without conditionals on the Val
 
-A generic plugin is checked before its Val is known. `CompanionBuilder` is an intersection of conditional types over `V`, and TypeScript leaves those unresolved, so `seal` is not visible inside a generic plugin that takes a `CompanionBuilder`. `Steps<S, A>` (`src/lib/plugin.ts`) is a second description of the same steps:
+A generic plugin is checked before its Val is known. `ValBuilder` is an intersection of conditional types over `V`, and TypeScript leaves those unresolved, so `seal` is not visible inside a generic plugin that takes a `ValBuilder`. `CompanionBuilder<S, A>` (`src/lib/plugin.ts`) is a second description of the same steps:
 
-- `S` holds what the builder has set up so far. `A` holds what the plugin has registered, and is concrete even inside a generic plugin, so the order of the steps and the names are checked there
+- `S` holds what the chain has set up where the plugin is applied. `A` holds what the plugin has registered, and is concrete even inside a generic plugin, so the order of the steps and the names are checked there
 - What needs the Val (the seal's parameter, the traits it declares, the names already taken) is checked by `use`, in `Pluggable`. While `A` is being inferred, `Pluggable` must return `unknown`. Any other result keeps TypeScript from inferring the type parameter of a generic plugin
 - Which functions a step passes depends on `S["kind"]`, looked up in an interface (`Gates`), because a lookup by key resolves once the plugin constrains `kind`, and a conditional does not
 
@@ -94,7 +94,7 @@ A generic plugin is checked before its Val is known. `CompanionBuilder` is an in
 
 **Rejected: one type parameter for each part, `<V, P, R, C>`** (user). A plugin would list the ones it does not use.
 
-## The write type of a `BuilderState` key is `never`
+## The write type of a `CompanionBuilderState` key is `never`
 
 TypeScript checks a value assigned to `S["payload"]` against the constraint's property, not against `S`. With `payload: unknown`, a generic plugin could call `seal(5)`. Each key is an accessor pair, `get payload(): unknown; set payload(value: never)`, and the assignment is checked against the setter. Separate type parameters do not have this hole, since nothing is assignable to a bare one.
 
@@ -121,9 +121,38 @@ A variant's step returns the enum's builder, so a plugin given the variant's bui
 
 A plugin that declares a field's type can be wrong about it. With `{ n: number }`, it applies to a Val whose `n` is an `Age`, and an assignment to `n` in `patch` would skip `Age`'s seal. `use` receives the plugin's result, not its constraint, so it cannot check this.
 
-The draft's key in `BuilderState` is therefore a symbol that the entry does not export (user, 2026-12-24), and its type stays unresolved inside a generic plugin. A recipe there cannot read or assign a field, unless it narrows the draft itself, as with `typeof d === "object" && d !== null && "age" in d`. An inline plugin, `.use((b) => …)`, knows the Val, and its recipe is checked as by hand, except that `"id" in d` brings back a key `Unpatchable` removed, typed `unknown`. A function that changes a field belongs in a trait's implementation (user).
+The draft's key in `CompanionBuilderState` is therefore a symbol that the entry does not export (user, 2026-12-24), and its type stays unresolved inside a generic plugin. A recipe there cannot read or assign a field, unless it narrows the draft itself, as with `typeof d === "object" && d !== null && "age" in d`. An inline plugin, `.use((b) => …)`, knows the Val, and its recipe is checked as by hand, except that `"id" in d` brings back a key `Unpatchable` removed, typed `unknown`. A member that changes a field belongs in the companion's own `impl` (below). **Withdrawn 2026-12-25: it belongs in a trait's implementation** (user).
 
 **Withdrawn 2026-12-24: a public `draft` key.** Its JSDoc told the user to write each field's exact type, and nothing checked it. The draft leaves out the `Unpatchable` keys, rather than holding them read-only, because a read-only property is assignable to a writable one. With read-only keys, a plugin constrained to `{ draft: { id: string } }` could have written an `Unpatchable` `id`.
+
+### `seal` and a record's `set` do not take a field the plugin wrote, 2026-12-25 (user)
+
+`seal` had the same hole. With `{ readonly name: string }`, `seal({ ...self, name })` was accepted, and skipped the seal of a `name` that is a Val. TypeScript types the spread as `S["val"] & { name: string }`, and `seal` took `S["payload"] | S["val"]`. A field the plugin did not declare passed too.
+
+- **`seal` takes `S["payload"]` alone, and `payload` stays unconstrained.** No object a generic plugin builds from `self` is assignable to it
+- **The function passed to `implSeal` receives `S["readPayload"]`,** which the requirement constrains. A plugin cannot seal another value there, because the default seal takes no argument (§6.7)
+- **`values` and `entries` return `S["readValue"]`, and `set` takes `S["value"]`.** Only a plugin for `"record"` alone receives `set`. Before, `set` accepted `{ ...value, name: "" }`, where `value` came from `values(self)`
+- **A plugin can still seal a payload it receives from outside,** as a schema's output typed `S["payload"]`. `use` compares the schema's output type with the Val's payload
+- **What it costs.** `seal(self)` is a type error, and so is a `set` of a value read from `values`. Neither call would check anything new
+- **A member that changes a field belongs in the companion's own `impl`.** A trait can declare it, but a trait's member cannot return `Self` (§15.1), so the plugin that calls it does not get the Val
+
+What stays open:
+
+- `seal` accepts `Object.assign({}, payload, { name: "" })`, and a spread after `typeof payload === "object"`, where `payload` is typed `S["payload"]`. `patch` has the same hole through narrowing
+- A plugin that constrains `payload`, `sealed` or `source` itself and is passed to `use` without `createCompanionPlugin`. The JSDoc says to constrain `readPayload`
+- `{ ...self, name }` is still an `S["val"]` (type-hunt), so a member can return it as the Val, or pass it to `patch` or to a record's `delete`. A generic function written by hand, `<T extends { name: string }>(x: T) => ({ ...x, name: "" })`, has the same hole
+- A requirement without `readonly` lets the plugin assign to the payload in the seal, or to `self` (type-hunt). In development, the seal throws. A deeply readonly requirement in `StateFor` would close it
+- A `Val.Record` as the requirement types the record's values as possibly `undefined` (type-hunt), so a plugin that reads them has to check
+
+**Rejected: compare the plugin's declaration with the field's type in `use`.** It does not see a field the plugin replaced without declaring it, and rejects a plugin that only reads `name`.
+
+**Rejected: pass no `seal` to a plugin's steps** (user). A plugin could not add `fromRaw`.
+
+**Rejected: find the spread in valof-lint.** The types reject it.
+
+**Rejected: a `seal` generic over its argument,** which compares it with the payload by identity. It left the record's `set` open.
+
+**Rejected: treat `"record"` alone as `"val" | "record"`** (user), so that no plugin receives `set`. A plugin could pass `"record"` as the kind, but could write almost no member that reads the entries.
 
 ## The declaration must compare equal to the builder
 
@@ -135,7 +164,12 @@ The draft's key in `BuilderState` is therefore a symbol that the entry does not 
 
 ## Name
 
-- `BuilderState` (user). Its `sealed` changes as the chain goes on, so it describes a state
+- `CompanionBuilder` (user, 2026-12-25), for the builder a plugin receives. The type that `Val.companion` returns had this name, and is now `ValBuilder`. A section written before 2026-12-25 may use `CompanionBuilder` for `ValBuilder`
+- **Withdrawn 2026-12-25: `Steps`** (user). The names `Steps` and `BuilderState` do not show how the two differ
+- `CompanionBuilderState` (user, 2026-12-25), for the state `S` of a `CompanionBuilder<S>`. Its `sealed` depends on the steps the chain took before the plugin, so it describes a state. The name is long, but a plugin created with `createCompanionPlugin` rarely declares `S`
+- **Withdrawn 2026-12-25: `BuilderState`** (user). `CompanionBuilderState` is longer, and clearly the state of a `CompanionBuilder`
+- **Rejected: `CompanionBuilder` for the state.** The state has no `.impl` or other step
+- **Rejected: `CompanionState`** (user). After `.build()` the companion is fixed, and has no state
 - **Rejected: `Host`** (user). It does not say what it refers to
 - **Rejected: `Target`.** It suggests the finished type, not a state
 - `createCompanionPlugin` (user, 2026-12-25). A plugin extends a companion under construction, whether of a Val, a record or an enum.
@@ -144,8 +178,7 @@ The draft's key in `BuilderState` is therefore a symbol that the entry does not 
 
 ## What a plugin cannot be checked for
 
-- A spread of the payload with a field replaced. With `{ readonly name: string }`, `seal({ ...value, name: value.name.trim() })` is accepted, and skips the seal of a Val whose `name` is a Val. TypeScript types the spread as `S["payload"] & { name: string }`, which is assignable to `S["payload"]`. `{ ...self, name }`, `Object.assign` and a record's `set` are the same. By hand and in an inline plugin, it is a type error. The book says to pass the payload as it is. **Rejected: a `seal` generic over its argument**, which compares it with the payload by identity. It also rejects `seal(value)` inside a `typeof value === "string"` branch and `seal({})` in a record's plugin, and leaves the record's `set` open
-- An interface that extends `BuilderState` replaces a key's `never` write type with its own. The JSDoc says to intersect instead
+- An interface that extends `CompanionBuilderState` replaces a key's `never` write type with its own. The JSDoc says to intersect instead
 
 ## What valof-lint does not read
 
@@ -159,4 +192,4 @@ valof-lint reads a chain as syntax, and does not read what a plugin's steps regi
 
 - `index.d.ts`: +15 kB for `use`, so its budget went from 132 to 144 kB. The comments on the types a user never writes are `//`, which the declaration drops
 - `Val.companion`: +23 B gzipped, within the budget. A plugin's builder is the companion's own `builder` with another `build`
-- `createCompanionPlugin`: +0.6 kB of `index.d.ts` after shorter JSDoc on `use`, `BuilderState` and `Steps`, so its budget went from 152 to 153 kB. `Val.companion`'s bundle does not change
+- `createCompanionPlugin`: +0.6 kB of `index.d.ts` after shorter JSDoc on `use`, `CompanionBuilderState` and `CompanionBuilder`, so its budget went from 152 to 153 kB. `Val.companion`'s bundle does not change
