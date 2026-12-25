@@ -535,18 +535,15 @@ describe("members", () => {
         copy: (a) => create({ id: a.id, n: a.n }),
         next: (a) => seal({ _tag: "A", id: a.id, n: a.n + 1 }),
       }))
-      .implCreate((id: string) => ({ _tag: "A", id, n: 0 }))
-      .impl(({ seal, create }) => ({ fresh: (c) => create(c.id), again: (c) => seal(c) }))
+      .impl(({ seal }) => ({ again: (c) => seal(c) }))
       .build();
     const a = Enum.companion<Card>().build().A.create({ id: "a", n: 1 });
     expectTypeOf(Card).not.toHaveProperty("seal");
-    expectTypeOf(Card).not.toHaveProperty("create");
     expectTypeOf(Card.A).not.toHaveProperty("seal");
     expectTypeOf(Card.A).not.toHaveProperty("create");
-    expect([Card.A.copy(a), Card.A.next(a), Card.fresh(a), Card.again(a)]).toEqual([
+    expect([Card.A.copy(a), Card.A.next(a), Card.again(a)]).toEqual([
       a,
       { _tag: "A", id: "a", n: 2 },
-      { _tag: "A", id: "a", n: 0 },
       a,
     ]);
   });
@@ -607,19 +604,17 @@ describe("members", () => {
 
 describe("implAssoc", () => {
   describe("on the union", () => {
-    test("the function receives the enum's `seal` and `create`", () => {
+    test("the function receives the enum's `seal`, which runs the variants' seals", () => {
       const Parsed = Enum.companion<Shape>()
-        .implSeal((s, seal) => (s._tag === "Circle" && s.r < 0 ? undefined : seal(s)))
-        .implCreate((side: number) => ({ _tag: "Square" as const, side }))
-        .implAssoc(({ seal, create }) => ({
+        .Circle.implSeal((c, seal) => (c.r < 0 ? undefined : seal(c)))
+        .implAssoc(({ seal }) => ({
           fromRadius: (r: number) => seal({ _tag: "Circle", r }),
-          fromSide: (side: number) => create(side),
         }))
         .build();
       expectTypeOf(Parsed.fromRadius(1)).toEqualTypeOf<Shape | undefined>();
-      expect([Parsed.fromRadius(-1), Parsed.fromSide(2)]).toEqual([
+      expect([Parsed.fromRadius(-1), Parsed.fromRadius(2)]).toEqual([
         undefined,
-        { _tag: "Square", side: 2 },
+        { _tag: "Circle", r: 2 },
       ]);
     });
 
@@ -666,11 +661,9 @@ describe("implAssoc", () => {
       expect([Coin.label("a"), Coin.value(Coin.heads("a"))]).toEqual(["a", 1]);
     });
 
-    test("closes the variants' steps and the gates", () => {
+    test("closes the variants' steps", () => {
       const assoc = Enum.companion<Shape>().implAssoc(() => ({ sides: () => 4 }));
-      for (const step of ["Circle", "implSeal", "implCreate"] as const) {
-        expectTypeOf(assoc).not.toHaveProperty(step);
-      }
+      expectTypeOf(assoc).not.toHaveProperty("Circle");
     });
 
     test("a name is taken once, and a variant's, `match` and the library's are reserved", () => {
@@ -1269,7 +1262,6 @@ describe("a variant may be named after the library's steps and functions", () =>
     .build.impl(() => ({ twice: (c) => c.n * 2 }))
     .implAssoc.implAssoc(() => ({ zero: () => 0 }))
     .seal.impl(() => ({ twice: (c) => c.n * 2 }))
-    .implCreate(() => ({ _tag: "create" as const, n: 0 }))
     .impl(() => ({ named: (c) => c._tag }))
     .build();
 
@@ -1281,11 +1273,10 @@ describe("a variant may be named after the library's steps and functions", () =>
     expect(Cmd.implAssoc.zero()).toBe(0);
   });
 
-  test("`seal`, `create` and `match`, which stay the enum's when called", () => {
+  test("`seal` and `match`, which stay the enum's when called, and `create`", () => {
     const sealed = Cmd.seal.create({ n: 1 });
     expect(Cmd.seal({ _tag: "seal", n: 1 })).toEqual(sealed);
     expect(Cmd.seal.twice(sealed)).toBe(2);
-    expect(Cmd.create()).toEqual({ _tag: "create", n: 0 });
     expect(Cmd.create.create({ n: 1 })).toEqual({ _tag: "create", n: 1 });
     expect(Cmd.match(Cmd.match.create({ n: 1 }), { match: (m) => m.n, _: () => 0 })).toBe(1);
   });
@@ -1775,47 +1766,26 @@ describe("a variant's seal", () => {
       .build();
   });
 
-  test("a seal whose parameter is not the payload is rejected, on a variant and on the enum", () => {
+  test("a seal whose parameter is not the payload is rejected", () => {
     type Refused =
       Invalid<"a seal's parameter is the payload; remove its annotation, or write the payload's type">;
     const builder = Enum.companion<Money>();
     type OnCash<P> = Parameters<typeof builder.Cash.implSeal<[P], unknown>>[0];
-    type OnEnum<P> = Parameters<typeof builder.implSeal<[P], unknown>>[0];
     type Cash = { id: string; yen: number; _tag: "Cash" };
-    type Card = { id: string; limit: number; _tag: "Card" };
     expectTypeOf<OnCash<unknown>>().toExtend<Refused>();
     expectTypeOf<OnCash<Cash & { note?: string }>>().toExtend<Refused>();
-    expectTypeOf<OnEnum<unknown>>().toExtend<Refused>();
-    // `limit` belongs to the other variant, and `note` to neither.
-    expectTypeOf<OnEnum<(Cash & { limit?: number }) | Card>>().toExtend<Refused>();
-    expectTypeOf<OnEnum<Cash | (Card & { note?: string })>>().toExtend<Refused>();
-    // `y` is in the other variant's `m`.
-    type Deep = Enum<"Deep", { A: { m: { x: 1 } }; B: { m: { x: 1; y: 1 } } }>;
-    const deep = Enum.companion<Deep>();
-    type Merged = { _tag: "A"; m: { x: 1; y?: 1 } } | { _tag: "B"; m: { x: 1; y: 1 } };
-    expectTypeOf<Parameters<typeof deep.implSeal<[Merged], unknown>>[0]>().toExtend<Refused>();
-    // The other variant has no `m`.
-    type Lone = Enum<"Lone", { A: { m: { x: 1 } }; B: { n: 1 } }>;
-    const lone = Enum.companion<Lone>();
-    type Longer = { _tag: "A"; m: { x: 1; y?: 1 } } | { _tag: "B"; n: 1 };
-    expectTypeOf<Parameters<typeof lone.implSeal<[Longer], unknown>>[0]>().toExtend<Refused>();
 
     builder.Cash.implSeal((cash: Cash, seal) => seal(cash));
     // oxlint-disable-next-line no-explicit-any -- the case under test
-    const Loose = builder.implSeal((money: any, seal) => seal(money)).build();
+    const Loose = builder.Cash.implSeal((cash: any, seal) => seal(cash)).build();
     // @ts-expect-error `id` and `yen` are missing
     Loose.seal({ _tag: "Cash" });
-    builder.implSeal((money: Cash | Card, seal) => seal(money));
   });
 
   test("a second parameter that is not the default seal is rejected, even an object of options", () => {
     Enum.companion<Money>()
       // @ts-expect-error `options` would receive the default seal
       .Cash.implSeal((p: { readonly yen: number }, _options?: { strict?: boolean }) => p)
-      .build();
-    Enum.companion<Money>()
-      // @ts-expect-error same, on the enum
-      .implSeal((p: { readonly id: string }, _options?: { strict?: boolean }) => p)
       .build();
   });
 
@@ -1825,7 +1795,6 @@ describe("a variant's seal", () => {
     const raw: Tagged = { id: "m1", yen: 100, _tag: "Cash" };
     const One = Enum.companion<Money>()
       .Cash.implSeal((c) => c.yen)
-      .implSeal((m) => m.id)
       .build();
     const Optional = Enum.companion<Money>()
       .Cash.implSeal((c, seal?: (c: Tagged) => Cash) => seal?.(c))
@@ -1833,8 +1802,8 @@ describe("a variant's seal", () => {
 
     expectTypeOf(One.Cash.seal(raw)).toEqualTypeOf<number>();
     expect(One.Cash.seal(raw)).toBe(100);
-    expectTypeOf(One.seal(raw)).toEqualTypeOf<string>();
-    expect(One.seal(raw)).toBe("m1");
+    expectTypeOf(One.seal(raw)).toEqualTypeOf<number | VariantOf<Money, "Card">>();
+    expect(One.seal(raw)).toBe(100);
     expectTypeOf(Optional.Cash.seal(raw)).toEqualTypeOf<Cash | undefined>();
     expect(Optional.Cash.seal(raw)).toEqual(raw);
   });
@@ -1865,221 +1834,32 @@ describe("a variant's seal", () => {
 
 describe("the enum's seal", () => {
   type Money = Enum<"Money", { Cash: { yen: number }; Card: { limit: number } }, { id: string }>;
-  type Wire = SeedOf<Money>;
-  const ran: string[] = [];
   const Money = Enum.companion<Money>()
-    .Cash.implSeal((c, seal) => {
-      ran.push("Cash");
-      return c.yen > 0 ? seal(c) : new RangeError("yen must be positive");
-    })
-    .implSeal((input, seal) => {
-      ran.push("enum");
-      expectTypeOf(seal).returns.toEqualTypeOf<
-        VariantOf<Money, "Cash"> | VariantOf<Money, "Card"> | RangeError
-      >();
-      return ["Cash", "Card"].includes(input._tag) ? seal(input) : new TypeError("no such variant");
-    })
-    .implCreate((yen: number) => ({ _tag: "Cash" as const, id: "m", yen }))
+    .Cash.implSeal((c, seal) => (c.yen > 0 ? seal(c) : new RangeError("yen must be positive")))
     .build();
 
-  test("runs in `seal` before the tag selects a variant, so it can reject the tag", () => {
-    ran.length = 0;
-    expect(Money.seal(JSON.parse('{ "_tag": "Bogus", "id": "m" }'))).toBeInstanceOf(TypeError);
-    expect(Money.seal({ _tag: "Cash", id: "m", yen: 1 })).toEqual({
-      id: "m",
-      yen: 1,
-      _tag: "Cash",
-    });
-    expect(ran).toEqual(["enum", "enum", "Cash"]);
-  });
-
-  test("a generic helper's return type holds what the variants' seals return", () => {
-    const Helped = Enum.companion<Money>()
-      .Cash.implSeal((c, seal) => (c.yen > 0 ? seal(c) : new RangeError("yen must be positive")))
-      .implSeal(helped<Wire>())
-      .build();
-    const sealed = Helped.seal({ _tag: "Cash", id: "m", yen: 1 });
-    expectTypeOf(sealed).toEqualTypeOf<{
-      sealed: VariantOf<Money, "Cash"> | VariantOf<Money, "Card"> | RangeError;
-    }>();
-    expect(sealed).toEqual({ sealed: { id: "m", yen: 1, _tag: "Cash" } });
-    Enum.companion<Money>()
-      // @ts-expect-error `id` is a number
-      .implSeal(helped<{ _tag: "Cash"; id: number; yen: number }>())
-      .build();
-  });
-
-  test("returns what its function returns", () => {
-    expectTypeOf(Money.seal).returns.toEqualTypeOf<
-      VariantOf<Money, "Cash"> | VariantOf<Money, "Card"> | RangeError | TypeError
-    >();
-  });
-
-  test("a variant's own gates do not pass through it", () => {
-    ran.length = 0;
-    const cash = Money.Cash.create({ id: "m", yen: 1 }) as VariantOf<Money, "Cash">;
-    Money.Cash.patch(cash, (d) => {
-      d.yen = 2;
-    });
-    expect(ran).toEqual(["Cash", "Cash"]);
-  });
-
-  test("`implCreate` registers `create`, whose payload passes the enum's seal", () => {
-    ran.length = 0;
-    const created = Money.create(5);
-    expectTypeOf(created).toEqualTypeOf<
-      VariantOf<Money, "Cash"> | VariantOf<Money, "Card"> | RangeError | TypeError
-    >();
-    expect(created).toEqual({ id: "m", yen: 5, _tag: "Cash" });
-    expect(Money.create(0)).toBeInstanceOf(RangeError);
-    expect(ran).toEqual(["enum", "Cash", "enum", "Cash"]);
-  });
-
-  test("without the enum's `implSeal`, `create` returns what the variants' seals return", () => {
-    const Unchecked = Enum.companion<Money>()
-      .Cash.implSeal((c, seal) => (c.yen > 0 ? seal(c) : new RangeError("yen must be positive")))
-      .implCreate((yen: number) => ({ _tag: "Cash" as const, id: "m", yen }))
-      .build();
-    expectTypeOf(Unchecked.create(0)).toEqualTypeOf<
+  test("runs the seal of the variant that the tag selects, and returns what it returns", () => {
+    const sealed = Money.seal({ _tag: "Cash", id: "m", yen: 1 });
+    expectTypeOf(sealed).toEqualTypeOf<
       VariantOf<Money, "Cash"> | VariantOf<Money, "Card"> | RangeError
     >();
-    expect(Unchecked.create(0)).toBeInstanceOf(RangeError);
-  });
-
-  test("without `implCreate`, `create` is absent", () => {
-    expectTypeOf(Shape).not.toHaveProperty("create");
-    expect("create" in Shape).toBe(false);
-  });
-
-  test("it is synchronous", () => {
-    Enum.companion<Money>()
-      // @ts-expect-error a seal is synchronous
-      .implSeal(async (input, seal) => seal(input))
-      .build();
-  });
-
-  describe("`implCreate.noseal`", () => {
-    const message = /payload from `\.implCreate\.noseal`/;
-    const card = () => ({ _tag: "Card" as const, id: "c", limit: 1 });
-
-    test("returns the variant its payload's tag names, sealed rather than as created", () => {
-      const created = card();
-      const Carded = Enum.companion<Money>()
-        .implCreate.noseal(() => created)
-        .build();
-      expectTypeOf(Carded.create()).toEqualTypeOf<VariantOf<Money, "Card">>();
-      expect(Carded.create()).toEqual({ id: "c", limit: 1, _tag: "Card" });
-      expect(Carded.create()).not.toBe(created);
-    });
-
-    test("is the step `implCreate` is, once and after the seal", () => {
-      const created = Enum.companion<Money>().implCreate.noseal(card);
-      expectTypeOf(created).not.toHaveProperty("implCreate");
-      expectTypeOf(created.implSeal)
-        .parameter(0)
-        .toEqualTypeOf<"write `implSeal` before `implCreate`">();
-    });
-
-    test("runs every seal in development, and throws where one rejects or changes the payload", () => {
-      const byEnum = Enum.companion<Money>()
-        .implSeal((input, seal) =>
-          input._tag === "Card" ? new TypeError("no cards") : seal(input),
-        )
-        .implCreate.noseal(card)
-        .build();
-      const byVariant = Enum.companion<Money>()
-        .Card.implSeal((c, seal) => seal({ ...c, limit: c.limit * 2 }))
-        .implCreate.noseal(card)
-        .build();
-      const changedByEnum = Enum.companion<Money>()
-        .implSeal((input, seal) => seal(input._tag === "Card" ? { ...input, limit: 2 } : input))
-        .implCreate.noseal(card)
-        .build();
-      expect(() => byEnum.create()).toThrow(message);
-      expect(() => byVariant.create()).toThrow(message);
-      expect(() => changedByEnum.create()).toThrow(message);
-    });
-
-    test("a seal building another value on the way does not count as the payload's", () => {
-      const Nested = Enum.companion<Money>()
-        .Card.implSeal((c, seal) => {
-          Money.Cash.create({ id: "other", yen: 1 });
-          return seal(c);
-        })
-        .implCreate.noseal(card)
-        .build();
-      expect(Nested.create()).toEqual({ id: "c", limit: 1, _tag: "Card" });
-    });
-
-    test("a seal that throws leaves the next value unwatched", () => {
-      // Throws before a variant's seal takes the watcher.
-      const Throwing = Enum.companion<Money>()
-        .implSeal((_input, seal) => seal(null as never))
-        .implCreate.noseal(card)
-        .build();
-      expect(() => Throwing.create()).toThrow(/null/);
-      expect(Money.Cash.create({ id: "x", yen: 1 })).toEqual({ id: "x", yen: 1, _tag: "Cash" });
-    });
-
-    test("takes no arguments, and returns a tagged payload", () => {
-      Enum.companion<Money>()
-        // @ts-expect-error `.implCreate.noseal` takes a function with no arguments
-        .implCreate.noseal((limit: number) => ({ _tag: "Card" as const, id: "c", limit }))
-        .build();
-      Enum.companion<Money>()
-        // @ts-expect-error the tag says which variant
-        .implCreate.noseal(() => ({ id: "c", limit: 1 }))
-        .build();
+    expect(sealed).toEqual({ _tag: "Cash", id: "m", yen: 1 });
+    expect(Money.seal({ _tag: "Cash", id: "m", yen: 0 })).toBeInstanceOf(RangeError);
+    expect(Money.seal({ _tag: "Card", id: "m", limit: 0 })).toEqual({
+      _tag: "Card",
+      id: "m",
+      limit: 0,
     });
   });
 
-  test("`create` returns a tagged payload of one variant", () => {
-    Enum.companion<Money>()
-      // @ts-expect-error the tag says which variant
-      .implCreate((yen: number) => ({ id: "m", yen }))
-      .build();
-  });
-
-  test("`create` may be generic, have defaults, or be a type parameter, and returns a tagged payload", () => {
+  test("the enum has no `implSeal`, `implCreate` or `create` of its own", () => {
     const builder = Enum.companion<Money>();
-    // @ts-expect-error `object` has no `yen`
-    builder.implCreate(<F extends object>(f: F) => ({ ...f, _tag: "Cash" as const, id: "m" }));
-    const Money = builder
-      .implCreate(<N extends number>(yen: N) => ({ _tag: "Cash" as const, id: "m", yen }))
-      .build();
-    expectTypeOf(Money.create).parameters.toEqualTypeOf<[yen: number]>();
-    type Single = Enum<"Single", { Only: { n: number } }>;
-    const Single = Enum.companion<Single>()
-      .implCreate((n = 1) => ({ _tag: "Only", n }))
-      .build();
-    expectTypeOf(Single.create).parameters.toEqualTypeOf<[n?: number | undefined]>();
-    type Cash = { _tag: "Cash"; id: string; yen: number };
-    function loose(yen: number): Cash;
-    function loose<T>(value: T): T;
-    function loose(value: unknown) {
-      return value;
+    for (const step of ["implSeal", "implCreate"] as const) {
+      expectTypeOf(builder).not.toHaveProperty(step);
+      expect(step in builder).toBe(false);
     }
-    // @ts-expect-error the last overload returns its argument
-    builder.implCreate(loose);
-    const withCreate = <F extends (yen: number) => Cash>(create: F) =>
-      builder.implCreate(create).build();
-    const Custom = withCreate((yen) => ({ _tag: "Cash", id: "m", yen }));
-    expectTypeOf(Custom.create).parameters.toEqualTypeOf<[yen: number]>();
-    const withYen = <N extends number>(yen: N) =>
-      builder.implCreate(() => ({ _tag: "Cash" as const, id: "m", yen }));
-    expectTypeOf(withYen).toBeFunction();
-  });
-
-  test("`implSeal` comes before `implCreate`, each once", () => {
-    Enum.companion<Money>()
-      .implCreate((yen: number) => ({ _tag: "Cash" as const, id: "m", yen }))
-      // @ts-expect-error write `implSeal` before `implCreate`
-      .implSeal((input, seal) => seal(input))
-      .build();
-    const sealed = Enum.companion<Money>().implSeal((input, seal) => seal(input));
-    const created = sealed.implCreate((yen: number) => ({ _tag: "Cash" as const, id: "m", yen }));
-    expectTypeOf(sealed).not.toHaveProperty("implSeal");
-    expectTypeOf(created).not.toHaveProperty("implCreate");
+    expectTypeOf(Money).not.toHaveProperty("create");
+    expect("create" in Money).toBe(false);
   });
 });
 
@@ -2181,9 +1961,7 @@ describe("the companion's options", () => {
   test("`PrivateSeal` takes `seal` off the enum and every variant", () => {
     const Order = Enum.companion<Order, [PrivateSeal]>()
       .Pending.implCreate((note: string) => ({ id: "o", note }))
-      .implCreate(() => ({ _tag: "Pending" as const, id: "p", note: "" }))
       .build();
-    expect(Order.create()).toEqual({ id: "p", note: "", _tag: "Pending" });
     expectTypeOf(Order).not.toHaveProperty("seal");
     expectTypeOf(Order.Pending).not.toHaveProperty("seal");
     expectTypeOf(Order.Shipped).not.toHaveProperty("seal");
@@ -2195,12 +1973,10 @@ describe("the companion's options", () => {
     });
   });
 
-  test("`PrivateCreate` takes `create` off the enum and every variant, the default or registered", () => {
+  test("`PrivateCreate` takes `create` off every variant, the default or registered", () => {
     const Order = Enum.companion<Order, [PrivateCreate]>()
       .Pending.implCreate((note: string) => ({ id: "o", note }))
-      .implCreate(() => ({ _tag: "Pending" as const, id: "p", note: "" }))
       .build();
-    expectTypeOf(Order).not.toHaveProperty("create");
     expectTypeOf(Order.Pending).not.toHaveProperty("create");
     expectTypeOf(Order.Shipped).not.toHaveProperty("create");
     expect(Order.Shipped.seal({ _tag: "Shipped", id: "s", note: "n", shippedAt: 1 })).toMatchObject(
@@ -2314,27 +2090,6 @@ describe("build", () => {
     const Named = Trait.companion<Named>().build();
     type Coin = Enum<"Coin", { Heads: { n: number }; Tails: { n: number } }, Named>;
 
-    test("`impl` and `implTrait` take the enum's gates off", () => {
-      const implemented = Enum.companion<Coin>().impl(() => ({ double: (c) => c.n * 2 }));
-      const traited = Enum.companion<Coin>().implTrait(Named, () => ({ named: (c) => c.id }));
-      for (const gate of ["implSeal", "implCreate"] as const) {
-        expectTypeOf(implemented).not.toHaveProperty(gate);
-        expectTypeOf(traited).not.toHaveProperty(gate);
-      }
-    });
-
-    test("the enum's seal and `create`, through `impl` and `implTrait`", () => {
-      const gated = Enum.companion<Coin>()
-        .implSeal((input, seal) => (input._tag === "Heads" ? seal(input) : new TypeError("tag")))
-        .implCreate(() => ({ _tag: "Tails" as const, id: "t", n: 0 }));
-      const traits = gated.implTrait(Named, () => ({ named: (c) => c.id }));
-      const members = traits.impl(() => ({ double: (c) => c.n * 2 })).build();
-      for (const Coin of [members, traits.build()]) {
-        expect(Coin.seal({ _tag: "Tails", id: "t", n: 0 })).toBeInstanceOf(TypeError);
-        expect(Coin.create()).toBeInstanceOf(TypeError);
-      }
-    });
-
     test("a variant's seal, through another variant's step", () => {
       const Coin = Enum.companion<Coin>()
         .Heads.implSeal((p, seal) => (p.id ? seal(p) : new RangeError("id must not be empty")))
@@ -2395,14 +2150,13 @@ describe("build", () => {
 });
 
 describe("the order of the steps", () => {
-  // The enum's seal hands the payload to the variants' seals, so its type follows theirs.
+  // The enum's `seal` returns what the variants' seals return, so its type follows theirs.
   test("the variants' steps come first, and an enum's step takes them off", () => {
     const unioned = Enum.companion<Shape>().impl(() => ({
       sides: (s) => (s._tag === "Circle" ? 0 : 4),
     }));
-    const sealed = Enum.companion<Shape>().implSeal((s, seal) => seal(s));
     expectTypeOf(unioned).not.toHaveProperty("Circle");
-    expectTypeOf(sealed).not.toHaveProperty("Square");
+    expectTypeOf(unioned).not.toHaveProperty("Square");
   });
 
   test("a variant named `dyn` keeps its frame beside the enum's `dyn`", () => {

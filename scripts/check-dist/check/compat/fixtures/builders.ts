@@ -47,14 +47,7 @@ export const variantDoneSteps = variantDone.Circle;
 export const variantAssoc = variantDone.Rect.implAssoc(() => ({ a: () => 1 })).Rect.implAssoc(
   () => ({ b: () => 1 }),
 );
-export const enumSeal = variantAssoc.implSeal((s, seal) => seal(s));
-export const enumCreate = enumSeal.implCreate(() => ({ _tag: "Rect" as const, w: 1, name: "r" }));
-export const enumNoseal = enumSeal.implCreate.noseal(() => ({
-  _tag: "Rect" as const,
-  w: 1,
-  name: "r",
-}));
-export const enumImpl = enumCreate.impl(() => ({ tag: (s) => s._tag }));
+export const enumImpl = variantAssoc.impl(() => ({ tag: (s) => s._tag }));
 export const enumTrait = enumImpl.implTrait(Greetable, () => ({ greet: (s) => s.name }));
 export const enumAssoc = enumTrait
   .implAssoc(() => ({ a: () => 1 }))
