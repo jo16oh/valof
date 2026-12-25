@@ -15,7 +15,6 @@ import {
   type Final,
   type Impl,
   type VariantOptions,
-  type SealedPayload,
   type Self,
   Otherwise,
   Tag,
@@ -120,7 +119,8 @@ describe("the declaration", () => {
     expectTypeOf(Signal.Stop.create({})).toExtend<SeedFor<Signal, "Stop">>();
     expectTypeOf<string>().not.toExtend<SeedFor<Signal, "Stop">>();
     expectTypeOf<Map<string, number>>().not.toExtend<SeedFor<Signal, "Stop">>();
-    expectTypeOf<{ readonly _tag: "Stop" }>().toExtend<SealedPayload<Signal>>();
+    expect(Signal.Stop.seal({ _tag: "Stop" })).toEqual({ _tag: "Stop" });
+    expect(Signal.seal({ _tag: "Stop" })).toEqual({ _tag: "Stop" });
     // Through a cast, the seal throws rather than spread the string into its characters.
     expect(() => Signal.Stop.seal("text" as never)).toThrow(/variant's payload/);
     expect(() => Signal.Stop.seal([1] as never)).toThrow(/variant's payload/);
@@ -280,13 +280,26 @@ describe("match on a tag alone", () => {
 describe("`seal` seals a payload by its tag", () => {
   type Command = Enum<"Command", { New: { count: number }; Fail: { message: string } }>;
   const Command = Enum.companion<Command>().build();
-  type Wire = SealedPayload<Command>;
+  type Wire = SeedOf<Command>;
 
   test("builds the variant the tag names, and returns the variants' union", () => {
     const parse = (wire: Wire) => Command.seal(wire);
     expectTypeOf(parse).returns.toEqualTypeOf<Command>();
     expect(parse({ _tag: "New", count: 2 })).toEqual(Command.New.create({ count: 2 }));
     expect(parse({ _tag: "Fail", message: "m" })).toEqual(Command.Fail.create({ message: "m" }));
+  });
+
+  test("`SeedOf` an enum, or some of its variants, is their payloads with the tag", () => {
+    type Door = Enum<
+      "Door",
+      { Opened: { by: string }; Moved: { to: number }; Closed: {} },
+      Tag<"kind"> & { id: string }
+    >;
+    type Opened = { readonly kind: "Opened"; readonly id: string; readonly by: string };
+    type Moved = { readonly kind: "Moved"; readonly id: string; readonly to: number };
+    type Closed = { readonly kind: "Closed"; readonly id: string };
+    expectTypeOf<SeedOf<Door>>().toEqualTypeOf<Opened | Moved | Closed>();
+    expectTypeOf<SeedOf<VariantOf<Door, "Opened" | "Closed">>>().toEqualTypeOf<Opened | Closed>();
   });
 
   // TypeScript accepts a union tag wherever each of its values fits, so the payload below would
@@ -1817,7 +1830,7 @@ describe("a variant's seal", () => {
 
 describe("the enum's seal", () => {
   type Money = Enum<"Money", { Cash: { yen: number }; Card: { limit: number } }, { id: string }>;
-  type Wire = SealedPayload<Money>;
+  type Wire = SeedOf<Money>;
   const ran: string[] = [];
   // Stands in for a schema library's discriminated union.
   const known = (input: Record<string, unknown>): input is Wire =>
