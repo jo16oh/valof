@@ -146,7 +146,7 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `E[Tag].match(handlers)(tag)`                         | the same, with the tag last                                                                                                                  |
 | `E[Tag].key`                                          | the tag field's name                                                                                                                         |
 | `E.seal(payload)`                                     | builds the variant that the payload's tag selects. Removed by `PrivateSeal`                                                                  |
-| `E.create(...args)`                                   | creates a payload with the function registered with `.implCreate(f)`, then passes it to `E.seal`                                             |
+| `E.create(...args)`                                   | creates a payload with the function registered with `.implCreate(f)`, then passes it to `E.seal`. Removed by `PrivateCreate`                 |
 | `E.[member](first, ...rest)`                          | runs a member registered for the union with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                              |
 | `E.[member](...rest)(first)`                          | the same, with the first argument last, for a member taking more than one argument                                                           |
 | `E.[VariantName].seal(payload)`                       | builds that variant from a payload including its tag. Removed by `PrivateSeal`                                                               |

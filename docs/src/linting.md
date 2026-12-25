@@ -32,7 +32,7 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-unused-disable`              | a disable comment naming a rule that reports nothing there                                                                                       | warning |
 
 - **Warning**: the code around the finding still works.
-- **Error**: a Val is broken—two types the checker stops distinguishing, a name that has to agree
+- **Error**: a Val is broken: two types the checker stops distinguishing, a name that has to agree
   with another and does not, a `Val.of` that skips the seal a companion declares, or a member that
   the types promise but that runs differently or is missing.
 
