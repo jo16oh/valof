@@ -118,6 +118,8 @@ anonymous class with a private member and fails with TS4094. `Unpatchable<K>` ha
 is emitted as an alias (`[Unpatchable<"id">]`, confirmed on 7.0). `PrivateCreate` came in with the
 same shape in #87, so it got the same fix.
 
+`VariantOptions` was removed from the entry on 2026-12-24 (§6.12).
+
 The check changed too (§10.1).
 
 ## 18.5 Keep users' declaration output from cutting types to `any`, 2026-11-03
