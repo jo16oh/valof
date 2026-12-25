@@ -169,6 +169,30 @@ describe("Val", () => {
       expect(() => Point.seal.nocopy(Object.freeze(cyclic) as never)).toThrow(/cycle/);
     });
 
+    test("shares the nodes it adopted with a value derived later", () => {
+      type Point = Val<"NocopyShared", { x: number; tags: string[] }>;
+      const Point = Val.companion<Point>().build();
+      const tags = ["a"];
+      const point = Point.seal.nocopy({ x: 1, tags });
+
+      const moved = Point.patch(point, (draft) => {
+        draft.x = 2;
+      });
+      expect(moved.tags).toBe(tags);
+    });
+
+    test("leaves a payload it rejects as it was", () => {
+      type Line = Val<"NocopyRejected", { from: { x: number }; to: { x: number } }>;
+      const Line = Val.companion<Line>().build();
+      const from = { x: 1 };
+      const to = Object.defineProperty({}, "x", { get: () => 1 }) as { x: number };
+
+      expect(() => Line.seal.nocopy({ from, to })).toThrow(/accessor/);
+      expect(Object.isFrozen(from)).toBe(false);
+      // A node left marked as owned would be shared with the value rather than copied.
+      expect(Line.seal({ from, to: { x: 2 } }).from).not.toBe(from);
+    });
+
     test("copies a frozen payload once, since it cannot carry the mark that lets a node be shared", () => {
       type Point = Val<"NocopyFrozen", { x: number; tags: string[] }>;
       const Point = Val.companion<Point>().build();
