@@ -319,6 +319,18 @@ describe("`seal` seals a payload by its tag", () => {
     const Mark = Enum.companion<Mark>().build();
     expect(Mark.seal({ _tag: "Pin", at: 1 })).toEqual(Mark.Pin.create({ at: 1 }));
   });
+
+  test("nor is a field that a variant's trait and the enum's trait both require", () => {
+    type Keyed = Trait<"Keyed", { id: string }>;
+    type Named = Trait<"Named", { id: string }>;
+    type Card = Enum<"Card", { Debit: { pin: number } & Keyed; Gift: { note: string } }, Named>;
+    const Card = Enum.companion<Card>().build();
+    const gift = { _tag: "Gift" as const, id: "1", note: "x" };
+    expect(Card.seal(gift)).toEqual(Card.Gift.create({ id: "1", note: "x" }));
+    const held = { ...gift, pin: 1 };
+    // @ts-expect-error Types of property 'pin' are incompatible
+    Card.seal(held);
+  });
 });
 
 describe("the tag", () => {
