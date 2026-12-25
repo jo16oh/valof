@@ -117,8 +117,8 @@ export const petNoseal = Val.companion<Pet>().use((b) =>
 );
 export const PetNoseal = petNoseal.build();
 export const withPet = <
-  S extends Val.BuilderState & { readonly kind: "val"; payload: { name: string } },
+  S extends Val.CompanionBuilderState & { readonly kind: "val"; payload: { name: string } },
 >(
-  b: Val.Steps<S>,
+  b: Val.CompanionBuilder<S>,
 ) => b.implAssoc(() => ({ zero: () => 0 }));
 export const PetBoth = petUsed.use(withPet).build();

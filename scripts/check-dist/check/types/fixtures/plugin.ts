@@ -10,8 +10,8 @@ const checked = createCompanionPlugin()((b) =>
 );
 
 const named = createCompanionPlugin<{ readonly name: string }>()(
-  <S extends Val.BuilderState & { val: { readonly name: string }; readonly kind: "val" }>(
-    b: Val.Steps<S>,
+  <S extends Val.CompanionBuilderState & { val: { readonly name: string }; readonly kind: "val" }>(
+    b: Val.CompanionBuilder<S>,
   ) =>
     b
       .impl(() => ({ upper: (self, mark: string) => self.name.toUpperCase() + mark }))

@@ -5,7 +5,7 @@ import type { Payload, PayloadOf, Private, Rec, SeedOf, Unpatchable } from "./in
 import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./index.ts";
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
-import type { CompanionBuilder } from "./val.ts";
+import type { ValBuilder } from "./val.ts";
 // `AnyVal`, `BrandOf`, `Patch` and `Draft` are not published from the entry point.
 import type {
   Patch,
@@ -1504,8 +1504,12 @@ describe("the entry point", () => {
   test("does not export the builder and companion types", () => {
     // @ts-expect-error the entry point does not export Companion
     expectTypeOf<import("./index.ts").Companion<never, never>>();
-    // @ts-expect-error nor CompanionBuilder
+    // @ts-expect-error nor ValBuilder
+    expectTypeOf<import("./index.ts").ValBuilder<never>>();
+    // @ts-expect-error nor CompanionBuilder, which is `Val.CompanionBuilder`
     expectTypeOf<import("./index.ts").CompanionBuilder<never>>();
+    // @ts-expect-error nor CompanionBuilderState, which is `Val.CompanionBuilderState`
+    expectTypeOf<import("./index.ts").CompanionBuilderState>();
     // @ts-expect-error nor EnumBuilder
     expectTypeOf<import("./index.ts").EnumBuilder<never>>();
     // @ts-expect-error nor EnumCompanion
@@ -2737,8 +2741,8 @@ describe("Val.Record", () => {
     expectTypeOf(Val.companion<Money>()).toHaveProperty("implTrait");
     // It stays where the payload is not known to be a record, as with an unresolved import.
     // oxlint-disable-next-line typescript/no-explicit-any -- the case under test
-    expectTypeOf<CompanionBuilder<any>>().toHaveProperty("implTrait");
-    expectTypeOf<CompanionBuilder<never>>().toHaveProperty("implTrait");
+    expectTypeOf<ValBuilder<any>>().toHaveProperty("implTrait");
+    expectTypeOf<ValBuilder<never>>().toHaveProperty("implTrait");
   });
 
   test("is built by its own companion, and has no `patch`", () => {
