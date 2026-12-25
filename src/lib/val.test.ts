@@ -722,22 +722,22 @@ describe("Val", () => {
       Val.companion<Maybe>().build();
     });
 
-    test("a Val shares a field with null alone, and the message points to an Enum", () => {
+    test("a Val shares a field with null and undefined alone, and the message points to an Enum", () => {
       type Dollar = Val<"UnionDollar", { amount: number }>;
       type Yen = Val<"UnionYen", { amount: number }>;
-      // @ts-expect-error only null can share a field with a Val
+      // @ts-expect-error only null and undefined can share a field with a Val
       type Order = Val<"UnionOrder", { money: Dollar | Yen }>;
       expectTypeOf<VerdictOf<Order>>().toEqualTypeOf<{
-        money: Invalid<"only null can share a field with a Val; declare an Enum">;
+        money: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
       }>();
-      // @ts-expect-error only null can share a field with a Val
+      // @ts-expect-error only null and undefined can share a field with a Val
       type Ledger = Val<"UnionLedger", { entries: (Dollar | Yen)[] }>;
       // @ts-expect-error nor through Rec
       type Account = Val<"UnionAccount", { money: Rec<Dollar> | Rec<Yen> }>;
       // @ts-expect-error nor a Val and a plain object of its fields
       type Loose = Val<"UnionLoose", { money: Dollar | { amount: number } }>;
       expectTypeOf<VerdictOf<Loose>>().toEqualTypeOf<{
-        money: Invalid<"only null can share a field with a Val; declare an Enum">;
+        money: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
       }>();
       type Leaf = Val<"UnionLeaf", { kids: Rec<Leaf>[] }>;
       // @ts-expect-error a type that references itself is rejected too, as circular rather than with the Enum message
@@ -754,10 +754,10 @@ describe("Val", () => {
         }
       >;
       expectTypeOf<VerdictOf<Lists>>().toEqualTypeOf<{
-        a: Invalid<"only null can share a field with a Val; declare an Enum">;
-        b: Invalid<"only null can share a field with a Val; declare an Enum">;
-        c: Invalid<"only null can share a field with a Val; declare an Enum">;
-        d: Invalid<"only null can share a field with a Val; declare an Enum">;
+        a: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+        b: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+        c: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+        d: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
       }>();
       // A tuple of different Vals passes, and so does an array of Vals beside null, or a union of arrays holding no Val.
       type Listed = Val<
@@ -786,8 +786,8 @@ describe("Val", () => {
       // @ts-expect-error nor a Val with the enum's name
       type SameName = Val<"UnionSameName", { money: Money | Namesake; list: Money[] | Namesake[] }>;
       expectTypeOf<VerdictOf<SameName>>().toEqualTypeOf<{
-        money: Invalid<"only null can share a field with a Val; declare an Enum">;
-        list: Invalid<"only null can share a field with a Val; declare an Enum">;
+        money: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+        list: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
       }>();
       expectTypeOf<TwoEnums | EnumAndVal>().not.toBeNever();
 
@@ -804,7 +804,7 @@ describe("Val", () => {
       type Mode = Val<"UnionMode", "on" | "off">;
       type Reading = Val<
         "UnionReading",
-        // @ts-expect-error only null can share a field with a Val
+        // @ts-expect-error only null and undefined can share a field with a Val
         {
           t: Celsius | Fahrenheit | null;
           u: Celsius | number;
@@ -814,11 +814,11 @@ describe("Val", () => {
         }
       >;
       expectTypeOf<VerdictOf<Reading>>().toEqualTypeOf<{
-        t: null | Invalid<"only null can share a field with a Val; declare an Enum">;
-        u: Invalid<"only null can share a field with a Val; declare an Enum">;
-        n: Invalid<"only null can share a field with a Val; declare an Enum">;
-        s: Invalid<"only null can share a field with a Val; declare an Enum">;
-        i: Invalid<"only null can share a field with a Val; declare an Enum">;
+        t: null | Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+        u: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+        n: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+        s: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+        i: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
       }>();
 
       // One Val beside null is one type.
@@ -833,17 +833,17 @@ describe("Val", () => {
       type Dollar = Val<"UnionPlainDollar", { amount: number }>;
       type Dated = Val<
         "UnionDated",
-        // @ts-expect-error only null can share a field with a Val
+        // @ts-expect-error only null and undefined can share a field with a Val
         { a: Dollar | Date }
       >;
       expectTypeOf<VerdictOf<Dated>>().toEqualTypeOf<{
-        a: Invalid<"only null can share a field with a Val; declare an Enum">;
+        a: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
       }>();
       // @ts-expect-error nor with a Rec
       type Node = Val<"UnionNode", { b: Rec<Node> | { n: number }; s: Rec<Node> | string }>;
       expectTypeOf<VerdictOf<Node>>().toEqualTypeOf<{
-        b: Invalid<"only null can share a field with a Val; declare an Enum">;
-        s: Invalid<"only null can share a field with a Val; declare an Enum">;
+        b: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+        s: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
       }>();
       type Either = Val<
         "UnionEither",
@@ -851,7 +851,7 @@ describe("Val", () => {
         { a: Dollar | Dollar[] }
       >;
       expectTypeOf<VerdictOf<Either>>().toEqualTypeOf<{
-        a: Invalid<"only null can share a field with a Val; declare an Enum">;
+        a: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
       }>();
     });
 
@@ -932,40 +932,46 @@ describe("Val", () => {
       type Yen = Val<"UnionElsewhereYen", { amount: number }>;
       type Mode = Val<"UnionElsewhereMode", "on" | "off">;
       type Money = Enum<"UnionElsewhereMoney", { D: { amount: number }; Y: { amount: number } }>;
-      // @ts-expect-error only null can share a field with a Val
+      // @ts-expect-error only null and undefined can share a field with a Val
       type Variants = Enum<"UnionVariants", { A: { m: Dollar | Yen }; B: { n: number } }>;
       type Shared = Enum<
         "UnionShared",
         { A: { a: number }; B: { b: number } },
-        // @ts-expect-error only null can share a field with a Val
+        // @ts-expect-error only null and undefined can share a field with a Val
         { m: Dollar | string }
       >;
-      // @ts-expect-error only null can share a field with a Val
+      // @ts-expect-error only null and undefined can share a field with a Val
       type Shape = Trait<"UnionShape", { m: Mode | "none" }>;
-      // @ts-expect-error only null can share a field with a Val
+      // @ts-expect-error only null and undefined can share a field with a Val
       type Wallet = Val<"UnionWallet", { money: Dollar | Yen | undefined; m: Money | null }>;
       expectTypeOf<VerdictOf<Variants>>().toEqualTypeOf<
-        true | { m: Invalid<"only null can share a field with a Val; declare an Enum">; _tag: "A" }
+        | true
+        | {
+            m: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+            _tag: "A";
+          }
       >();
       expectTypeOf<VerdictOf<Shared>>().toEqualTypeOf<
         | {
             a: number;
-            m: Invalid<"only null can share a field with a Val; declare an Enum">;
+            m: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
             _tag: "A";
           }
         | {
             b: number;
-            m: Invalid<"only null can share a field with a Val; declare an Enum">;
+            m: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
             _tag: "B";
           }
       >();
       expectTypeOf<TraitVerdictOf<Shape>>().toEqualTypeOf<{
         readonly UnionShape: {
-          m: Invalid<"only null can share a field with a Val; declare an Enum">;
+          m: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
         };
       }>();
       expectTypeOf<VerdictOf<Wallet>>().toEqualTypeOf<{
-        money: Invalid<"only null can share a field with a Val; declare an Enum"> | undefined;
+        money:
+          | Invalid<"only null and undefined can share a field with a Val; declare an Enum">
+          | undefined;
         m: Money | null;
       }>();
     });

@@ -1043,7 +1043,7 @@ describe("nesting", () => {
     // @ts-expect-error beside a Val, it gets the message about a Val
     type Stall = Val<"Stall", { owner: Impl<Greetable> | Plain }>;
     expectTypeOf<ValVerdictOf<Stall>>().toEqualTypeOf<{
-      owner: Invalid<"only null can share a field with a Val; declare an Enum">;
+      owner: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
     }>();
     expectTypeOf<Shelf | Seat | Row | Boxed>().not.toBeNever();
   });
