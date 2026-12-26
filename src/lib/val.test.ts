@@ -3712,6 +3712,56 @@ describe("building", () => {
         expectTypeOf<Parameters<typeof side.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
       });
 
+      test("a payload that references itself without `Rec` is compared at every depth", () => {
+        interface Node {
+          readonly v: 1;
+          readonly next: Node | null;
+          readonly kids: readonly Node[];
+        }
+        const list = Val.companion<Val<"SealNode", Node>>();
+        type OnList<P> = Parameters<typeof list.implSeal<[P], unknown>>[0];
+        list.implSeal((node, seal) => seal(node));
+        list.implSeal((node: Node, seal) => seal(node));
+        interface Noted {
+          readonly v: 1;
+          readonly next: Noted | null;
+          readonly kids: readonly Noted[];
+          readonly note?: string;
+        }
+        expectTypeOf<OnList<Noted>>().toExtend<Refused>();
+        // `Node` and `Noted` are assignable to each other, and only `Noted` has `note`.
+        type Under<T> = { v: 1; next: T | null; kids: readonly Node[] };
+        list.implSeal((node: Under<Under<Under<Node>>>, seal) => seal(node));
+        expectTypeOf<OnList<Under<Under<Under<Noted>>>>>().toExtend<Refused>();
+
+        // `Mark` fits the payload at the root and one level down. Below that, the payload has no `z`.
+        type Optional = number | undefined;
+        type Mark = { v: 1; z: Optional; r: readonly [Mark] | readonly [{ v: 1 }] | null };
+        type Inner = { v: 1; z: Optional; r: [{ v: 1 }] | null };
+        type Marked = Val<"SealMark", { v: 1; z: Optional; r: [Inner] | [{ v: 1 }] | null }>;
+        const marked = Val.companion<Marked>();
+        expectTypeOf<Parameters<typeof marked.implSeal<[Mark], unknown>>[0]>().toExtend<Refused>();
+      });
+
+      test("the comparison stops at a Val, even one whose payload grows at each level", () => {
+        interface Grow<T> {
+          readonly t: T;
+          readonly next: Grow<readonly T[]> | null;
+        }
+        type Growing = Val<"SealGrowing", Grow<1>>;
+        const holder = Val.companion<Val<"SealHolder", { g: Growing }>>();
+        holder.implSeal((h: { g: Growing }, seal) => seal(h));
+      });
+
+      test("deeply nested arrays are compared down to their elements", () => {
+        type List<T> = readonly T[];
+        type Deep<T> = { r: List<List<List<List<List<T>>>>> };
+        const deep = Val.companion<Val<"SealDeep", { r: { a: 1 }[][][][][] }>>();
+        deep.implSeal((d: Deep<{ a: 1 }>, seal) => seal(d));
+        type Extra = Deep<{ a: 1; z?: 1 }>;
+        expectTypeOf<Parameters<typeof deep.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
+      });
+
       test("a tuple's elements are compared position by position", () => {
         type Element = { a: 1; b: 1 | undefined };
         const pair = Val.companion<Val<"SealPair", [{ a: 1 }, Element]>>();
