@@ -38,10 +38,10 @@ Val that holds an object payload.
 `option` takes one of the options below as its type argument, or several joined with `|`, as in
 `.option<Private<"seal"> | Unpatchable<"id">>()`.
 
-| Option           | Description                                                                                                                                              |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, the name of a member that an earlier `.impl` or `.implAssoc` registered, or a union of them |
-| `Unpatchable<K>` | makes keys `K` read-only in the companion's `patch`, and in the `patch` that later steps receive                                                         |
+| Option           | Description                                                                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, the name of a member registered with `.impl` or `.implAssoc`, or a union of them |
+| `Unpatchable<K>` | makes keys `K` read-only in the companion's `patch`, and in the `patch` that later steps receive                                              |
 
 ## Val Companion
 
