@@ -144,10 +144,10 @@ describe("what the rule finds", () => {
     ]);
   });
 
-  test("reads the members registered on both sides of an option step", async () => {
+  test("reads the members registered after an option step", async () => {
     expect(await lint("options")).toEqual([
-      { rule: UnusedMember, at: "options.ts:13:50" },
-      { rule: UnusedMember, at: "options.ts:21:48" },
+      { rule: UnusedMember, at: "options.ts:14:50" },
+      { rule: UnusedMember, at: "options.ts:22:48" },
       { rule: UnusedMember, at: "options.ts:32:29" },
       // A held builder is a companion under a second name.
       { rule: CompanionMismatch, at: "options.ts:36:7" },

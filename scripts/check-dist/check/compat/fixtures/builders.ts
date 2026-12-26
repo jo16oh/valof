@@ -108,11 +108,21 @@ export const satisfied = ((b) =>
 }>;
 export const PetSatisfied = Val.companion<Pet>().use(satisfied).build();
 export const petOption = Val.companion<Pet>().option<Private<"seal"> | Unpatchable<"name">>();
+// `build` waits for the steps that register the hidden members.
+export const petPending = Val.companion<Pet>().option<Private<"lower">>();
+export const PetPending = petPending
+  .impl(() => ({ lower: (self) => self.name.toLowerCase() }))
+  .build();
+export const variantPending = enumStart.Circle.option<Private<"area">>();
+export const enumPending = enumStart.option<Private<"two">>();
 export const petRestricted = Val.companion<Pet>().use(restricted);
 export const PetRestricted = petRestricted.build();
 export const scoresOption = Val.Record.companion<Scores>().option<Private<"create">>();
 export const variantOption = enumStart.Circle.option<Private<"create"> | Unpatchable<"r">>();
-export const enumOption = variantOption.use(greets).option<Private<"seal"> | Unpatchable<"name">>();
+export const enumOption = enumStart
+  .option<Private<"seal"> | Unpatchable<"name">>()
+  .Circle.option<Private<"create"> | Unpatchable<"r">>()
+  .use(greets);
 export const Restricted = enumOption.build();
 export const petNoseal = Val.companion<Pet>().use((b) =>
   b.implCreate.noseal(() => ({ name: "Tama" })),
