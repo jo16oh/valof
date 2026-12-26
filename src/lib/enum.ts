@@ -8,7 +8,7 @@ import type {
   VariantName,
 } from "./keys.ts";
 import * as Enum from "./namespace/enum.ts";
-import type { Additions, CreatedBy, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
+import type { Additions, CreatedBy, NamesIn, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
 import type {
   AnyImpl,
   AnyTrait,
@@ -43,7 +43,6 @@ import {
   type CompanionMembers,
   type Complete,
   type HiddenBy,
-  type Hideable,
   type Own,
   type Shown,
   type Checked,
@@ -70,6 +69,7 @@ import {
   type Takes,
   type UnpatchablePhantom,
   type UnpatchableKeys,
+  type First,
   type Unregistered,
   type Unhidden,
   type Unsealed,
@@ -612,6 +612,16 @@ type UnhideableOn<E extends AnyEnum, N extends keyof VariantsOf<E>> =
   | "seal"
   | Promised<VariantOf<E, N>>;
 
+/** The options a plugin that registers `Names` may add to the enum. */
+type AllowedEnumOption<E extends AnyEnum, Names> =
+  | Private<Exclude<"seal" | "create" | "fromRaw" | (Names & string), UnhideableOnEnum<E>>>
+  | UnpatchablePhantom<AnyKey<E>>;
+
+/** The options a plugin that registers `Names` may add to variant `N`. */
+type AllowedOptionOn<E extends AnyEnum, N extends keyof VariantsOf<E>, Names> =
+  | Private<Exclude<"create" | "fromRaw" | (Names & string), UnhideableOn<E, N>>>
+  | UnpatchablePhantom<keyof SeedFor<E, N> & string>;
+
 type OptionsOf<X, N> =
   X extends VariantOption<N & string, unknown> ? X[typeof VariantOptionKey] : never;
 
@@ -905,6 +915,9 @@ type VariantTaken<VM, N extends string> = {
   [S in keyof VariantStep]: At<VM, N, S> extends undefined ? never : VariantStep[S];
 }[keyof VariantStep];
 
+/** The steps any of the variants `N` has taken. */
+export type VariantsTaken<VM, N> = N extends string ? VariantTaken<VM, N> : never;
+
 /** Each step, under the name the builder's state records it by. */
 interface VariantStep {
   seal: "implSeal";
@@ -1060,17 +1073,20 @@ export type VariantSteps<
           VariantNames<VM, N> | Wired | Promised<VariantOf<E, N>, B["traits"]>,
           TraitsOf<VariantOf<E, N>>,
           PluginSeal<VariantSealImpl<E, N>, B["seal"]>,
-          OptionOn<E, N> & Hideable<B["options"], UnhideableOn<E, N>>
+          AllowedOptionOn<E, N, NamesIn<B>>
         >
       >,
   ) => EnumBuilder<E, [...O, VariantOption<N, B["options"]>], VM & VariantAdded<N, B>, M, N>;
   /**
-   * Adds `Private` or `Unpatchable` to this variant alone. The enum's `option` covers every
-   * variant. See `Val`'s `option`.
+   * Adds `Private` or `Unpatchable` to this variant alone. Write it first among the variant's steps.
+   * The enum's `option` covers every variant. See `Val`'s `option`.
    */
-  option: <X extends OptionOn<E, N> & Hideable<X, UnhideableOn<E, N>> = never>(
-    ...none: NoOption<X>
-  ) => EnumBuilder<E, [...O, VariantOption<N, X>], VM, M, N>;
+  option: First<
+    S,
+    <X extends OptionOn<E, N> = never>(
+      ...none: NoOption<X, UnhideableOn<E, N>>
+    ) => EnumBuilder<E, [...O, VariantOption<N, X>], VM, M, N>
+  >;
 } & ("members" extends S
   ? unknown
   : ("implSeal" extends S
@@ -1132,10 +1148,10 @@ type UnionTakes<E extends AnyEnum, Tr extends AnyTrait, M, Ok> =
  *
  * Inferred, not written: it is exported so your own declarations can name it.
  *
- * `.tag` comes first if the enum has a custom tag key. Each variant's steps come next, under its
- * name, written together. Once another variant's step follows, the steps of the variant before it
- * are removed from the chain. Then the enum's: `impl`, `implTrait` and `implAssoc`. The first
- * of the enum's steps removes the variants' steps from the chain.
+ * `.tag` comes first if the enum has a custom tag key, and the enum's `option` comes next. Each
+ * variant's steps follow, under its name, written together. Once another variant's step follows, the
+ * steps of the variant before it are removed from the chain. Then the enum's: `impl`, `implTrait` and
+ * `implAssoc`. The first of these removes the variants' steps from the chain.
  */
 // The variants come before the enum because the enum's steps receive `seal`, whose return type is
 // known once the variants' seals are.
@@ -1158,15 +1174,18 @@ export type EnumBuilder<
    */
   build: Build<EnumMissing<E, O, VM, M, A>, EnumCompanion<E, O, VM, M, A>>;
   /**
-   * Adds `Private` or `Unpatchable`. Write it anywhere in the chain, any number of times. See
+   * Adds `Private` or `Unpatchable`. Write it before the variants' steps, any number of times. See
    * `Val`'s `option`.
    *
    * It also covers every variant, except that a member's name in `Private` hides the enum's own
    * member alone. For one variant, write `.Circle.option<…>()`.
    */
-  option: <X extends EnumOption<E> & Hideable<X, UnhideableOnEnum<E>> = never>(
-    ...none: NoOption<X>
-  ) => EnumBuilder<E, [...O, X], VM, M, L, D, A>;
+  option: First<
+    L | D,
+    <X extends EnumOption<E> = never>(
+      ...none: NoOption<X, UnhideableOnEnum<E>>
+    ) => EnumBuilder<E, [...O, X], VM, M, L, D, A>
+  >;
 } & ([D] extends [never]
   ? {
       readonly [
@@ -1209,7 +1228,8 @@ export type EnumBuilder<
     ) => EnumBuilder<E, O, VM, M, L, D | "members", A & Own<G, AssocMembers>>;
     /**
      * Applies a plugin to the enum. See `Val`'s `use`. A plugin that registers a seal or `create` is
-     * applied to a variant, as in `.Circle.use(…)`.
+     * applied to a variant, as in `.Circle.use(…)`. One that adds `Unpatchable` comes before the
+     * variants' members too.
      */
     use: <B extends Additions>(
       plugin: Plugin<EnumState<E, VM>, B> &
@@ -1225,7 +1245,8 @@ export type EnumBuilder<
             | Unimplemented<DeclaredTraits<E>, B["traits"]>,
             TraitNames<DeclaredTraits<E>>,
             Ungated<B["steps"]>,
-            EnumOption<E> & Hideable<B["options"], UnhideableOnEnum<E>>
+            AllowedEnumOption<E, NamesIn<B>>,
+            D | VariantsTaken<VM, keyof VariantsOf<E>>
           >
         >,
     ) => EnumBuilder<

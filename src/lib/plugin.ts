@@ -20,6 +20,7 @@ import type {
   Collection,
   Complete,
   Drafts,
+  First,
   Grown,
   Invalid,
   ListedKeys,
@@ -37,6 +38,7 @@ import type {
   Sync,
   UnpatchableKeys,
   UnpatchablePhantom,
+  Unhidden,
   Unsealed,
   Validate,
   Without,
@@ -348,7 +350,10 @@ export interface CompanionBuilder<
     S,
     Put<
       A,
-      { members: A["members"] & Own<M, PluginMembers<S["val"]>>; steps: A["steps"] | "members" }
+      {
+        members: A["members"] & Own<M, PluginMembers<S["val"]>>;
+        steps: A["steps"] | "members";
+      }
     >
   >;
   /** Implements a trait the Val declares. */
@@ -375,20 +380,26 @@ export interface CompanionBuilder<
     ) => Grown<NamesIn<A>, M> & LooseArity<M> & ThisType<undefined>,
   ) => CompanionBuilder<
     S,
-    Put<A, { assoc: A["assoc"] & Own<M, Record<string, unknown>>; steps: A["steps"] | "members" }>
+    Put<
+      A,
+      {
+        assoc: A["assoc"] & Own<M, Record<string, unknown>>;
+        steps: A["steps"] | "members";
+      }
+    >
   >;
   /**
-   * Adds `Private` or `Unpatchable` to the companion. `Private` takes a member's name only after the
-   * step that registers the member. `use` checks the keys of `Unpatchable`.
+   * Adds `Private` or `Unpatchable` to the companion. Write it first in the plugin. Only the
+   * plugin's own steps count for this order. `Private` takes the name of a member that the plugin
+   * registers. `use` checks the names, and the keys of `Unpatchable`.
    */
-  option: <
-    X extends
-      | Private<"seal" | "create" | "fromRaw" | (NamesIn<A> & string)>
-      | UnpatchablePhantom<string> = never,
-  >(
-    ...none: NoOption<X>
-  ) => CompanionBuilder<S, Put<A, { options: A["options"] | X }>>;
-  /** Applies another plugin. */
+  option: First<
+    A["steps"],
+    <X extends PluginOption<string> = never>(
+      ...none: NoOption<X, Unhidden>
+    ) => CompanionBuilder<S, Put<A, { options: A["options"] | X }>>
+  >;
+  /** Applies another plugin. One that adds `Unpatchable` comes before the members. */
   use: <B extends Additions>(
     plugin: Plugin<
       StateOf<
@@ -407,7 +418,7 @@ export interface CompanionBuilder<
       >,
       B
     > &
-      NoInfer<Pluggable<B, A["steps"], NamesIn<A>, unknown, unknown, unknown>>,
+      NoInfer<Pluggable<B, A["steps"], NamesIn<A>, unknown, unknown, PluginOption<NamesIn<B>>>>,
   ) => CompanionBuilder<
     S,
     {
@@ -431,10 +442,16 @@ export type Clashing<Added, Names> = string extends Added ? never : Added & Name
 // What the plugin registered, or what was there before it.
 export type Or<New, Old> = [New] extends [undefined] ? Old : New;
 
+// The options a plugin that registers `Names` adds.
+export type PluginOption<Names> =
+  | Private<"seal" | "create" | "fromRaw" | (Names & string)>
+  | UnpatchablePhantom<string>;
+
 // Whether a builder accepts a plugin, as `unknown` or the reason it does not. `Before` holds the
 // steps already taken, `Names` the names a member cannot take, `Declared` the traits the type
 // declares, `Seal` the result of the builder's own check on the plugin's seal, and `Option` the
-// options the builder takes.
+// options the builder takes. `Reached` holds the steps whose `patch` the plugin's `Unpatchable`
+// would have to restrict.
 // `steps` is `unknown` until `B` is inferred. Any other result at that point keeps TypeScript from
 // inferring the type parameter of a generic plugin.
 export type Pluggable<
@@ -444,6 +461,7 @@ export type Pluggable<
   Declared,
   Seal,
   Option,
+  Reached = Before,
 > = unknown extends B["steps"]
   ? unknown
   : ["implSeal" extends B["steps"] ? Before : never] extends [never]
@@ -451,12 +469,20 @@ export type Pluggable<
       ? [Clashing<NamesIn<B>, Names>] extends [never]
         ? [B["traits"]] extends [Declared]
           ? [B["options"]] extends [Option]
-            ? Seal
-            : Invalid<"an option this plugin adds lists a key the type does not have, or a member that cannot be hidden">
+            ? Seal & Unreached<B, Reached>
+            : Invalid<"an option this plugin adds lists a key the type does not have, or a name that the plugin does not register or cannot hide">
           : Invalid<"the type does not declare a trait this plugin implements">
         : Invalid<"a name this plugin adds is taken, or reserved by the library">
       : Invalid<"a plugin that registers `create` comes before the members, and `create` comes once">
     : Invalid<"a plugin that registers the seal comes first, and the seal comes once">;
+
+// Whether the plugin's `Unpatchable` comes before every member, given the steps `Reached`. Apart from
+// `Pluggable`, inside which this check makes each builder differ from its own declaration.
+export type Unreached<B extends Additions, Reached> = [
+  "members" extends Reached ? UnpatchableKeys<B["options"]> : never,
+] extends [never]
+  ? unknown
+  : Invalid<"a plugin that adds `Unpatchable` comes before the members">;
 
 // A registered `create` as `CompanionBuilderState` holds it.
 export type CreatedBy<N, V, R, Kind extends CompanionBuilderState["kind"]> = [N] extends [undefined]
