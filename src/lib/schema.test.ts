@@ -146,6 +146,22 @@ describe("schema's seal", () => {
     expect(() => Id.seal("x")).toThrow(new TypeError("the schema must be synchronous"));
     expect(() => Id.fromRaw("x")).toThrow(new TypeError("the schema must be synchronous"));
   });
+
+  test("takes a result whose `then` is not a function", () => {
+    const Sync: StandardSchema<string, string> = {
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        // oxlint-disable-next-line unicorn/no-thenable -- the case under test
+        validate: (value) => ({ value, then: undefined }),
+      },
+    };
+    type Id = Val<"SyncId", string>;
+    const Id = Val.companion<Id>().use(schema(Sync)).build();
+
+    expect(Id.seal("x")).toEqual({ value: "x" });
+    expect(Id.fromRaw("x")).toEqual({ value: "x" });
+  });
 });
 
 describe("schema's fromRaw", () => {
@@ -387,6 +403,7 @@ describe("schema on a record", () => {
 
   test("takes a schema whose output holds the key Val's keys, and no other", () => {
     type Id = Val<"Id", string>;
+    type Other = Val<"OtherId", string>;
     type Ranks = Val.Record<"Ranks", { [key: Id]: number }>;
     const ranks = Val.Record.companion<Ranks>();
     const typed = <O>() => outputs({ a: 1 }) as StandardSchema<Record<string, number>, O>;
@@ -406,8 +423,15 @@ describe("schema on a record", () => {
     ranks.use(schema(typed<{}>()));
     // @ts-expect-error -- the values are strings
     ranks.use(schema(typed<Record<Id, string>>()));
+    // @ts-expect-error -- the input is keyed by another Val
+    ranks.use(schema(outputs({}) as StandardSchema<Record<Other, number>, Record<Id, number>>));
     // @ts-expect-error -- the input takes one key
     ranks.use(schema(outputs({ a: 1 }) as StandardSchema<{ a: number }, Record<Id, number>>));
+    // @ts-expect-error -- nor may that key be optional
+    ranks.use(schema(outputs({ a: 1 }) as StandardSchema<{ a?: number }, Record<Id, number>>));
+    type Mixed = Record<Id, number> & Record<`x-${string}`, string>;
+    // @ts-expect-error -- an `Id` can start with `x-`, where the input takes a string
+    ranks.use(schema(outputs({}) as StandardSchema<Mixed, Record<Id, number>>));
   });
 
   test("takes a schema whose output holds keys that match the pattern, and no other", () => {
@@ -428,14 +452,36 @@ describe("schema on a record", () => {
     // A numeric key is a string at run time.
     type Counts = Val.Record<"SchemaCounts", { [key: `${number}`]: number }>;
     Val.Record.companion<Counts>().use(schema(typed<Record<number, number>>()));
+    Val.Record.companion<Counts>().use(schema(outputs<Record<number, number>>({})));
     // @ts-expect-error -- the output's keys are any strings
     headers.use(schema(typed<Record<string, number>>()));
     // @ts-expect-error -- `z` does not match the pattern
     headers.use(schema(typed<{ z: number }>()));
     // @ts-expect-error -- a numeric key does not match `x-`
     headers.use(schema(typed<Record<number, number>>()));
+    const reads = <I>() => outputs({}) as StandardSchema<I, Fields>;
+    // An input that declares no key takes any keys.
+    headers.use(schema(reads<unknown>()));
+    headers.use(schema(reads<object>()));
+    // One member of a union takes the record.
+    headers.use(schema(reads<Fields | Record<`y-${string}`, number>>()));
     // @ts-expect-error -- the input takes other keys
-    headers.use(schema(outputs({}) as StandardSchema<Record<`y-${string}`, string>, Fields>));
+    headers.use(schema(reads<Record<`y-${string}`, number>>()));
+    // @ts-expect-error -- one member takes other keys, and the other takes other values
+    headers.use(schema(reads<Record<`y-${string}`, number> | Record<`x-${string}`, string>>()));
+  });
+
+  test("takes a schema whose input holds every pattern of the record", () => {
+    type Both = { [key: `x-${string}`]: number; [key: `y-${string}`]: number };
+    type Pairs = Val.Record<"SchemaPairs", Both>;
+    const pairs = Val.Record.companion<Pairs>();
+    const reads = <I>() => outputs({}) as StandardSchema<I, Both>;
+
+    pairs.use(schema(reads<Both>()));
+    // @ts-expect-error -- the input takes one of the patterns
+    pairs.use(schema(reads<Record<`x-${string}`, number>>()));
+    // @ts-expect-error -- no member of the union takes both
+    pairs.use(schema(reads<Record<`x-${string}`, number> | Record<`y-${string}`, number>>()));
   });
 });
 
