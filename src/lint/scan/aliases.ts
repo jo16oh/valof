@@ -59,8 +59,8 @@ export type BrandClaim = Val<
   "BrandClaim",
   {
     at: Position;
-    /** The name `Val` was written under here, resolved against the file's imports by the rule. */
-    typeName: string;
+    /** What claims the brand, as the exporting module names it: `Val`, `Trait` or `Enum`. */
+    owner: string;
     brand: string;
     alias: string;
   }
@@ -99,20 +99,33 @@ export const Aliases = Val.companion<Aliases>()
   }))
   .build();
 
-/**
- * The name a type reference is written under, or `undefined` when it is not a plain one.
- * `valof.Val<…>` gives `Val` too. The caller resolves it against the file's import aliases, to
- * tell `Val` apart from another binding of that name.
- */
-function valName(typeName: Node, bound: Bindings): string | undefined {
-  if (typeName.type === "Identifier") return typeName.name;
+/** The name in a type reference, before and after the imports are resolved. */
+type ReferenceName = Val<
+  "ReferenceName",
+  {
+    /** The name as written, without the namespace: `V` for a renamed `Val`. */
+    name: string;
+    /** The name the exporting module uses: `Val`, for `V<…>` and `valof.Val<…>`. */
+    original: string;
+  }
+>;
+const ReferenceName = Val.companion<ReferenceName>().build();
+
+/** The name a type reference is written under, or `undefined` when it is not a plain one. */
+function referenceName(typeName: Node, bound: Bindings): ReferenceName | undefined {
+  if (typeName.type === "Identifier") {
+    const { name } = typeName;
+    return ReferenceName.seal({ name, original: Bindings.originalName(bound, name) });
+  }
   if (typeName.type !== "TSQualifiedName") return undefined;
   const { left, right } = typeName;
   const record = Bindings.recordValOf(bound, typeName);
-  if (record !== undefined) return record;
+  if (record !== undefined) return ReferenceName.seal({ name: record, original: "Val" });
   if (left.type !== "Identifier" || !Bindings.hasNamespace(bound, left.name)) return undefined;
-  // Qualified by a namespace import, so the name is already the exporting module's own.
-  return right.type === "Identifier" ? right.name : undefined;
+  if (right.type !== "Identifier") return undefined;
+
+  // Qualified by a namespace import, so an import that binds the same name locally is another type.
+  return ReferenceName.seal({ name: right.name, original: right.name });
 }
 
 /** The body of {@link Aliases.fromProgram}. */
@@ -130,7 +143,7 @@ function valAliases(program: Node, file: FilePath, bound: Bindings, lines: Lines
     const annotation = unparenthesized(node.typeAnnotation);
     if (id.type !== "Identifier" || annotation?.type !== "TSTypeReference") continue;
     const { typeName } = annotation;
-    const named = valName(typeName, bound);
+    const named = referenceName(typeName, bound);
     if (named === undefined) continue;
     const params = typeParams(annotation.typeArguments);
 
@@ -142,14 +155,14 @@ function valAliases(program: Node, file: FilePath, bound: Bindings, lines: Lines
           at: Lines.at(lines, id.start),
           alias: id.name,
           ref: Bindings.refOf(bound, file, id.name, undefined),
-          target: named,
-          targetRef: Bindings.refOf(bound, file, named, qualifierOf(typeName)),
+          target: named.name,
+          targetRef: Bindings.refOf(bound, file, named.name, qualifierOf(typeName)),
         }),
       );
       continue;
     }
 
-    const kind = Bindings.originalName(bound, named);
+    const kind = named.original;
     const declared = { file, alias: id.name, ref: Bindings.refOf(bound, file, id.name, undefined) };
     if (kind === "Val") {
       readonlyWritten.push(...readonlyIn(params[1], lines));
@@ -174,7 +187,7 @@ function valAliases(program: Node, file: FilePath, bound: Bindings, lines: Lines
     brands.push(
       BrandClaim.seal({
         at: Lines.at(lines, id.start),
-        typeName: named,
+        owner: kind,
         brand: literal.value,
         alias: id.name,
       }),
@@ -229,13 +242,13 @@ function variantNames(
     if (inside.type === "TSIntersectionType")
       return inside.types.every((part) => visit(part, seen));
     if (inside.type === "TSTypeReference") {
-      const named = valName(inside.typeName, bound);
+      const named = referenceName(inside.typeName, bound);
       if (!named) return false;
       // The tag's name arrives as a marker, which declares no variant of its own.
-      if (Bindings.originalName(bound, named) === "Tag") return true;
-      const alias = aliases.get(named);
-      if (!alias || seen.has(named)) return false;
-      return visit(alias, new Set(seen).add(named));
+      if (named.original === "Tag") return true;
+      const alias = aliases.get(named.name);
+      if (!alias || seen.has(named.name)) return false;
+      return visit(alias, new Set(seen).add(named.name));
     }
     if (inside.type !== "TSTypeLiteral" || found) return false;
     const names: string[] = [];

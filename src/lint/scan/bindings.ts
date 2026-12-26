@@ -78,17 +78,23 @@ export const Bindings = Val.companion<Bindings>()
     /** Whether a local holds a record's builder. */
     holdsRecord: (bound, local: string) => own(bound.builders, local) === "Val.Record",
     /**
-     * The local name of `Val` in a type name `Val.Record`, which declares a Val. `undefined` for any
-     * other type name.
+     * The name of `Val` in a type name `Val.Record`, which declares a Val, with or without a
+     * namespace import before it. `undefined` for any other type name.
      */
     recordValOf: (bound, typeName: Node): string | undefined => {
       if (typeName.type !== "TSQualifiedName") return undefined;
       const { left: val, right } = typeName;
-      return val.type === "Identifier" &&
-        right.type === "Identifier" &&
-        right.name === "Record" &&
-        ImportMap.nameOf(bound.imported, val.name) === "Val"
-        ? val.name
+      if (right.type !== "Identifier" || right.name !== "Record") return undefined;
+      if (val.type === "Identifier") {
+        return ImportMap.nameOf(bound.imported, val.name) === "Val" ? val.name : undefined;
+      }
+
+      return val.type === "TSQualifiedName" &&
+        val.left.type === "Identifier" &&
+        Object.hasOwn(bound.namespaces, val.left.name) &&
+        val.right.type === "Identifier" &&
+        val.right.name === "Val"
+        ? "Val"
         : undefined;
     },
     /** The name the exporting module uses, or the local one when it was not imported. */
