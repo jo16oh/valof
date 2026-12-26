@@ -42,6 +42,7 @@ import {
   type CompanionMembers,
   type Complete,
   type HiddenBy,
+  type Hideable,
   type Own,
   type Shown,
   type Checked,
@@ -585,7 +586,7 @@ type UnhideableOnEnum<E extends AnyEnum> =
   | Unhidden
   | "match"
   | Exclude<keyof VariantsOf<E>, "seal" | "create">
-  | Promised<E>;
+  | MemberNames<Declared<E>["traits"]>;
 
 /** What one variant's `option` takes. */
 type OptionOn<E extends AnyEnum, N extends keyof VariantsOf<E>> =
@@ -991,8 +992,8 @@ export type VariantSteps<
    * Adds `Private` or `Unpatchable` to this variant alone. The enum's `option` covers every
    * variant. See `Val`'s `option`.
    */
-  option: <X extends OptionOn<E, N> = never>(
-    ...none: NoOption<X, UnhideableOn<E, N>>
+  option: <X extends OptionOn<E, N> & Hideable<X, UnhideableOn<E, N>> = never>(
+    ...none: NoOption<X>
   ) => EnumBuilder<E, [...O, VariantOption<N, X>], VM, M, N>;
 } & ("members" extends S
   ? unknown
@@ -1087,8 +1088,8 @@ export type EnumBuilder<
    * It also covers every variant, except that a member's name in `Private` hides the enum's own
    * member alone. For one variant, write `.Circle.option<…>()`.
    */
-  option: <X extends EnumOption<E> = never>(
-    ...none: NoOption<X, UnhideableOnEnum<E>>
+  option: <X extends EnumOption<E> & Hideable<X, UnhideableOnEnum<E>> = never>(
+    ...none: NoOption<X>
   ) => EnumBuilder<E, [...O, X], VM, M, L, D, A>;
 } & ([D] extends [never]
   ? {
