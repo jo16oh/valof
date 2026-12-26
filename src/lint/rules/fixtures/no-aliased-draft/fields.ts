@@ -19,8 +19,47 @@ Order.patch(order, (d) => {
     audit(d);
   }
   inner(1);
+  function log(d: number) {
+    audit(d);
+  }
+  log(d.total);
   const shape = { d: 1 };
   shape.d = 2;
 });
+Order.patch(order, (d) => {
+  function byDefault(n: number, d = 1) {
+    audit(n, d);
+  }
+  function byRest(...d: number[]) {
+    audit(d.length, d);
+  }
+  function byKey({ d }: { d: number }) {
+    audit(d);
+  }
+  function byRenamedKey({ n: d = 1 }: { n?: number }) {
+    audit(d);
+  }
+  function byObjectRest({ n, ...d }: { n: number; m: number }) {
+    audit(n, d);
+  }
+  function byNestedElement([, [d]]: [number, [number]]) {
+    audit(d);
+  }
+  byDefault(1, d.total);
+  byRest(d.total);
+  byKey({ d: d.total });
+  byRenamedKey({ n: d.total });
+  byObjectRest({ n: d.total, m: 1 });
+  byNestedElement([1, [d.total]]);
+});
+Order.patch(order, (d) => {
+  {
+    audit(d);
+    function d() {}
+  }
+  [1].forEach(function d() {
+    audit(d);
+  });
+});
 
-declare function audit(n: number): void;
+declare function audit(...values: unknown[]): void;
