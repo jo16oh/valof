@@ -1099,7 +1099,10 @@ type NonFn = Primitive | undefined | readonly unknown[] | Record<string, unknown
  * derivation with different rules deserves its own name, and can seal inside it. Use `.implSeal` /
  * `.implCreate`.
  */
-export type Wired = "patch" | "seal" | "create" | "dyn";
+export type Wired = "seal" | "create" | Unhidden;
+
+/** The names among {@link Wired} that `Private` cannot hide. */
+export type Unhidden = "patch" | "dyn";
 
 /** The names every `.impl` rejects. */
 type Rejected = Partial<Record<Wired, never>>;
@@ -1412,23 +1415,39 @@ export type Unpatchable<K extends string> = [K] extends [infer X]
     : UnpatchablePhantom<K>
   : never;
 
-// What `option` takes after the steps that registered `Names`. A record has no `seal` to hide and no
-// `patch` to restrict. A trait's member cannot be hidden, because `dyn` calls it.
+// What `option` takes. A record has no `patch` to restrict. `Private` takes any name here:
+// `NoOption` rejects one that no step can register, and `Unregistered` one that no step did.
 // The phantom rather than `Unpatchable`, which is an `Invalid` for a payload with no key.
-type CompanionOption<V extends AnyVal, Names> =
-  | Private<"create" | (Exclude<Names, Promised<V>> & string)>
-  | ([Declared<V>] extends [Collection]
-      ? never
-      : Private<"seal"> | UnpatchablePhantom<keyof SeedOf<V> & string>);
+type CompanionOption<V extends AnyVal> =
+  | Private<string>
+  | ([Declared<V>] extends [Collection] ? never : UnpatchablePhantom<keyof SeedOf<V> & string>);
+
+// The names `Private` cannot hide. A trait's member is one, because `dyn` calls it.
+type Unhideable<V extends AnyVal> =
+  | Unhidden
+  | Promised<V>
+  | ([Declared<V>] extends [Collection] ? "seal" | RecordNames<V> : never);
 
 // `option`'s parameters: none, or the reason the type argument is rejected. A missing argument is
 // `never`, and `any` satisfies every constraint. Options joined with `&` would hide only the names
-// they share, or nothing.
-export type NoOption<X> = [X] extends [never]
+// they share, or nothing. `Kept` holds the names `Private` cannot hide, so a wide `string` is
+// rejected too.
+export type NoOption<X, Kept> = [X] extends [never]
   ? [missing: OneOption]
   : [Joined<X>] extends [never]
-    ? []
+    ? [HiddenBy<X> & Kept] extends [never]
+      ? []
+      : [kept: NotHidden]
     : [joined: OneOption];
+
+type NotHidden =
+  Invalid<'`Private` hides `"seal"`, `"create"` or the name of a member, but not a trait\'s member or another name the library reserves'>;
+
+// Why `build` rejects the chain: one message for each hidden name that no step registered. `At` is
+// `"Circle."` for a name that a variant's `option` hides.
+export type Unregistered<Hidden, Names, At extends string = ""> = Hidden extends Names
+  ? never
+  : `no step registers the member "${At}${Hidden & string}" that \`Private\` hides`;
 
 type OneOption =
   Invalid<'`option` takes one option, as in `.option<Private<"seal">>()`, or several joined with `|`'>;
@@ -1652,16 +1671,19 @@ export type CompanionBuilder<
    * Closes the chain and returns the companion. The builder holds the steps alone: `seal`,
    * `create`, `patch` and the members are the companion's.
    */
-  build: Build<MissingOf<V, T>, Companion<V, T, N, F, O, A>>;
+  build: Build<
+    MissingOf<V, T> | Unregistered<HiddenBy<O[number]>, "seal" | "create" | keyof T | keyof A>,
+    Companion<V, T, N, F, O, A>
+  >;
   /**
    * Adds `Private` or `Unpatchable`. Write it anywhere in the chain, any number of times.
    *
-   * `Private` hides `seal`, `create` or a member from the companion. To hide a member,
-   * write `option` after the step that registers it. `Unpatchable` restricts the companion's
-   * `patch`, and the `patch` that each later step's function receives.
+   * `Private` hides `seal`, `create` or a member from the companion. An earlier or a later step
+   * registers the member. `Unpatchable` restricts the companion's `patch`, and the `patch` that
+   * each later step's function receives.
    */
-  option: <X extends CompanionOption<V, keyof T | keyof A> = never>(
-    ...none: NoOption<X>
+  option: <X extends CompanionOption<V> = never>(
+    ...none: NoOption<X, Unhideable<V>>
   ) => CompanionBuilder<V, N, F, [...O, X], T, D, A>;
 } & ("members" extends D ? unknown : FirstHalf<V, N, F, O, D, A>) & {
     /**
