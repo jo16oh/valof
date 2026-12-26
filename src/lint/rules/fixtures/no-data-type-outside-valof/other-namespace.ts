@@ -1,3 +1,1 @@
-export declare namespace Other {
-  type CompanionBuilderState = unknown;
-}
+export type Other = unknown;

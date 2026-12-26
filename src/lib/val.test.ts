@@ -1507,10 +1507,6 @@ describe("the entry point", () => {
     expectTypeOf<import("./index.ts").Companion<never, never>>();
     // @ts-expect-error nor ValBuilder
     expectTypeOf<import("./index.ts").ValBuilder<never>>();
-    // @ts-expect-error nor CompanionBuilder, which is `Val.CompanionBuilder`
-    expectTypeOf<import("./index.ts").CompanionBuilder<never>>();
-    // @ts-expect-error nor CompanionBuilderState, which is `Val.CompanionBuilderState`
-    expectTypeOf<import("./index.ts").CompanionBuilderState>();
     // @ts-expect-error nor EnumBuilder
     expectTypeOf<import("./index.ts").EnumBuilder<never>>();
     // @ts-expect-error nor EnumCompanion
