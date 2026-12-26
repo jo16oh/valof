@@ -4694,7 +4694,7 @@ describe("building", () => {
       const Account = Val.companion<Account>()
         .option<Private<"seal">>()
         .implSeal((a, seal) => (a.owner ? seal() : undefined))
-        .option<Private<"fromRaw">>()
+        .option<Private<"seal">>()
         .implCreate((owner: string) => ({ id: "a1", owner }))
         .option<Unpatchable<"id">>()
         .build();
