@@ -42,7 +42,7 @@ variants, records and enums. With it, `.use` rejects a type that is not assignab
 // @errors: 2345
 import { CompanionPlugin, Val } from "valof";
 // ---cut---
-const dated = CompanionPlugin.create<{ updatedAt: number }>()((b) =>
+const timestamped = CompanionPlugin.create<{ updatedAt: number }>()((b) =>
   b.impl(() => ({
     isNewerThan: (self, time: number) => self.updatedAt > time,
   })),
@@ -50,7 +50,7 @@ const dated = CompanionPlugin.create<{ updatedAt: number }>()((b) =>
 
 type Post = Val<"Post", { text: string; updatedAt: number }>;
 const Post = Val.companion<Post>()
-  .use(dated)
+  .use(timestamped)
   .impl(() => ({ length: (post) => post.text.length }))
   .build();
 
@@ -59,7 +59,7 @@ Post.isNewerThan(post, 1); // true
 Post.length(post); // 5
 
 type User = Val<"User", { name: string }>;
-Val.companion<User>().use(dated); // type error: a User has no updatedAt
+Val.companion<User>().use(timestamped); // type error: a User has no updatedAt
 ```
 
 A plugin reads the fields it requires, but cannot change them. Required fields are deeply read-only
@@ -169,75 +169,3 @@ For `"record"`, the first type argument describes the entries, as `Record<string
 
 An enum has no `.implSeal` or `.implCreate` of its own. Apply a plugin that registers a seal or
 `create` to each variant.
-
-## Annotate what a step returns
-
-TypeScript usually infers a step's return type. Where you want to annotate a return type that
-depends on the companion the plugin is applied to, such as a `Result` whose value is the Val,
-declare the type parameter `S` on the function passed to `CompanionPlugin.create`.
-`CompanionBuilder<S>` is the type of the builder the function receives, and `S` is its state.
-`S["sealed"]` is what `seal` returns:
-
-```ts
-import { CompanionPlugin, type CompanionBuilder, type CompanionBuilderState } from "valof";
-
-type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
-declare function ok<T>(value: T): Result<T, never>;
-// ---cut---
-const succeeds = CompanionPlugin.create()(
-  <S extends CompanionBuilderState>(b: CompanionBuilder<S>) =>
-    b.implSeal((_value, sealed): Result<S["sealed"], RangeError> => ok(sealed())),
-);
-```
-
-[`CompanionBuilderState`](api.md#plugin-types) lists every key of `S`. A plugin that requires fields
-declares them in the first type argument and on `S`. On `S`, put them under `val` for `.impl`
-members, and also under `readPayload` where `.implSeal` reads them:
-
-```ts
-import { CompanionPlugin, type CompanionBuilder, type CompanionBuilderState } from "valof";
-// ---cut---
-type Named = { name: string };
-const named = CompanionPlugin.create<Named>()(
-  <S extends CompanionBuilderState & { val: Named; readPayload: Named }>(b: CompanionBuilder<S>) =>
-    b.implSeal((value, sealed): S["sealed"] | undefined =>
-      value.name === "" ? undefined : sealed(),
-    ),
-);
-```
-
-## Type a plugin without `CompanionPlugin.create`
-
-`CompanionPlugin` is also the type of a plugin. It takes the same type arguments as
-`CompanionPlugin.create`. Write it after `satisfies`, or as the constraint of a type parameter, in a
-function that takes a plugin:
-
-```ts
-import { type CompanionPlugin, Val } from "valof";
-// ---cut---
-type Named = { name: string };
-const greets = ((b) =>
-  b.impl(() => ({
-    greet: (self) => `Hi, ${self.name}`,
-  }))) satisfies CompanionPlugin<Named>;
-
-const logged = <P extends CompanionPlugin<Named>>(label: string, plugin: P): P => {
-  console.log(`plugin: ${label}`);
-
-  return plugin;
-};
-
-type User = Val<"User", { name: string }>;
-const User = Val.companion<User>().use(logged("greets", greets)).build();
-
-User.greet(User.seal({ name: "Sue" })); // "Hi, Sue"
-```
-
-Without a type argument, `CompanionPlugin` accepts a plugin that applies to every kind.
-
-A function that takes a plugin through such a type parameter, as `logged` does, can return the
-plugin, but cannot pass it to `.use`, because `.use` needs the concrete plugin type to track what
-the plugin adds.
-
-Do not annotate a variable with `CompanionPlugin`, as in `const greets: CompanionPlugin<Named> = …`.
-The annotation drops what the plugin adds, and `.use` rejects the variable.
