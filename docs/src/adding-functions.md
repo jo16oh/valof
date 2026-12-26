@@ -15,41 +15,22 @@ type User = Val<"User", { id: string; name: string; nickname: string | undefined
 
 const User = Val.companion<User>()
   .impl(() => ({
-    displayName(user) {
-      return user.nickname ?? user.name;
-    },
-    // A member referencing `User` itself annotates its return type, to avoid an implicit `any`.
-    formatLabel(user, separator: string): string {
-      return user.id + separator + User.displayName(user);
-    },
+    displayName: (user) => user.nickname ?? user.name,
   }))
-  .build();
-```
-
-`.impl(() => ({ ... }))` adds member functions to the companion. Every `.impl` member takes its Val
-first, so Valof infers that parameter as `User`. You only annotate the parameters that follow it,
-and the return type where a member references `User` itself.
-
-The function passed to `.impl` receives `seal`, `create` where
-[`.implCreate`](custom-constructors.md#generate-fields-with-create) registered one, and `patch` for
-a Val that holds an object payload. It also receives the members that earlier steps registered.
-Write `.impl` again to call them:
-
-```ts
-import { Val } from "valof";
-
-type User = Val<"User", { id: string; name: string; nickname: string | undefined }>;
-// ---cut---
-const User = Val.companion<User>()
-  .impl(() => ({ displayName: (user) => user.nickname ?? user.name }))
   .impl(({ displayName }) => ({
     formatLabel: (user, separator: string) => user.id + separator + displayName(user),
   }))
   .build();
 ```
 
-A member calling what the function receives does not reference `User`, so its return type needs no
-annotation.
+`.impl(() => ({ ... }))` adds member functions to the companion. Every `.impl` member takes its Val
+first, so Valof infers that parameter as `User`. You only annotate the parameters that follow it.
+
+The function passed to `.impl` receives `seal`, `create` where
+[`.implCreate`](custom-constructors.md#generate-fields-with-create) registered one, and `patch` for
+a Val that holds an object payload. It also receives the members that earlier steps registered, as
+the second `.impl` receives `displayName` above. Where a member references `User` itself, such as to
+call another member in the same `.impl`, annotate its return type to avoid an implicit `any`.
 
 The companion exposes `seal` and the members:
 
@@ -59,12 +40,10 @@ import { Val } from "valof";
 type User = Val<"User", { id: string; name: string; nickname: string | undefined }>;
 const User = Val.companion<User>()
   .impl(() => ({
-    displayName(user) {
-      return user.nickname ?? user.name;
-    },
-    formatLabel(user, separator: string): string {
-      return user.id + separator + User.displayName(user);
-    },
+    displayName: (user) => user.nickname ?? user.name,
+  }))
+  .impl(({ displayName }) => ({
+    formatLabel: (user, separator: string) => user.id + separator + displayName(user),
   }))
   .build();
 // ---cut---

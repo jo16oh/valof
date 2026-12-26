@@ -195,6 +195,10 @@ A variant with no steps keeps the default companion. The builder enforces this o
    step, the chain no longer offers any variant's steps.
 4. `.build()` at the end.
 
+The function passed to an enum's `.impl`, `.implTrait` or `.implAssoc` receives `seal` and the
+members that earlier enum steps registered. Because it does not receive `match` or the variants, use
+them through the companion and annotate the member's return type.
+
 ## Check the payload
 
 A variant's `.implSeal` replaces the variant's seal, as
