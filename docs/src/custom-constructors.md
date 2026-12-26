@@ -1,12 +1,16 @@
 # Custom Constructors and Invariants
 
-Without `.implSeal`, a companion's `seal` accepts every payload allowed by the type. When
-construction has rules of its own, replace it with `.implSeal`. Every other constructor passes its
-payload to that seal, so the seal checks every Val the companion builds.
+Without `.implSeal`, a companion's `seal` accepts every payload allowed by the type. When a payload
+must follow rules that the type cannot express, replace it with `.implSeal`. Every other constructor
+passes its payload to that seal, so the seal checks every Val the companion builds.
 
 ## Validate in the seal
 
-Write the checks directly in the seal:
+**A seal should only check the payload, not change it.** To [normalize](#normalize-before-sealing)
+an input or convert it into the payload, add an
+[`.implAssoc`](#define-other-constructors-with-implassoc) member.
+
+For example, this seal only checks that an age is a non-negative integer:
 
 ```ts
 import { Val } from "valof";
@@ -37,7 +41,7 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-A schema library can check a wider input before calling the default seal:[^input]
+A schema library can check the payload before calling the default seal:
 
 ```ts
 import { type } from "arktype";
@@ -46,10 +50,10 @@ import { Val } from "valof";
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal) => {
-    const result = UserSchema["~standard"].validate(input);
+  .implSeal((user, seal) => {
+    const result = UserSchema["~standard"].validate(user);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ?? seal(input as typeof UserSchema.infer);
+    return result.issues ?? seal(user);
   })
   .build();
 
@@ -59,8 +63,8 @@ User.seal({ name: "alice", age: 20 }); // User | readonly StandardSchemaV1.Issue
 `~standard` is the [Standard Schema](https://standardschema.dev) interface, which validation
 libraries implement.
 
-The schema runs on every `patch`, not just the first `seal`. To build the seal from any schema,
-write a helper like the one in [Patterns](patterns.md#schema-libraries).
+The schema runs on every `patch` too, because `patch` calls `seal` with the new payload. To build
+the seal from any schema, write a helper like the one in [Patterns](patterns.md#schema-libraries).
 
 ## Generate fields with `create`
 
@@ -75,11 +79,11 @@ declare function ok<T>(value: T): Result<T>;
 declare function err(message: string): Result<never>;
 
 type Fields = Omit<SeedOf<User>, "id">;
-declare function check(user: SeedOf<User>): Result<User>;
+declare function isValid(user: SeedOf<User>): boolean;
 declare const fields: Fields;
 // ---cut---
 const User = Val.companion<User>()
-  .implSeal((user): Result<User> => check(user))
+  .implSeal((user, seal): Result<User> => (isValid(user) ? ok(seal(user)) : err("invalid user")))
   .implCreate((fields: Fields) => ({ ...fields, id: crypto.randomUUID() }))
   .build();
 
@@ -160,9 +164,9 @@ when another path builds the value, such as `patch` on an object payload.
 
 ## Normalize before sealing
 
-A seal checks and brands a payload, and does not change it. Normalizing builds a different payload,
-so normalize before you call the seal. We recommend an `.implAssoc` member for this, with a name
-such as `fromText`. Let the seal reject a payload that is not normalized:[^revalidate]
+Because a seal does not change the payload, normalize before you call it. We recommend an
+`.implAssoc` member for this, with a name such as `fromText`. Let the seal reject a payload that is
+not normalized:[^revalidate]
 
 ```ts
 import { Val } from "valof";
@@ -296,16 +300,10 @@ includes validation, but preserves its result in a more precise type. In Takuto 
 [parse, don't **(just)** validate](https://speakerdeck.com/twada/growing-reliable-code-php-conference-fukuoka-2025?slide=101).
 The `Interval` type can now represent only valid intervals.
 
-[^input]:
-    Type the parameter `Record<string, unknown>`, so each value read from it is `unknown` until the
-    seal checks it. It cannot be `unknown`, because a seal takes the payload, not a wire format. Nor
-    can it be `object`, because `Object.entries` and `Object.values` type each of its values as
-    `any`.
-
 [^revalidate]:
     When the member also validates the payload, as with a schema that normalizes, the seal validates
     it a second time. To validate it once, the member can brand it with
-    [`Val.of`](utilities.md#valof) or `Val.of.nocopy`, which skip the seal's checks, so you must
+    [`Val.of`](utilities.md#valof) or `Val.of.nocopy`. Both skip the seal's checks, so you must
     ensure that the payload passes all of them. `Val.of.nocopy` also skips the copy, so you must
     also ensure that nothing else mutates the payload or anything inside it (see
     [Avoid a copy with `.nocopy`](immutability.md#avoid-a-copy-with-nocopy)).
