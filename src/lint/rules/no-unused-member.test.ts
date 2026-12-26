@@ -117,6 +117,7 @@ describe("what the rule finds", () => {
         "classed",
         "looped",
         "caught",
+        "switched",
         "ofRest",
       ].map((member) => `Shape.${member} is never read`),
     );

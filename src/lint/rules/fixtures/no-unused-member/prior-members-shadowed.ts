@@ -19,8 +19,10 @@ export const Shape = Val.companion<Shape>()
     classed: () => 1,
     looped: () => 1,
     caught: () => 1,
+    switched: () => 1,
     ofRest: () => 1,
     outside: () => 1,
+    discriminant: () => 1,
     initial: () => 1,
     value: () => 1,
     besideArrow: () => 1,
@@ -70,6 +72,15 @@ export const Shape = Val.companion<Shape>()
         return supplied.caught;
       }
     },
+    viaSwitched: (on: number) => {
+      switch (on) {
+        case 1:
+          const supplied: any = other;
+          return supplied;
+        default:
+          return supplied.switched;
+      }
+    },
   }))
   .implAssoc(({ seal, ...rest }) => ({ viaRest: (rest: Members) => [seal, rest.ofRest] }))
   // The parameter is still read outside the scope that shadows it.
@@ -80,6 +91,15 @@ export const Shape = Val.companion<Shape>()
         void supplied;
       }
       return supplied.outside();
+    },
+    viaDiscriminant: () => {
+      switch (supplied.discriminant()) {
+        case 1:
+          const supplied = other;
+          return supplied;
+        default:
+          return other;
+      }
     },
     viaInitial: () => [
       (one = supplied.initial()) => {
