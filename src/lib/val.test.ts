@@ -4530,6 +4530,14 @@ describe("building", () => {
         expectTypeOf(half.implTrait(Weighed).build).toBeFunction();
       });
 
+      test("a member named after one of `Object.prototype` is missing when the chain does not add it", () => {
+        type Numeric = Trait<"Numeric", { n: number }, { valueOf: (self: Self) => number }>;
+        type Amount = Val<"Amount", { id: string }, Numeric>;
+        expectTypeOf(Val.companion<Amount>().build).toEqualTypeOf<
+          Invalid<'the companion does not implement the trait "Numeric"; add `.implTrait`'>
+        >();
+      });
+
       test("a record that does not list its keys does not implement them", () => {
         type Member = (c: Crate) => string;
         const start = Val.companion<Crate>();
@@ -4542,6 +4550,18 @@ describe("building", () => {
           toWire: (c, sep) => `${c.id}${sep}`,
         }));
         expectTypeOf(weighed.impl(() => pattern).build).toExtend<Invalid<string>>();
+      });
+
+      test("nor does an optional member, whose key is listed", () => {
+        const optional: { heavy?: (c: Crate) => boolean } = {};
+        const start = Val.companion<Crate>().implTrait(Greetable, () => ({
+          toWire: (c, sep) => `${c.id}${sep}`,
+        }));
+        // @ts-expect-error only `.implTrait` may add a trait's member
+        const step = start.impl(() => optional);
+        expectTypeOf(step.build).toEqualTypeOf<
+          Invalid<'the companion does not implement the trait "Weighed"; add `.implTrait`'>
+        >();
       });
 
       test("nor does it hide the ones the chain implements", () => {
