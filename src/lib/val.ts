@@ -1020,8 +1020,12 @@ type Held<D, T, X extends keyof T> = [X] extends [never]
   ? D
   : { [K in Exclude<keyof D, X>]: D[K] } & { readonly [K in X]: T[K] };
 
-/** The draft without the keys `X`, as a plugin's state holds it. */
-export type Without<D, X> = [X] extends [never] ? D : Omit<D, X & string>;
+/** The draft without the keys `X`, as a plugin's state holds it, or `undefined` as it is. */
+export type Without<D, X> = [X] extends [never]
+  ? D
+  : [D] extends [undefined]
+    ? D
+    : Omit<D, X & string>;
 
 type Drafted<T> = T extends AnyVal | ReadonlyArray<unknown> ? T : T extends object ? Draft<T> : T;
 
