@@ -944,7 +944,7 @@ function parameterKeys(fn: Node | undefined): string[] {
   const [parameter] = paramsOf(fn);
   const rest =
     parameter?.type === "ObjectPattern"
-      ? parameter.properties.find((one) => one.type === "RestElement")?.children[0]
+      ? parameter.properties.find((one) => one.type === "RestElement")?.argument
       : parameter;
   const keys = parameter ? patternKeys(parameter) : [];
   if (!fn || rest?.type !== "Identifier") return keys;
@@ -1098,7 +1098,8 @@ function stepState(node: Node, bound: Bindings): { step: string; start: number }
 
 /**
  * Where a `.patch(…, recipe)` call's recipe uses its draft as a value. A field access and a spread
- * are the uses left; a nested function that names its own parameter the same is skipped.
+ * are the uses left. A nested function or block that binds the draft's name to something else is
+ * skipped.
  */
 function draftUses(node: Node): number[] {
   if (node.type !== "CallExpression" || node.callee.type !== "MemberExpression") return [];
@@ -1109,11 +1110,10 @@ function draftUses(node: Node): number[] {
   const name = draft.name;
   const found: number[] = [];
   const walk = (one: Node, parent: Node): void => {
+    if (scopedNames(one).includes(name)) return;
+
     if (one.type === "Identifier" && one.name === name && !reachesField(one, parent)) {
       found.push(one.start);
-    }
-    if (one !== recipe && paramsOf(one).some((p) => p.type === "Identifier" && p.name === name)) {
-      return;
     }
     for (const child of one.children) {
       walk(child, one);
@@ -1177,6 +1177,39 @@ function paramsOf(fn: Node | undefined): readonly Node[] {
     fn?.type === "FunctionDeclaration"
     ? fn.params
     : [];
+}
+
+/**
+ * The names a node binds for everything inside it: a function's parameters, a function expression's
+ * own name, and the functions a block declares.
+ */
+function scopedNames(node: Node): string[] {
+  const own = node.type === "FunctionExpression" && node.id ? [node.id] : [];
+  const declared = node.children.flatMap((one) =>
+    one.type === "FunctionDeclaration" && one.id ? [one.id] : [],
+  );
+
+  return [...own, ...paramsOf(node), ...declared].flatMap(boundNames);
+}
+
+/** The names a binding pattern binds. A default value and a type annotation bind none. */
+function boundNames(pattern: Node): string[] {
+  switch (pattern.type) {
+    case "Identifier":
+      return [pattern.name];
+    case "AssignmentPattern":
+      return boundNames(pattern.left);
+    case "RestElement":
+      return boundNames(pattern.argument);
+    case "ArrayPattern":
+      return pattern.elements.flatMap(boundNames);
+    case "ObjectPattern":
+      return pattern.properties.flatMap((one) =>
+        boundNames(one.type === "Property" ? one.value : one),
+      );
+    default:
+      return [];
+  }
 }
 
 /** A function's first default or rest parameter, and which it is. */

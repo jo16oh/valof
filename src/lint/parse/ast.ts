@@ -67,17 +67,19 @@ export type Node = Enum<
     VariableDeclaration: { kind: string; declarations: Rec<Node>[] };
     VariableDeclarator: { id: Rec<Node>; init: Rec<Node> | null };
     ObjectPattern: { properties: Rec<Node>[] };
+    /** `elements` leaves out the holes, as in `[, b]`. */
+    ArrayPattern: { elements: Rec<Node>[] };
     ObjectExpression: { properties: Rec<Node>[] };
     Property: { key: Rec<Node>; value: Rec<Node>; computed: boolean };
     SpreadElement: { argument: Rec<Node> };
     ArrowFunctionExpression: { params: Rec<Node>[]; body: Rec<Node> };
-    FunctionExpression: { params: Rec<Node>[]; body: Rec<Node> | null };
+    FunctionExpression: { id: Rec<Node> | null; params: Rec<Node>[]; body: Rec<Node> | null };
     /** `id` is `null` for `export default function () {}`. */
     FunctionDeclaration: { id: Rec<Node> | null; params: Rec<Node>[] };
     BlockStatement: {};
     ReturnStatement: { argument: Rec<Node> | null };
-    AssignmentPattern: {};
-    RestElement: {};
+    AssignmentPattern: { left: Rec<Node> };
+    RestElement: { argument: Rec<Node> };
     /** Any node the linter reads nothing of, under its ESTree `type`. */
     Other: { nodeType: string };
   },
@@ -318,6 +320,7 @@ function build(
     case "FunctionExpression":
       return Node.FunctionExpression.create.nocopy({
         ...shared,
+        id: maybe(raw.id),
         params: raw.params.map(at),
         body: maybe(raw.body),
       });
@@ -332,9 +335,9 @@ function build(
     case "ReturnStatement":
       return Node.ReturnStatement.create.nocopy({ ...shared, argument: maybe(raw.argument) });
     case "AssignmentPattern":
-      return Node.AssignmentPattern.create.nocopy(shared);
+      return Node.AssignmentPattern.create.nocopy({ ...shared, left: at(raw.left) });
     case "RestElement":
-      return Node.RestElement.create.nocopy(shared);
+      return Node.RestElement.create.nocopy({ ...shared, argument: at(raw.argument) });
     case "TSLiteralType":
       return Node.TSLiteralType.create.nocopy({ ...shared, literal: at(raw.literal) });
     case "ExportNamedDeclaration":
@@ -380,6 +383,11 @@ function build(
       });
     case "ObjectPattern":
       return Node.ObjectPattern.create.nocopy({ ...shared, properties: raw.properties.map(at) });
+    case "ArrayPattern":
+      return Node.ArrayPattern.create.nocopy({
+        ...shared,
+        elements: raw.elements.filter((one) => one !== null).map(at),
+      });
     case "ObjectExpression":
       return Node.ObjectExpression.create.nocopy({ ...shared, properties: raw.properties.map(at) });
     case "Property":
