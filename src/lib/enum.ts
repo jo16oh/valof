@@ -8,7 +8,7 @@ import type {
   VariantName,
 } from "./keys.ts";
 import * as Enum from "./namespace/enum.ts";
-import type { Additions, CreatedBy, NamesIn, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
+import type { Additions, CreatedBy, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
 import type {
   AnyImpl,
   AnyTrait,
@@ -1048,7 +1048,7 @@ export type VariantSteps<
           VariantNames<VM, N> | Wired | Promised<VariantOf<E, N>, B["traits"]>,
           TraitsOf<VariantOf<E, N>>,
           PluginSeal<VariantSealImpl<E, N>, B["seal"]>,
-          OptionOn<E, N, VariantNames<VM, N> | NamesIn<B>>
+          OptionOn<E, N> & Hideable<B["options"], UnhideableOn<E, N>>
         >
       >,
   ) => EnumBuilder<E, [...O, VariantOption<N, B["options"]>], VM & VariantAdded<N, B>, M, N>;
@@ -1213,7 +1213,7 @@ export type EnumBuilder<
             | Unimplemented<DeclaredTraits<E>, B["traits"]>,
             TraitNames<DeclaredTraits<E>>,
             Ungated<B["steps"]>,
-            EnumOption<E, keyof M | keyof A | NamesIn<B>>
+            EnumOption<E> & Hideable<B["options"], UnhideableOnEnum<E>>
           >
         >,
     ) => EnumBuilder<

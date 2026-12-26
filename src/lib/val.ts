@@ -20,7 +20,7 @@ import type {
   VerdictKey,
 } from "./keys.ts";
 import * as Val from "./namespace/val.ts";
-import type { Additions, CreatedBy, NamesIn, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
+import type { Additions, CreatedBy, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
 import type {
   AnyImpl,
   AnyTrait,
@@ -1787,7 +1787,7 @@ export type ValBuilder<
             keyof T | keyof A | Wired | RecordNames<V> | Promised<V, B["traits"]>,
             TraitsOf<V>,
             PluginSeal<V, B["seal"]>,
-            CompanionOption<V, keyof T | keyof A | NamesIn<B>>
+            CompanionOption<V> & Hideable<B["options"], Unhideable<V>>
           >
         >,
     ) => ValBuilder<
