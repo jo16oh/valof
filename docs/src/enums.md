@@ -251,7 +251,7 @@ const Shape = Enum.companion<Shape>()
 Shape.parse(JSON.parse('{ "_tag": "Triangle" }')); // readonly StandardSchemaV1.Issue[]
 ```
 
-[`schema`](patterns.md#schema-libraries) applies to a variant, not to the enum, as in
+[`schema`](validation-libraries.md) applies to a variant, not to the enum, as in
 `.Circle.use(schema(CircleSchema))`. The variant's schema must include the tag field.
 
 ## Create a payload
@@ -309,7 +309,7 @@ own member, and not a variant's member of the same name.
 Each variant's default `create` takes every field except the tag, `id` included, so
 `Private<"seal">` alone does not stop callers from choosing an `id`. Remove `create` too, with
 `Private<"seal" | "create">`, or register a `create` that generates the `id` for each variant with
-`.implCreate`. On a variant with a [schema](patterns.md#schema-libraries), remove `fromRaw` too.
+`.implCreate`. On a variant with a [schema](validation-libraries.md), remove `fromRaw` too.
 
 ## Use a variant's type
 
