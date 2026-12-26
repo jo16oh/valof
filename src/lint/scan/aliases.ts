@@ -208,6 +208,11 @@ function localAliases(program: Node): Map<string, Node> {
   return aliases;
 }
 
+/** The right side of the local alias a type name refers to. A qualified name refers to no local alias. */
+function localAlias(typeName: Node, aliases: ReadonlyMap<string, Node>): Node | undefined {
+  return typeName.type === "Identifier" ? aliases.get(typeName.name) : undefined;
+}
+
 /** Every top-level `type X = …`, exported or not. */
 function topLevelAliases(program: Node): VariantOf<Node, "TSTypeAliasDeclaration">[] {
   if (program.type !== "Program") return [];
@@ -246,7 +251,7 @@ function variantNames(
       if (!named) return false;
       // The tag's name arrives as a marker, which declares no variant of its own.
       if (named.original === "Tag") return true;
-      const alias = aliases.get(named.name);
+      const alias = localAlias(inside.typeName, aliases);
       if (!alias || seen.has(named.name)) return false;
       return visit(alias, new Set(seen).add(named.name));
     }
