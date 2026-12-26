@@ -12,8 +12,8 @@ declare function ok<T>(value: T): Result<T, never>;
 declare function err<E>(error: E): Result<never, E>;
 // ---cut---
 const nonEmpty = CompanionPlugin.create<string>()((b) =>
-  b.implSeal((value, seal) =>
-    value === "" ? err(new RangeError("must not be empty")) : ok(seal()),
+  b.implSeal((value, sealed) =>
+    value === "" ? err(new RangeError("must not be empty")) : ok(sealed()),
   ),
 );
 
@@ -186,7 +186,7 @@ declare function ok<T>(value: T): Result<T, never>;
 // ---cut---
 const succeeds = CompanionPlugin.create()(
   <S extends CompanionBuilderState>(b: CompanionBuilder<S>) =>
-    b.implSeal((_value, seal): Result<S["sealed"], RangeError> => ok(seal())),
+    b.implSeal((_value, sealed): Result<S["sealed"], RangeError> => ok(sealed())),
 );
 ```
 
@@ -197,10 +197,12 @@ members, and also under `readPayload` where `.implSeal` reads them:
 ```ts
 import { CompanionPlugin, type CompanionBuilder, type CompanionBuilderState } from "valof";
 // ---cut---
-type Named = { readonly name: string };
+type Named = { name: string };
 const named = CompanionPlugin.create<Named>()(
   <S extends CompanionBuilderState & { val: Named; readPayload: Named }>(b: CompanionBuilder<S>) =>
-    b.implSeal((value, seal): S["sealed"] | undefined => (value.name === "" ? undefined : seal())),
+    b.implSeal((value, sealed): S["sealed"] | undefined =>
+      value.name === "" ? undefined : sealed(),
+    ),
 );
 ```
 
