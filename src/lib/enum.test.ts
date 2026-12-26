@@ -14,12 +14,12 @@ import {
   type Dyn,
   type Final,
   type Impl,
-  type VariantOptions,
   type Self,
   Otherwise,
   Tag,
   type SeedOf,
   type VariantOf,
+  type VariantOptions,
   type VariantsOf,
 } from "./index.ts";
 import type { CallBuildFirst, Invalid, Verdict } from "./val.ts";
@@ -538,6 +538,10 @@ describe("members", () => {
       .impl(({ seal, create }) => ({ fresh: (c) => create(c.id), again: (c) => seal(c) }))
       .build();
     const a = Enum.companion<Card>().build().A.create({ id: "a", n: 1 });
+    expectTypeOf(Card).not.toHaveProperty("seal");
+    expectTypeOf(Card).not.toHaveProperty("create");
+    expectTypeOf(Card.A).not.toHaveProperty("seal");
+    expectTypeOf(Card.A).not.toHaveProperty("create");
     expect([Card.A.copy(a), Card.A.next(a), Card.fresh(a), Card.again(a)]).toEqual([
       a,
       { _tag: "A", id: "a", n: 2 },
@@ -663,8 +667,9 @@ describe("implAssoc", () => {
 
     test("closes the variants' steps and the gates", () => {
       const assoc = Enum.companion<Shape>().implAssoc(() => ({ sides: () => 4 }));
-      for (const step of ["Circle", "implSeal", "implCreate"] as const)
+      for (const step of ["Circle", "implSeal", "implCreate"] as const) {
         expectTypeOf(assoc).not.toHaveProperty(step);
+      }
     });
 
     test("a name is taken once, and a variant's, `match` and the library's are reserved", () => {
@@ -2393,6 +2398,18 @@ describe("the order of the steps", () => {
     const sealed = Enum.companion<Shape>().implSeal((s, seal) => seal(s));
     expectTypeOf(unioned).not.toHaveProperty("Circle");
     expectTypeOf(sealed).not.toHaveProperty("Square");
+  });
+
+  test("a variant named `dyn` keeps its frame beside the enum's `dyn`", () => {
+    type Named = Trait<"DynNamed", { id: string }, { named: (self: Self) => string }>;
+    const Named = Trait.companion<Named>().build();
+    type Slot = Enum<"DynSlot", { dyn: { n: number }; Other: { n: number } }, Named>;
+    const Slot = Enum.companion<Slot>()
+      .implTrait(Named, () => ({ named: (s) => s.id }))
+      .build();
+
+    const slot = Slot.dyn.create({ id: "a", n: 1 });
+    expect(Slot.dyn<Named>(slot).named()).toBe("a");
   });
 
   test("`impl` is written once, and `implTrait` may follow it", () => {
