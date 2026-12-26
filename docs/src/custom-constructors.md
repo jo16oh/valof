@@ -82,7 +82,7 @@ declare function isValid(user: SeedOf<User>): boolean;
 declare const fields: Fields;
 // ---cut---
 const User = Val.companion<User>()
-  .implSeal((user, seal): Result<User> => (isValid(user) ? ok(seal(user)) : err("invalid user")))
+  .implSeal((user, sealed): Result<User> => (isValid(user) ? ok(sealed()) : err("invalid user")))
   .implCreate((fields: Fields) => ({ ...fields, id: crypto.randomUUID() }))
   .build();
 
