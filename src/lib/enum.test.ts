@@ -681,6 +681,10 @@ describe("implAssoc", () => {
       Enum.companion<Coin>()
         .impl(() => ({ value: (c) => c.n }))
         // @ts-expect-error this name is already taken
+        .impl(() => ({ value: (c: Coin) => c.n }));
+      Enum.companion<Coin>()
+        .impl(() => ({ value: (c) => c.n }))
+        // @ts-expect-error this name is already taken
         .implAssoc(() => ({ value: () => 1 }));
       // @ts-expect-error a trait the enum declares answers to this name
       Enum.companion<Coin>().implAssoc(() => ({ named: () => 1 }));
@@ -742,6 +746,10 @@ describe("implAssoc", () => {
         .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
         // @ts-expect-error this name is already taken
         .Circle.implAssoc(() => ({ diameter: () => 1 }));
+      Enum.companion<Shape>()
+        .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
+        // @ts-expect-error this name is already taken
+        .Circle.impl(() => ({ diameter: (c: VariantOf<Shape, "Circle">) => c.r }));
       // @ts-expect-error `seal` is the library's
       Enum.companion<Shape>().Circle.implAssoc(() => ({ seal: () => 1 }));
     });
@@ -1060,7 +1068,9 @@ describe("traits", () => {
         // The message is the parameter type, so passing the literal is what pins the wording.
         Enum.companion<Cmd>()
           .implTrait(Describable, () => ({ describe: (c) => c.id }))
-          .impl(() => ({ describe: "a trait the enum declares answers to this name" }))
+          .impl(() => ({
+            describe: null! as Invalid<"a trait the enum declares answers to this name">,
+          }))
           .build();
       });
 
@@ -2162,13 +2172,14 @@ describe("the order of the steps", () => {
     const Empty = Enum.companion<Shape>()
       .Circle.impl(() => ({}))
       .Circle.implAssoc(() => ({}))
-      .Circle.implAssoc(() => ({ area: (r: number) => r * r }))
+      .Circle.impl(() => ({ area: (c) => c.r }))
       .impl(() => ({}))
       .implAssoc(() => ({}))
-      .implAssoc(() => ({ corners: () => 4 }))
+      .impl(() => ({ tag: (s) => s._tag }))
       .build();
+    const circle = Empty.Circle.create({ r: 2 });
 
-    expect([Empty.Circle.area(2), Empty.corners()]).toEqual([4, 4]);
+    expect([Empty.Circle.area(circle), Empty.tag(circle)]).toEqual([2, "Circle"]);
   });
 
   test("a variant named `dyn` keeps its frame beside the enum's `dyn`", () => {
@@ -2183,27 +2194,33 @@ describe("the order of the steps", () => {
     expect(Slot.dyn<Named>(slot).named()).toBe("a");
   });
 
-  test("`impl` is written once, and `implTrait` may follow it", () => {
+  test("`impl` is written any number of times, before and after `implTrait`", () => {
     type Labelled = Trait<"Labelled", { at: number }, { label: (self: Self) => string }>;
     const Labelled = Trait.companion<Labelled>().build();
     type Tile = Enum<"Tile", { Floor: Record<never, never>; Wall: Record<never, never> }, Labelled>;
-    const implemented = Enum.companion<Tile>()
+    const Tile = Enum.companion<Tile>()
       .Wall.impl(() => ({ solid: (_w) => true }))
-      .impl(() => ({ at: (t) => t.at }));
-    const Tile = implemented
+      .Wall.impl(() => ({ top: (w) => w.at + 1 }))
+      .impl(() => ({ at: (t) => t.at }))
+      .impl(() => ({ under: (t) => t.at - 1 }))
       .implTrait(Labelled, () => ({ label: (t) => `${t._tag} ${t.at}` }))
+      .impl(() => ({ tag: (t) => t._tag }))
       .build();
     const wall = Tile.Wall.create({ at: 2 });
 
-    expectTypeOf(implemented).not.toHaveProperty("impl");
-    expect([Tile.at(wall), Tile.Wall.solid(wall), Tile.label(wall)]).toEqual([2, true, "Wall 2"]);
+    expect([Tile.Wall.solid(wall), Tile.Wall.top(wall)]).toEqual([true, 3]);
+    expect([Tile.at(wall), Tile.under(wall), Tile.label(wall), Tile.tag(wall)]).toEqual([
+      2,
+      1,
+      "Wall 2",
+      "Wall",
+    ]);
   });
 
-  test("a variant's steps follow `Val`'s order, each once", () => {
-    const sealed = Enum.companion<Shape>().Circle.implSeal((_c, sealed) => sealed());
+  test("a variant's steps follow `Val`'s order, its seal and `create` once", () => {
+    const sealed = Enum.companion<Shape>().Circle.implSeal((_c, seal) => seal());
     expectTypeOf(sealed.Circle).not.toHaveProperty("implSeal");
     const implemented = sealed.Circle.impl(() => ({ diameter: (c) => c.r * 2 }));
-    expectTypeOf(implemented.Circle).not.toHaveProperty("impl");
     expectTypeOf(implemented.Circle).not.toHaveProperty("implCreate");
     // Another variant's steps stay open.
     expectTypeOf(implemented.Square).toHaveProperty("implSeal");
