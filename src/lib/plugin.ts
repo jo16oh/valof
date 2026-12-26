@@ -207,7 +207,11 @@ export interface Gates<S extends CompanionBuilderState, R, X> {
     // Not `S["val"]`, although a Val is assignable to its payload: a plugin that requires a field
     // could then seal `{ ...self, name: "" }`.
     seal: Copying<(value: S["payload"]) => R>;
-    patch: PatchGate<S["val"], Without<S[typeof DraftKey], X>, R>;
+    // `never` where the Val has no `patch`. With `undefined`, a generic plugin could not call
+    // `patch` on any Val.
+    patch: [S[typeof DraftKey]] extends [undefined]
+      ? never
+      : PatchGate<S["val"], Without<S[typeof DraftKey], X>, R>;
   };
   enum: { seal: (value: S["payload"]) => R };
   record: {
@@ -234,7 +238,9 @@ type PluginMembers<V> = { [key: string]: ((value: V, ...rest: any[]) => unknown)
 /** The builder a plugin receives, with the state `S`. */
 // No conditional type here reads `S`. A plugin is written before `S` is known, and TypeScript
 // leaves such a type unresolved, which would hide every step behind it. What needs the Val is
-// checked by `use`, where the Val is known.
+// checked by `use`, where the Val is known. The types of `patch` and of `create` after `implSeal`
+// are the exceptions. A plugin cannot call that `create` before the Val is known, because only a
+// variant has one.
 export interface CompanionBuilder<
   S extends CompanionBuilderState,
   A extends Additions = Nothing<S>,
@@ -253,7 +259,9 @@ export interface CompanionBuilder<
           A,
           {
             sealed: R;
-            create: Creates<(...args: S["args"]) => R>[S["kind"]];
+            create: [S["args"]] extends [never]
+              ? undefined
+              : Creates<(...args: S["args"]) => R>[S["kind"]];
             seal: (...args: P) => R;
             steps: "implSeal";
           }

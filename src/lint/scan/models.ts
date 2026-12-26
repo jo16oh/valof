@@ -300,13 +300,16 @@ function isCompanionBuilderState(node: Node, bound: Bindings): boolean {
   const inside = unparenthesized(node);
   if (inside?.type !== "TSTypeReference" || inside.typeName.type !== "TSQualifiedName")
     return false;
-  const { left, right } = inside.typeName;
-  const val = left.type === "TSQualifiedName" ? left.right : left;
+  const { left: val, right } = inside.typeName;
+  if (right.type !== "Identifier" || right.name !== "CompanionBuilderState") return false;
+  if (val.type === "Identifier") return Bindings.originalName(bound, val.name) === "Val";
+
   return (
-    val.type === "Identifier" &&
-    right.type === "Identifier" &&
-    right.name === "CompanionBuilderState" &&
-    Bindings.originalName(bound, val.name) === "Val"
+    val.type === "TSQualifiedName" &&
+    val.left.type === "Identifier" &&
+    Bindings.hasNamespace(bound, val.left.name) &&
+    val.right.type === "Identifier" &&
+    val.right.name === "Val"
   );
 }
 
