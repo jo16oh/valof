@@ -370,7 +370,8 @@ function scan(
   const memberSources: SymbolRef[] = [];
   /** The boxes a read is followed from, which therefore do not escape. */
   const followed = new Set<Node>();
-  const objects = new Map<string, Node>();
+  /** What a name holds: a const's value, or a function declaration, which may follow its use. */
+  const objects = new Map<string, Node>(functionDeclarations(program));
   const dynBindings = new Map<string, DynBox>();
   const reads = new Map<string, Set<string>>();
   const namespaceReads = new Map<string, Set<string>>();
@@ -402,7 +403,10 @@ function scan(
           if (declaration.type !== "VariableDeclarator") continue;
           const { id, init } = declaration;
           if (id.type !== "Identifier" || !init) continue;
-          objects.set(id.name, init);
+          // A const that shares the name of a top-level function is inside another function.
+          if (objects.get(id.name)?.type !== "FunctionDeclaration") {
+            objects.set(id.name, init);
+          }
           const dyn = dynBox(init, file, bound, companionBindings);
           if (dyn) {
             dynBindings.set(id.name, dyn);
@@ -909,8 +913,9 @@ function suppliedReads(
     const passed = index === undefined ? undefined : current.arguments[index];
     if (passed && fromRoot(next, bound) !== undefined) {
       const owner = variant ? `${companion}.${variant.variant}` : companion;
-      const fn = passed.type === "Identifier" ? objects.get(passed.name) : passed;
-      found.push(...parameterKeys(fn).map((key) => ({ owner, key })));
+      const written = unparenthesized(passed);
+      const fn = written?.type === "Identifier" ? objects.get(written.name) : written;
+      found.push(...parameterKeys(unparenthesized(fn)).map((key) => ({ owner, key })));
     }
     current = next;
   }
@@ -918,9 +923,21 @@ function suppliedReads(
   return found;
 }
 
+/** The function declarations at the top level of a module, each under its name. */
+function functionDeclarations(program: Node): [string, Node][] {
+  return program.children
+    .flatMap((statement) => [statement, ...statement.children])
+    .flatMap((one) =>
+      one.type === "FunctionDeclaration" && one.id?.type === "Identifier"
+        ? [[one.id.name, one] as [string, Node]]
+        : [],
+    );
+}
+
 /**
  * The keys a function reads off its first parameter: destructured, or as `parameter.key`. A rest
- * element, `{ seal, ...rest }`, is read as the parameter is.
+ * element, `{ seal, ...rest }`, is read as the parameter is. A scope that declares the parameter's
+ * name again is skipped.
  */
 function parameterKeys(fn: Node | undefined): string[] {
   const [parameter] = paramsOf(fn);
@@ -932,9 +949,13 @@ function parameterKeys(fn: Node | undefined): string[] {
   if (!fn || rest?.type !== "Identifier") return keys;
 
   const { name } = rest;
-  const isParameter = (one: Node | null): boolean =>
-    one?.type === "Identifier" && one.name === name;
+  const isParameter = (one: Node | null): boolean => {
+    const inside = unparenthesized(one);
+    return inside?.type === "Identifier" && inside.name === name;
+  };
   const walk = (one: Node): string[] => {
+    if (declaredIn(one).includes(name)) return [];
+
     const own =
       one.type === "MemberExpression" && isParameter(one.object)
         ? [keyName(one.property, one.computed)]
@@ -945,7 +966,72 @@ function parameterKeys(fn: Node | undefined): string[] {
     return [...own.filter((key) => key !== undefined), ...one.children.flatMap(walk)];
   };
 
-  return [...keys, ...walk(fn)];
+  return [...keys, ...fn.children.flatMap(walk)];
+}
+
+/**
+ * The names a node declares for what is inside it: a function's parameters, a `catch` parameter, and
+ * the declarations directly in a block or a loop's head. A `var` counts for every block around it.
+ */
+function declaredIn(scope: Node): string[] {
+  const parameters =
+    scope.type === "Other" && scope.nodeType === "CatchClause"
+      ? scope.children.slice(0, 1)
+      : paramsOf(scope);
+
+  return [
+    ...parameters.flatMap(boundNames),
+    ...scope.children.flatMap(declaredBy),
+    ...(scope.type === "BlockStatement" ? scope.children.flatMap(hoistedNames) : []),
+  ];
+}
+
+/** The names a declaration statement declares, and none for any other node. */
+function declaredBy(statement: Node): string[] {
+  switch (statement.type) {
+    case "VariableDeclaration":
+      return statement.declarations.flatMap((one) =>
+        one.type === "VariableDeclarator" ? boundNames(one.id) : [],
+      );
+    case "FunctionDeclaration":
+    case "ClassDeclaration":
+      return statement.id ? boundNames(statement.id) : [];
+    default:
+      return [];
+  }
+}
+
+/** The names each `var` at any depth declares, short of a nested function. */
+function hoistedNames(node: Node): string[] {
+  switch (node.type) {
+    case "ArrowFunctionExpression":
+    case "FunctionExpression":
+    case "FunctionDeclaration":
+      return [];
+    case "VariableDeclaration":
+      return node.kind === "var" ? declaredBy(node) : [];
+    default:
+      return node.children.flatMap(hoistedNames);
+  }
+}
+
+/** The names a binding pattern binds: `a`, `{ k: a }`, `[a]`, `a = 1` and `...a` alike. */
+function boundNames(pattern: Node): string[] {
+  switch (pattern.type) {
+    case "Identifier":
+      return [pattern.name];
+    case "ObjectPattern":
+      return pattern.properties.flatMap((one) =>
+        boundNames(one.type === "Property" ? one.value : one),
+      );
+    case "AssignmentPattern":
+    case "RestElement":
+      return pattern.children.slice(0, 1).flatMap(boundNames);
+    case "Other":
+      return pattern.nodeType === "ArrayPattern" ? pattern.children.flatMap(boundNames) : [];
+    default:
+      return [];
+  }
 }
 
 /** The keys an object pattern names, and none for any other node. */
@@ -1076,7 +1162,9 @@ function reachesField(one: Node, parent: Node): boolean {
 
 /** The parameters of a function node, none for anything else. */
 function paramsOf(fn: Node | undefined): readonly Node[] {
-  return fn?.type === "ArrowFunctionExpression" || fn?.type === "FunctionExpression"
+  return fn?.type === "ArrowFunctionExpression" ||
+    fn?.type === "FunctionExpression" ||
+    fn?.type === "FunctionDeclaration"
     ? fn.params
     : [];
 }

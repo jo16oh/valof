@@ -50,7 +50,8 @@ export type Node = Enum<
     TSTupleType: { elementTypes: Rec<Node>[] };
     TSTypeQuery: {};
     TSModuleDeclaration: {};
-    ClassDeclaration: {};
+    /** `id` is `null` for `export default class {}`. */
+    ClassDeclaration: { id: Rec<Node> | null };
     ClassExpression: {};
     TSLiteralType: { literal: Rec<Node> };
     ExportNamedDeclaration: {
@@ -72,7 +73,7 @@ export type Node = Enum<
     ArrowFunctionExpression: { params: Rec<Node>[]; body: Rec<Node> };
     FunctionExpression: { params: Rec<Node>[]; body: Rec<Node> | null };
     /** `id` is `null` for `export default function () {}`. */
-    FunctionDeclaration: { id: Rec<Node> | null };
+    FunctionDeclaration: { id: Rec<Node> | null; params: Rec<Node>[] };
     BlockStatement: {};
     ReturnStatement: { argument: Rec<Node> | null };
     AssignmentPattern: {};
@@ -311,7 +312,7 @@ function build(
     case "TSModuleDeclaration":
       return Node.TSModuleDeclaration.create.nocopy(shared);
     case "ClassDeclaration":
-      return Node.ClassDeclaration.create.nocopy(shared);
+      return Node.ClassDeclaration.create.nocopy({ ...shared, id: maybe(raw.id) });
     case "ClassExpression":
       return Node.ClassExpression.create.nocopy(shared);
     case "FunctionExpression":
@@ -321,7 +322,11 @@ function build(
         body: maybe(raw.body),
       });
     case "FunctionDeclaration":
-      return Node.FunctionDeclaration.create.nocopy({ ...shared, id: maybe(raw.id) });
+      return Node.FunctionDeclaration.create.nocopy({
+        ...shared,
+        id: maybe(raw.id),
+        params: raw.params.map(at),
+      });
     case "BlockStatement":
       return Node.BlockStatement.create.nocopy(shared);
     case "ReturnStatement":
