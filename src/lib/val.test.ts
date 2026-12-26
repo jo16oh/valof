@@ -2211,7 +2211,7 @@ describe("patch", () => {
   test("goes through a custom seal, which sees the assembled payload", () => {
     type Account = Val<"Account", { id: string; balance: number }>;
     const Account = Val.companion<Account>()
-      .implSeal((a: { id: string; balance: number }, sealed): Result<Account> =>
+      .implSeal((a, sealed): Result<Account> =>
         a.balance >= 0
           ? { ok: true, value: sealed() }
           : { ok: false, error: "balance must not be negative" },
@@ -2257,7 +2257,7 @@ describe("patch", () => {
     type Wrapped = Val<"Wrapped", { n: number }>;
     const plain = Val.companion<Wrapped>().build();
     const Wrapped = Val.companion<Wrapped>()
-      .implSeal((w: { n: number }) => ({ tagged: plain.seal(w) }))
+      .implSeal((w) => ({ tagged: plain.seal(w) }))
       .build();
     const out = Wrapped.patch(Val.of<Wrapped>({ n: 1 }), (w) => {
       w.n = 2;
@@ -2456,11 +2456,14 @@ describe("Val.Record", () => {
   test("a record's seal rejects a parameter whose values are not the payload's", () => {
     type Desks = Val.Record<"OptionalDesks", string, { label: string | undefined }>;
     const desks = Val.Record.companion<Desks>();
-    desks.implSeal((v: Readonly<Record<string, { label: string | undefined }>>) => v);
+    desks.implSeal((v: Readonly<Record<string, { readonly label: string | undefined }>>) => v);
     // Its `keyof` is `string | number`, and that of the payload is `string`.
-    desks.implSeal((v: { readonly [key: string]: { label: string | undefined } }) => v);
+    desks.implSeal((v: { readonly [key: string]: { readonly label: string | undefined } }) => v);
+    type Noted = Readonly<
+      Record<string, { readonly label: string | undefined; readonly note?: 1 }>
+    >;
     // @ts-expect-error a variable could hide any value under `note`
-    desks.implSeal((v: Readonly<Record<string, { label: string | undefined; note?: 1 }>>) => v);
+    desks.implSeal((v: Noted) => v);
   });
 
   test("`fromEntries` takes the record's own entries alone", () => {
@@ -3436,8 +3439,8 @@ describe("building", () => {
     test("`nocopy` leaves a payload changed inside the custom seal unfrozen", () => {
       type Reading = Val<"Reading", { n: number }>;
       const Reading = Val.companion<Reading>()
-        .implSeal((r: { n: number }, sealed) => {
-          r.n += 1;
+        .implSeal((r, sealed) => {
+          (r as { n: number }).n += 1;
           return sealed();
         })
         .build();
@@ -3450,8 +3453,8 @@ describe("building", () => {
     test("detects mutation of the original input inside the custom seal", () => {
       type Reading = Val<"Reading", { n: number }>;
       const Reading = Val.companion<Reading>()
-        .implSeal((r: { n: number }, sealed) => {
-          r.n += 1;
+        .implSeal((r, sealed) => {
+          (r as { n: number }).n += 1;
           return sealed();
         })
         .build();
@@ -3496,8 +3499,8 @@ describe("building", () => {
       const Leaf = Val.companion<Leaf>().build();
       type Pair = Val<"Pair", { leaf: Leaf; n: number }>;
       const Pair = Val.companion<Pair>()
-        .implSeal((p: { leaf: Leaf; n: number }, sealed) => {
-          p.n += 1;
+        .implSeal((p, sealed) => {
+          (p as { n: number }).n += 1;
           return sealed();
         })
         .build();
@@ -3508,9 +3511,9 @@ describe("building", () => {
     test("reuses the starting snapshot for every default seal call", () => {
       type Reading = Val<"Reading", { n: number }>;
       const Reading = Val.companion<Reading>()
-        .implSeal((r: { n: number }, sealed) => {
+        .implSeal((r, sealed) => {
           const first = sealed();
-          r.n += 1;
+          (r as { n: number }).n += 1;
           return [first, sealed()] as const;
         })
         .build();
@@ -3595,18 +3598,18 @@ describe("building", () => {
         }
       >;
       interface Plain {
-        name: string;
-        home: City | undefined;
-        at: { x: number; tags: readonly string[] };
-        pair: readonly [number, { a: 1 }];
-        desks: readonly { label: string | undefined }[];
-        empty: {};
+        readonly name: string;
+        readonly home: City | undefined;
+        readonly at: { readonly x: number; readonly tags: readonly string[] };
+        readonly pair: readonly [number, { readonly a: 1 }];
+        readonly desks: readonly { readonly label: string | undefined }[];
+        readonly empty: {};
       }
       const builder = Val.companion<Shop>();
       type Verdict<P> = Parameters<typeof builder.implSeal<[shop: P], unknown>>[0];
-      type With<F> = Omit<Plain, keyof F> & F;
+      type With<F> = Omit<Plain, keyof F> & Readonly<F>;
       type Refused =
-        Invalid<"a seal's parameter is the payload; remove its annotation, or write the payload's type">;
+        Invalid<"a seal's parameter is the read-only payload; remove its annotation, or write `SeedOf<V>`">;
 
       test("the companion's `seal` takes the payload alone, though the custom seal takes another argument", () => {
         const User = Val.companion<User>()
@@ -3616,15 +3619,17 @@ describe("building", () => {
         expectTypeOf(User.seal.nocopy).parameters.toEqualTypeOf<[SeedOf<User>]>();
       });
 
-      test("the payload's type is accepted, written with an interface, `readonly` or `SeedOf`", () => {
+      test("the payload's type is accepted, written with an interface or `SeedOf`", () => {
         builder.implSeal((_shop: Plain, sealed) => sealed());
-        builder.implSeal((_shop: Readonly<Plain>, sealed) => sealed());
         builder.implSeal((_shop: SeedOf<Shop>, sealed) => sealed());
+        // A field's type can come from `SeedOf` too.
+        builder.implSeal((_shop: With<{ at: SeedOf<Shop>["at"] }>, sealed) => sealed());
         builder.implSeal(() => 1);
 
         type Tree = Val<"SealTree", { n: number; kids: Rec<Tree>[]; up: Rec<Tree> | null }>;
         Val.companion<Tree>().implSeal(
-          (_tree: { n: number; kids: readonly Tree[]; up: Tree | null }, sealed) => sealed(),
+          (_tree: Readonly<{ n: number; kids: readonly Tree[]; up: Tree | null }>, sealed) =>
+            sealed(),
         );
         Val.companion<Val<"SealMarker", {}>>().implSeal((_marker: {}, sealed) => sealed());
         Val.companion<Val<"SealAge", number>>().implSeal((_n: number, sealed) => sealed());
@@ -3641,7 +3646,7 @@ describe("building", () => {
         expectTypeOf<Verdict<unknown>>().toExtend<Refused>();
         expectTypeOf<Verdict<object>>().toExtend<Refused>();
         expectTypeOf<Verdict<Plain | undefined>>().toExtend<Refused>();
-        expectTypeOf<Verdict<{ name: string }>>().toExtend<Refused>();
+        expectTypeOf<Verdict<{ readonly name: string }>>().toExtend<Refused>();
         expectTypeOf<Verdict<With<{ home?: City | undefined }>>>().toExtend<Refused>();
         expectTypeOf<Verdict<With<{ at: unknown }>>>().toExtend<Refused>();
 
@@ -3657,31 +3662,39 @@ describe("building", () => {
         expectTypeOf<Verdict<With<{ nick?: never }>>>().toExtend<Refused>();
         expectTypeOf<Verdict<With<{ 0?: number }>>>().toExtend<Refused>();
         expectTypeOf<Verdict<Plain | With<{ nick: string }>>>().toExtend<Refused>();
-        expectTypeOf<Verdict<Plain & { [key: string]: unknown }>>().toExtend<Refused>();
-        type At = { x: number; tags: readonly string[]; y?: number };
+        expectTypeOf<Verdict<Plain & { readonly [key: string]: unknown }>>().toExtend<Refused>();
+        type At = Readonly<{ x: number; tags: readonly string[]; y?: number }>;
         expectTypeOf<Verdict<With<{ at: At }>>>().toExtend<Refused>();
-        type Pair = readonly [number, { a: 1; b?: 1 }];
+        type Pair = readonly [number, Readonly<{ a: 1; b?: 1 }>];
         expectTypeOf<Verdict<With<{ pair: Pair }>>>().toExtend<Refused>();
-        type Desks = readonly { label: string | undefined; note?: string }[];
+        type Desks = readonly Readonly<{ label: string | undefined; note?: string }>[];
         expectTypeOf<Verdict<With<{ desks: Desks }>>>().toExtend<Refused>();
-        type Home = (City & { note?: string }) | undefined;
+        type Home = (City & { readonly note?: string }) | undefined;
         expectTypeOf<Verdict<With<{ home: Home }>>>().toExtend<Refused>();
 
         // `length` is a key of the `string` beside the object.
         const mixed = Val.companion<Val<"SealMixed", { m: { a: string } | string }>>();
         type Mixed<P> = Parameters<typeof mixed.implSeal<[P], unknown>>[0];
-        expectTypeOf<Mixed<{ m: { a: string; length?: number } | string }>>().toExtend<Refused>();
+        expectTypeOf<
+          Mixed<{ readonly m: Readonly<{ a: string; length?: number }> | string }>
+        >().toExtend<Refused>();
         // `a` is a key of the other tuple's element.
         type Tuples = Val<"SealTuples", { r: [{ a: 1 }] | [{ b: 1 }, 1] }>;
         const tuples = Val.companion<Tuples>();
-        type Merged = { r: readonly [{ a: 1 }] | readonly [{ b: 1; a?: 1 }, 1] };
+        type Merged = {
+          readonly r: readonly [Readonly<{ a: 1 }>] | readonly [Readonly<{ b: 1; a?: 1 }>, 1];
+        };
         expectTypeOf<
           Parameters<typeof tuples.implSeal<[Merged], unknown>>[0]
         >().toExtend<Refused>();
         // The other tuple has no second element.
         type Uneven = Val<"SealUnevenTuples", { r: [{ a: 1 }] | [{ b: 1 }, { c: 1 }] }>;
         const uneven = Val.companion<Uneven>();
-        type Longer = { r: readonly [{ a: 1 }] | readonly [{ b: 1 }, { c: 1; d?: 1 }] };
+        type Longer = {
+          readonly r:
+            | readonly [Readonly<{ a: 1 }>]
+            | readonly [Readonly<{ b: 1 }>, Readonly<{ c: 1; d?: 1 }>];
+        };
         expectTypeOf<
           Parameters<typeof uneven.implSeal<[Longer], unknown>>[0]
         >().toExtend<Refused>();
@@ -3690,9 +3703,11 @@ describe("building", () => {
       test("a parameter with a key only another member of a union has is rejected", () => {
         type Pairs = Val<"SealUnion", { r: [{ a: 1 }] | [{ b: 1; c: number | undefined }] }>;
         const pairs = Val.companion<Pairs>();
-        type Other = readonly [{ b: 1; c: number | undefined }];
-        pairs.implSeal((_p: { r: readonly [{ a: 1 }] | Other }, sealed) => sealed());
-        type Moved = { r: readonly [{ a: 1; c?: number }] | Other };
+        type Other = readonly [{ readonly b: 1; readonly c: number | undefined }];
+        pairs.implSeal((_p: { readonly r: readonly [{ readonly a: 1 }] | Other }, sealed) =>
+          sealed(),
+        );
+        type Moved = { readonly r: readonly [{ readonly a: 1; readonly c?: number }] | Other };
         expectTypeOf<Parameters<typeof pairs.implSeal<[Moved], unknown>>[0]>().toExtend<Refused>();
       });
 
@@ -3701,21 +3716,33 @@ describe("building", () => {
         type Wide = Val<"SealWide", { r: [{ a: 1 | 2 }] | [{ a: 1; c: Optional }] }>;
         const wide = Val.companion<Wide>();
         type OnWide<P> = Parameters<typeof wide.implSeal<[P], unknown>>[0];
-        wide.implSeal((w: { r: readonly [{ a: 1 | 2 }] | readonly [{ a: 1; c: Optional }] }) => w);
+        wide.implSeal(
+          (w: {
+            readonly r:
+              | readonly [{ readonly a: 1 | 2 }]
+              | readonly [{ readonly a: 1; readonly c: Optional }];
+          }) => w,
+        );
         // A value of the first member can hide any value under `c`.
-        type Hidden = { r: readonly [{ a: 1 | 2 }] | readonly [{ a: 1; c?: Optional }] };
+        type Hidden = {
+          readonly r:
+            | readonly [{ readonly a: 1 | 2 }]
+            | readonly [{ readonly a: 1; readonly c?: Optional }];
+        };
         expectTypeOf<OnWide<Hidden>>().toExtend<Refused>();
         // Both members of the payload fit this one, and `c` is in one of them.
-        expectTypeOf<OnWide<{ r: readonly [{ a: 1 | 2; c?: Optional }] }>>().toExtend<Refused>();
+        expectTypeOf<
+          OnWide<{ readonly r: readonly [{ readonly a: 1 | 2; readonly c?: Optional }] }>
+        >().toExtend<Refused>();
       });
 
       test("one member of the payload may be written as several, none with a key it lacks", () => {
         const side = Val.companion<Val<"SealSide", { at: "left" | "right" }>>();
-        side.implSeal((_s: { at: "left" } | { at: "right" }, sealed) => sealed());
+        side.implSeal((_s: { readonly at: "left" } | { readonly at: "right" }, sealed) => sealed());
         type Legs = Val<"SealLegs", { r: ["c", 1] | ["a" | "b", 1, 1] }>;
         type Split = readonly ["c", 1] | readonly ["a", 1, 1] | readonly ["b", 1, 1];
-        Val.companion<Legs>().implSeal((_legs: { r: Split }, sealed) => sealed());
-        type Extra = { at: "left"; note?: string } | { at: "right" };
+        Val.companion<Legs>().implSeal((_legs: { readonly r: Split }, sealed) => sealed());
+        type Extra = { readonly at: "left"; readonly note?: string } | { readonly at: "right" };
         expectTypeOf<Parameters<typeof side.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
       });
 
@@ -3737,13 +3764,17 @@ describe("building", () => {
         }
         expectTypeOf<OnList<Noted>>().toExtend<Refused>();
         // `Node` and `Noted` are assignable to each other, and only `Noted` has `note`.
-        type Under<T> = { v: 1; next: T | null; kids: readonly Node[] };
+        type Under<T> = { readonly v: 1; readonly next: T | null; readonly kids: readonly Node[] };
         list.implSeal((_node: Under<Under<Under<Node>>>, sealed) => sealed());
         expectTypeOf<OnList<Under<Under<Under<Noted>>>>>().toExtend<Refused>();
 
         // `Mark` fits the payload at the root and one level down. Below that, the payload has no `z`.
         type Optional = number | undefined;
-        type Mark = { v: 1; z: Optional; r: readonly [Mark] | readonly [{ v: 1 }] | null };
+        type Mark = {
+          readonly v: 1;
+          readonly z: Optional;
+          readonly r: readonly [Mark] | readonly [{ readonly v: 1 }] | null;
+        };
         type Inner = { v: 1; z: Optional; r: [{ v: 1 }] | null };
         type Marked = Val<"SealMark", { v: 1; z: Optional; r: [Inner] | [{ v: 1 }] | null }>;
         const marked = Val.companion<Marked>();
@@ -3757,33 +3788,71 @@ describe("building", () => {
         }
         type Growing = Val<"SealGrowing", Grow<1>>;
         const holder = Val.companion<Val<"SealHolder", { g: Growing }>>();
-        holder.implSeal((_h: { g: Growing }, sealed) => sealed());
+        holder.implSeal((_h: { readonly g: Growing }, sealed) => sealed());
       });
 
       test("deeply nested arrays are compared down to their elements", () => {
         type List<T> = readonly T[];
-        type Deep<T> = { r: List<List<List<List<List<T>>>>> };
+        type Deep<T> = { readonly r: List<List<List<List<List<T>>>>> };
         const deep = Val.companion<Val<"SealDeep", { r: { a: 1 }[][][][][] }>>();
-        deep.implSeal((_d: Deep<{ a: 1 }>, sealed) => sealed());
-        type Extra = Deep<{ a: 1; z?: 1 }>;
+        deep.implSeal((_d: Deep<{ readonly a: 1 }>, sealed) => sealed());
+        type Extra = Deep<{ readonly a: 1; readonly z?: 1 }>;
         expectTypeOf<Parameters<typeof deep.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
+      });
+
+      // Through a writable key, the seal would change the object the caller passed.
+      test("a parameter with a writable key is rejected, at any depth", () => {
+        expectTypeOf<Verdict<Omit<Plain, "name"> & { name: string }>>().toExtend<Refused>();
+        type At = { x: number; readonly tags: readonly string[] };
+        expectTypeOf<Verdict<With<{ at: At }>>>().toExtend<Refused>();
+        type Pair = readonly [number, { a: 1 }];
+        expectTypeOf<Verdict<With<{ pair: Pair }>>>().toExtend<Refused>();
+        type Desks = readonly { label: string | undefined }[];
+        expectTypeOf<Verdict<With<{ desks: Desks }>>>().toExtend<Refused>();
+
+        type Home = (City & { name: string }) | undefined;
+        expectTypeOf<Verdict<With<{ home: Home }>>>().toExtend<Refused>();
+        type Tags = { readonly x: number; readonly tags: string[] };
+        // @ts-expect-error `push` would change the caller's array
+        builder.implSeal((_shop: With<{ at: Tags }>) => 1);
+        // @ts-expect-error same for a tuple
+        builder.implSeal((_shop: With<{ pair: [number, { readonly a: 1 }] }>) => 1);
+
+        const scores = Val.Record.companion<Val.Record<"SealScores", string, number>>();
+        expectTypeOf<
+          Parameters<typeof scores.implSeal<[Record<string, number>], unknown>>[0]
+        >().toExtend<Refused>();
+        // `keyof` gives `string | number` alone, so it hides `q`.
+        const points = Val.Record.companion<Val.Record<"SealPoints", string, { n: number }>>();
+        type Point = { readonly n: number };
+        type Named = { readonly [key: string]: Point; q?: Point };
+        expectTypeOf<Parameters<typeof points.implSeal<[Named], unknown>>[0]>().toExtend<Refused>();
+        // One member of the union is read-only.
+        const tuples = Val.companion<Val<"SealWritable", { r: [{ a: 1 }] | [{ b: 1 }, 1] }>>();
+        type Half = { readonly r: readonly [{ readonly a: 1 }] | readonly [{ b: 1 }, 1] };
+        expectTypeOf<Parameters<typeof tuples.implSeal<[Half], unknown>>[0]>().toExtend<Refused>();
       });
 
       test("a tuple's elements are compared position by position", () => {
         type Element = { a: 1; b: 1 | undefined };
         const pair = Val.companion<Val<"SealPair", [{ a: 1 }, Element]>>();
-        type Swapped = readonly [{ a: 1; b?: 1 | undefined }, Element];
+        type Swapped = readonly [Readonly<{ a: 1; b?: 1 | undefined }>, Readonly<Element>];
         expectTypeOf<Parameters<typeof pair.implSeal<[Swapped], unknown>>[0]>().toExtend<Refused>();
 
         type Tuples = Val<"SealTupleUnion", { r: [{ a: 1 }] | [{ b: 1 }, 1] }>;
         Val.companion<Tuples>().implSeal(
-          (_t: { r: readonly [{ a: 1 }] | readonly [{ b: 1 }, 1] }, sealed) => sealed(),
+          (
+            _t: { readonly r: readonly [Readonly<{ a: 1 }>] | readonly [Readonly<{ b: 1 }>, 1] },
+            sealed,
+          ) => sealed(),
         );
       });
 
       test("a union of parameter lists is rejected where one takes more than the payload", () => {
         type Name = Val<"SealName", { name: string }>;
-        type Lists = [{ name: string }] | [{ name: string; nick?: string }, unknown];
+        type Lists =
+          | [Readonly<{ name: string }>]
+          | [Readonly<{ name: string; nick?: string }>, unknown];
         Val.companion<Name>()
           // @ts-expect-error the second list's `nick` is not in the payload
           .implSeal((...name: Lists) => name.length)
@@ -3830,7 +3899,7 @@ describe("building", () => {
       // Stands in for a helper that takes a schema.
       const by =
         <O>(parse: (input: unknown) => Result<O>) =>
-        <V>(input: O, sealed: () => V): Result<V> => {
+        <V>(input: Readonly<O>, sealed: () => V): Result<V> => {
           const parsed = parse(input);
           return parsed.ok ? { ok: true, value: sealed() } : parsed;
         };
@@ -3862,7 +3931,8 @@ describe("building", () => {
 
       test("a helper's parameter and return are checked as a written seal's are", () => {
         const wide = <V>(_input: unknown, sealed: () => V): V => sealed();
-        const later = <V>(_input: { name: string }, sealed: () => V) => Promise.resolve(sealed());
+        const later = <V>(_input: { readonly name: string }, sealed: () => V) =>
+          Promise.resolve(sealed());
         Val.companion<Tag>()
           // @ts-expect-error a seal's parameter is the payload
           .implSeal(wide)
@@ -4119,8 +4189,8 @@ describe("building", () => {
       test("throws in development when the seal changes the created payload", () => {
         type Reading = Val<"NosealReading", { n: number }>;
         const Reading = Val.companion<Reading>()
-          .implSeal((r: { n: number }, sealed) => {
-            r.n += 1;
+          .implSeal((r, sealed) => {
+            (r as { n: number }).n += 1;
             return sealed();
           })
           .implCreate.noseal(() => ({ n: 1 }))
