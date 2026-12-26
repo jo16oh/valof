@@ -954,7 +954,10 @@ function parameterKeys(fn: Node | undefined): string[] {
     return inside?.type === "Identifier" && inside.name === name;
   };
   const walk = (one: Node): string[] => {
-    if (declaredIn(one).includes(name)) return [];
+    if (declaredIn(one).includes(name)) {
+      // What a `switch` compares is outside the scope its cases share.
+      return isSwitch(one) ? one.children.slice(0, 1).flatMap(walk) : [];
+    }
 
     const own =
       one.type === "MemberExpression" && isParameter(one.object)
@@ -971,7 +974,8 @@ function parameterKeys(fn: Node | undefined): string[] {
 
 /**
  * The names a node declares for what is inside it: a function's parameters, a `catch` parameter, and
- * the declarations directly in a block or a loop's head. A `var` counts for every block around it.
+ * the declarations directly in a block, a loop's head or any `case` of a `switch`. A `var` counts for
+ * every block around it.
  */
 function declaredIn(scope: Node): string[] {
   const parameters =
@@ -982,8 +986,13 @@ function declaredIn(scope: Node): string[] {
   return [
     ...parameters.flatMap(boundNames),
     ...scope.children.flatMap(declaredBy),
+    ...(isSwitch(scope) ? scope.children.slice(1).flatMap(declaredIn) : []),
     ...(scope.type === "BlockStatement" ? scope.children.flatMap(hoistedNames) : []),
   ];
+}
+
+function isSwitch(node: Node): boolean {
+  return node.type === "Other" && node.nodeType === "SwitchStatement";
 }
 
 /** The names a declaration statement declares, and none for any other node. */
