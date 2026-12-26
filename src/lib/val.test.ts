@@ -4696,6 +4696,7 @@ describe("building", () => {
     test("keeps what the steps before it registered", () => {
       const registered = Val.companion<Account>()
         .implSeal((a, seal) => (a.owner === "" ? undefined : seal()))
+        .implCreate((owner: string) => ({ id: "a", owner }))
         .impl(() => ({ named: (a) => a.owner }))
         .option<Private<"create"> | Unpatchable<"id">>();
       expectTypeOf(registered).not.toHaveProperty("implSeal");
@@ -4731,6 +4732,17 @@ describe("building", () => {
       expectTypeOf(b.build).toEqualTypeOf<
         Invalid<'no step registers the member "wave" that `Private` hides'>
       >();
+    });
+
+    test("`build` rejects a private `create` that `implCreate` did not register", () => {
+      const b = Val.companion<Account>().option<Private<"create">>();
+      // @ts-expect-error a Val has no default `create`
+      b.build();
+      b.implCreate.noseal(() => ({ id: "a1", owner: "bob" })).build();
+
+      type Stock = Val.Record<"UncreatedStock", { [key: string]: number }>;
+      // @ts-expect-error nor has a record
+      Val.Record.companion<Stock>().option<Private<"create">>().build();
     });
 
     test("`option` rejects a name that no step can register", () => {

@@ -33,5 +33,5 @@ export const User = Val.companion<User>()
   .build();
 
 type Id = Val<"Id", string>;
-const built = Val.companion<Id>().option<Private<"create">>();
+const built = Val.companion<Id>().option<Private<"seal">>();
 export const Id = built.impl(() => ({ short: (i) => i.slice(0, 4) })).build();

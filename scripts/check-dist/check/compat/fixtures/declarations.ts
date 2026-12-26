@@ -49,7 +49,10 @@ export const Unsealed = Val.companion<Session>()
   .build();
 
 export type Token = Val<"Token", { value: string }>;
-export const Token = Val.companion<Token>().option<Private<"create">>().build();
+export const Token = Val.companion<Token>()
+  .option<Private<"create">>()
+  .implCreate(() => ({ value: "t" }))
+  .build();
 // What each `Private` leaves. The published class keeps the names it was given.
 export const tokenSeal = Token.seal;
 export const sessionCreate = Session.create;
