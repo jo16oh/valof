@@ -93,8 +93,7 @@ a field, in an enum's variants and shared fields, and in a trait's shape, with "
 - **A key every object has is not a tag.** `string & Object` and `string & { constructor: Function }` fit a plain `string`
 - **`string & {}` is a `string`.** It holds no key beyond those of `string`, and it keeps an editor offering the literals of
   `"a" | (string & {})`. At the root, `Allowed` checked the methods of such a type as fields. It now accepts any primitive that `Validate` accepts
-- **A validator that reads tags from a type, as typia does, checks the tagged type in the seal.** The payload holds the plain type: `.implSeal((input, seal) => seal(typia.assert<UserInput>(input)))`. A
-  tagged value fits the plain payload
+- **A validator that reads tags from a type, as typia does, checks the tagged type in the seal.** The payload holds the plain type: `.implSeal((user, sealed) => (typia.is<UserInput>(user) ? sealed() : undefined))`
 - **Rejected: export a type that strips the tags** (user, 2026-12-22). Only typia's users need it, and each can write it
 - **The check runs only where the type includes a primitive.** Run on every value, it added 157 instantiations to core, not 23
 - **`Tagged` splits its two checks into separate aliases.** In the branch of `T extends object`, a check of `T` against a primitive reads `string & object`, which is `never`
@@ -424,6 +423,24 @@ intersected with the brand, so the value, its seal and `PayloadOf` were all `{}`
   Read the key as written, as `switches.on`, or through the companion's `entries`
 - **Cost.** core 13,374 → 13,466, trait 27,977 → 28,056, enum 59,569 → 59,623 instantiations, `index.d.ts` 126.10 → 126.71 kB.
   The keys of the value and of the seal, the pattern test included, cost 58 in core, and those of `PayloadOf` 34. Testing `string extends K` first, to skip a key that is not a Val, cost 8 more
+
+### Rejected: mark the payload of a record, 2026-12-25 (user)
+
+TypeScript assigns a `Record<string, V>` to a record keyed by a branded string, and a `{ z: string }` to a ``Record<`x-${string}`, number>``. While the default seal took an argument, a custom seal could brand
+such an object, with keys that the key's own seal never received:
+
+```ts
+Val.Record.companion<Scores>().implSeal((scores, seal) =>
+  seal({ "not an email": 1 } as Record<string, number>),
+);
+```
+
+One design typed the payload of such a record as a class with a protected field, `SealedKeys`, which a plain object does not have. Under it, the default seal took the marked payload, a sealed record, or entries. The design was never released.
+
+- It is not intuitive (user). `seal(Object.freeze(received))` and `seal({ ...received, "x-a": 1 })` were type errors
+- It covered records alone. A default seal without an argument (§6.7) closes the same hole for every Val
+- `Object.assign({}, received, other)` and a spread of a type parameter kept the mark, so the hole stayed open for them
+- It needed a default seal that takes entries, for a seal that builds a new record. Building one is not the seal's work
 
 ## 3.6 Forbid unions of objects
 

@@ -134,21 +134,45 @@ describe("patch in production", () => {
   });
 });
 
+describe("a custom seal in production", () => {
+  test("`sealed()` copies the received payload, and adopts it under `nocopy`", () => {
+    type Count = Value<"ProductionCount", { n: number }>;
+    const Count = Val.companion<Count>()
+      .implSeal((c, sealed) => (c.n > 0 ? sealed() : undefined))
+      .build();
+    const raw = { n: 1 };
+
+    expect(Count.seal(raw)).toEqual({ n: 1 });
+    expect(Count.seal(raw)).not.toBe(raw);
+    expect(Count.seal.nocopy(raw)).toBe(raw);
+  });
+
+  test("a variant with a custom seal and one without both build the variant", () => {
+    type Step = EnumOf<"ProductionStep", { Move: { n: number }; Stop: {} }>;
+    const Step = Enum.companion<Step>()
+      .Move.implSeal((m, sealed) => (m.n > 0 ? sealed() : undefined))
+      .build();
+
+    expect(Step.Move.create({ n: 1 })).toEqual({ n: 1, _tag: "Move" });
+    expect(Step.Stop.create({})).toEqual({ _tag: "Stop" });
+  });
+});
+
 describe("implCreate.noseal in production", () => {
   test("skips the custom seal", () => {
     type SectionId = Value<"ProductionSectionId", string>;
-    let sealed = 0;
+    let seals = 0;
     const SectionId = Val.companion<SectionId>()
-      .implSeal((text, seal): SectionId | undefined => {
-        sealed += 1;
-        return seal(text);
+      .implSeal((_text, sealed): SectionId | undefined => {
+        seals += 1;
+        return sealed();
       })
       .implCreate.noseal(() => "0123abcd")
       .build();
 
     expect(SectionId.create()).toBe("0123abcd");
     expect(SectionId.create.nocopy()).toBe("0123abcd");
-    expect(sealed).toBe(0);
+    expect(seals).toBe(0);
   });
 });
 
@@ -189,7 +213,7 @@ describe("a variant's implCreate.noseal in production", () => {
   test("returns the variant without running the seal", () => {
     type Task = EnumOf<"ProductionTask", { Done: { at: number }; Todo: { text: string } }>;
     const Task = Enum.companion<Task>()
-      .Done.implSeal((d, seal) => (d.at > 0 ? seal(d) : new RangeError("at must be positive")))
+      .Done.implSeal((d, sealed) => (d.at > 0 ? sealed() : new RangeError("at must be positive")))
       .Done.implCreate.noseal(() => ({ at: 0 }))
       .build();
     expect(Task.Done.create()).toEqual({ at: 0, _tag: "Done" });

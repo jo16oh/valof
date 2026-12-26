@@ -466,7 +466,7 @@
     survives even that rule. Restricting that goes beyond TypeScript's semantics, so valof does not
   - **Production goes through the default seal only.** It does not call the custom seal
   - **Development actually runs the custom seal.** It calls `custom(payload, terminal)`. If the terminal is
-    not called, it rejects. If the candidate passed to the terminal does not equal the payload, it judges that the seal normalized and throws. It returns the terminal's
+    not called, it rejects. If the candidate passed to the terminal does not equal the payload, it judges that the seal normalized and throws. Since 2026-12-25 the terminal takes no candidate, so this comparison is removed (§6.7). It returns the terminal's
     result and ignores the seal's return value, so it does not break §6.3. This is the same mechanism as `changedDuringSeal`
   - **The contract is that `create`'s output is a fixed point of the seal.** Passing the checks is not enough. Skipping a seal that also normalizes
     (`Math.round`) produces values not in canonical form, which breaks `equals` and the identity of a `patch` that changes nothing
