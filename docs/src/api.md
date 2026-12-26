@@ -14,7 +14,7 @@
 | Step                            | Description                                                   |
 | ------------------------------- | ------------------------------------------------------------- |
 | `Val.companion<V, O?>()`        | starts a companion, with the default seal and the options `O` |
-| `Val.Record.companion<R, O?>()` | starts a `Val.Record`'s companion                             |
+| `Val.Record.companion<R, O?>()` | starts a [`Val.Record`](#valrecord)'s companion               |
 | `.implSeal(f)`                  | registers a custom seal                                       |
 | `.implCreate(f)`                | registers a function that creates a payload                   |
 | `.implCreate.noseal(f)`         | the same, bypassing the seal for a payload it always accepts  |
