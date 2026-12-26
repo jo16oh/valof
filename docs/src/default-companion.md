@@ -10,6 +10,7 @@ come next, in any order.
 - [Adding Functions to the Companion](adding-functions.md) covers `.impl` and `.implAssoc`.
 - [Custom Constructors and Invariants](custom-constructors.md) covers `.implSeal` and `.implCreate`.
 - [Traits](traits.md) covers `.implTrait`.
+- [Plugins](plugins.md) covers `.use`, which applies a reusable set of steps.
 - [Restrict the companion with options](custom-constructors.md#restrict-the-companion-with-options)
   covers `.option`, which can be written anywhere in the chain.
 

@@ -122,7 +122,7 @@ plugin, `.use` applies another plugin.
 `.use` on an enum's builder applies a plugin to the enum, and `.Circle.use` applies it to one
 variant. By default, a plugin applies to a Val or a variant. The second type argument of
 `createCompanionPlugin` changes that. `"enum"` is for a plugin applied to the enum itself, and
-`"record"` for one applied to a `Val.Record`:
+`"record"` for one applied to a [`Val.Record`](records.md):
 
 ```ts
 import { createCompanionPlugin, Enum, Val } from "valof";
@@ -150,7 +150,12 @@ const summed = createCompanionPlugin<Record<string, number>, "record">()((b) =>
 type Scores = Val.Record<"Scores", { [name: string]: number }>;
 const Scores = Val.Record.companion<Scores>().use(summed).build();
 
-Scores.total(Scores.fromEntries(Object.entries({ alice: 1, bob: 2 }))); // 3
+Scores.total(
+  Scores.fromEntries([
+    ["alice", 1],
+    ["bob", 2],
+  ]),
+); // 3
 ```
 
 For `"record"`, the first type argument describes the entries, as `Record<string, number>`.
@@ -164,10 +169,11 @@ An enum has no `.implSeal` or `.implCreate` of its own. Apply a plugin that regi
 
 ## Annotate what a step returns
 
-Where a step's return type depends on the companion the plugin is applied to, declare the type
-parameter `S` on the function passed to `createCompanionPlugin`. `Val.CompanionBuilder<S>` is the
-type of the builder the function receives, and `S` is its state. `S["sealed"]` is what `seal`
-returns:
+TypeScript usually infers a step's return type. Where you want to annotate a return type that
+depends on the companion the plugin is applied to, such as a `Result` whose value is the Val,
+declare the type parameter `S` on the function passed to `createCompanionPlugin`.
+`Val.CompanionBuilder<S>` is the type of the builder the function receives, and `S` is its state.
+`S["sealed"]` is what `seal` returns:
 
 ```ts
 import { createCompanionPlugin, Val } from "valof";
@@ -182,8 +188,8 @@ const succeeds = createCompanionPlugin()(
 ```
 
 [`Val.CompanionBuilderState`](api.md#plugin-types) lists every key of `S`. A plugin that requires
-fields declares them in the first type argument and on `S`. On `S`, they go under `val`, and also
-under `readPayload` where its seal reads them:
+fields declares them in the first type argument and on `S`. On `S`, put them under `val` for `.impl`
+members, and also under `readPayload` where `.implSeal` reads them:
 
 ```ts
 import { createCompanionPlugin, Val } from "valof";
@@ -227,7 +233,8 @@ User.greet(User.seal({ name: "Sue" })); // "Hi, Sue"
 Without a type argument, `CompanionPlugin` accepts only a plugin that applies to every Val.
 
 A function that takes a plugin through such a type parameter, as `logged` does, can return the
-plugin, but cannot pass it to `.use`.
+plugin, but cannot pass it to `.use`, because `.use` needs the concrete plugin type to track what
+the plugin adds.
 
 Do not annotate a variable with `CompanionPlugin`, as in `const greets: CompanionPlugin<Named> = …`.
 The annotation drops what the plugin adds, and `.use` rejects the variable.
