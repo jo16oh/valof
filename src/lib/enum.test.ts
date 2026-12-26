@@ -2076,9 +2076,14 @@ describe("the companion's options", () => {
       .impl(() => ({ label: (p) => p._tag }))
       .impl(({ label }) => ({ tagged: (p) => `#${label(p)}` }))
       .build();
+    const Plugged = Enum.companion<Part>()
+      .A.implTrait(Named, () => ({ label: (a) => a.id }))
+      .use((b) => b.impl(() => ({ label: (p) => p._tag })).option<Private<"label">>())
+      .build();
     const a = Part.A.create({ id: "i", n: 1 });
 
     expectTypeOf(Part).not.toHaveProperty("label");
+    expectTypeOf(Plugged).not.toHaveProperty("label");
     expect([Part.tagged(a), Part.A.label(a)]).toEqual(["#A", "i"]);
   });
 

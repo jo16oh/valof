@@ -4763,6 +4763,39 @@ describe("building", () => {
       >().toEqualTypeOf<'`Private` cannot hide "patch"; a trait declares it, or the library reserves it'>();
     });
 
+    test("one `Private` hides the seal, `create` and members", () => {
+      const registered = Val.companion<Account>()
+        .implCreate((owner: string) => ({ id: "a1", owner }))
+        .implAssoc(({ create }) => ({ named: (owner: string) => create(owner) }))
+        .impl(() => ({ trimmed: (a) => a.owner.trim() }));
+      const Named = registered
+        .option<Private<"seal" | "create" | "trimmed">>()
+        .impl(({ named, trimmed }) => ({ tidy: (a) => named(trimmed(a)) }))
+        .build();
+
+      expectTypeOf(Named).not.toHaveProperty("seal");
+      expectTypeOf(Named).not.toHaveProperty("create");
+      expectTypeOf(Named).not.toHaveProperty("trimmed");
+      expect(Named.tidy(Named.named(" bob "))).toEqual({ id: "a1", owner: "bob" });
+    });
+
+    test("one `Private` hides the seal and more than 25 members", () => {
+      type Digit = 0 | 1 | 2 | 3 | 4;
+      type Name = `m${Digit}${Digit}` | "last";
+      const members = {} as Record<Name, () => number>;
+
+      const byHand = Val.companion<Account>()
+        .implAssoc(() => members)
+        .option<Private<"seal" | Name>>()
+        .build();
+      const plugged = Val.companion<Account>()
+        .use((b) => b.implAssoc(() => members).option<Private<"seal" | Name>>())
+        .build();
+
+      expectTypeOf(byHand).not.toHaveProperty("seal");
+      expectTypeOf(plugged).not.toHaveProperty("seal");
+    });
+
     test("does not hide a trait's member, which `dyn` still reaches", () => {
       type Greets = Trait<"PrivateGreets", { owner: string }, { greet: (self: Self) => string }>;
       const Greets = Trait.companion<Greets>().build();
