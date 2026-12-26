@@ -10,9 +10,9 @@ const Named = Trait.companion<Named>()
 
 type User = Val<"User", Record<never, never>, Named>;
 const User = Val.companion<User>()
-  .implSeal((user, seal) => {
+  .implSeal((user, sealed) => {
     const name = user.name;
-    return name === "" ? undefined : seal();
+    return name === "" ? undefined : sealed();
   })
   .implTrait(Named, function () {
     function shout(text: string): string {

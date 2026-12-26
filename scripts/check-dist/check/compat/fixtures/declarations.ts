@@ -109,7 +109,7 @@ export type LedgerRow = Payload<{ owner: User | null; next: Rec<Ledger> | null }
 // `.d.ts` writes the Val's phantom out.
 declare function sealing<V, O>(): (
   input: O,
-  seal: () => V,
+  sealed: () => V,
 ) => { ok: true; value: V } | { ok: false };
 export type Name = Val<"Name", { text: string }>;
 export const Name = Val.companion<Name>().implSeal(sealing()).build();
