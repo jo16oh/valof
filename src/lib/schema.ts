@@ -62,23 +62,36 @@ export type Thawed<T> = T extends Primitive | undefined
 //
 // A record's keys are compared by themselves. TypeScript assigns a `Record<string, V>` to a record
 // keyed by a Val, and compares no key that a pattern does not match, so an output with other keys
-// fits the payload. The input is compared with a string key, which is what a schema reads.
+// fits the payload, and a payload fits an input that takes other keys.
 export type Fitting<P, W, I, O, K = never, V = never> = [K] extends [never]
   ? [Thawed<P | W>] extends [I]
     ? [O] extends [P | W]
       ? unknown
       : Invalid<"the schema's output does not fit the payload">
     : Invalid<"the schema's input does not take the payload">
-  : [{ [key: string]: Thawed<V> }] extends [I]
-    ? [O] extends [W]
+  : [Taking<I, K, V>] extends [never]
+    ? Invalid<"the schema's input does not take the payload">
+    : [O] extends [W]
       ? unknown
       : // Mapped, because an interface fits no index signature.
         [{ [P in keyof O]: O[P] }] extends [{ readonly [key: string]: V }]
         ? [KeysOf<O>] extends [K]
           ? unknown
           : Invalid<"the schema's output has keys that do not fit the record's key type">
-        : Invalid<"the schema's output does not fit the payload">
-    : Invalid<"the schema's input does not take the payload">;
+        : Invalid<"the schema's output does not fit the payload">;
+
+// The members of the input `I` that take a record with keys `K` and values `V`. One that declares no
+// key, such as `unknown`, takes any keys. Each member is checked by itself, so that one member cannot
+// take the keys while another takes the values.
+export type Taking<I, K, V> = I extends unknown
+  ? [{ [key: string]: Thawed<V> }] extends [I]
+    ? [keyof I] extends [never]
+      ? I
+      : [K] extends [Named<keyof I>]
+        ? I
+        : never
+    : never
+  : never;
 
 // The keys of each member of a union, which `keyof` reduces to the common ones. An output with no
 // key gives `0`, because it may hold any.
@@ -136,9 +149,9 @@ export function schema(
   const run =
     (brand: (value: unknown) => unknown, check?: boolean) =>
     (input: unknown): unknown => {
-      const result = standard["~standard"].validate(input);
+      const result = standard["~standard"].validate(input) as SchemaResult<unknown>;
       // A promise has no `issues`, so an input the schema rejects would pass.
-      if ("then" in result) {
+      if (typeof (result as unknown as PromiseLike<unknown>).then === "function") {
         throw new TypeError(development ? "the schema must be synchronous" : undefined);
       }
 
