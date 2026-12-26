@@ -86,8 +86,8 @@ test("spares an intersection with Val.CompanionBuilderState, in a constraint or 
 
 test("spares only Valof's own CompanionBuilderState, where another Val is in scope", async () => {
   expect(await reported({}, "plugin-namespace")).toEqual([
-    `6:51 ${data("Renamed")}`,
-    `7:57 ${data("Foreign")}`,
+    `8:51 ${data("Renamed")}`,
+    `9:57 ${data("Foreign")}`,
   ]);
 });
 
