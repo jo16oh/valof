@@ -226,8 +226,9 @@ Write `.option` before `.implSeal` and every other step. It can be written any n
 
 The function passed to `.impl`, [`.implTrait`](traits.md#implement-it-on-a-val) and `.implAssoc`
 receives `seal` and `create` even where `Private` removes them, so the companion's own members can
-build the type. The `patch` it receives rejects the `Unpatchable` keys. A member that changes such a
-key, as `updatedAt`, passes the whole payload to `seal`.
+build the type. The `patch` it receives still makes the `Unpatchable` keys read-only. A member that
+changes an `Unpatchable` key, such as `updatedAt`, passes the updated payload to `seal` instead of
+using `patch`.
 
 ## Parse, don't validate
 

@@ -192,9 +192,13 @@ A variant with no steps keeps the default companion. The builder enforces this o
 3. Each variant's steps, grouped per variant and in the
    [same order as in `Val.companion`](default-companion.md). Once another variant's step follows,
    the chain no longer offers the earlier variant.
-4. The enum's own steps: `.impl`, `.implTrait`, `.implAssoc` and [`.use`](plugins.md), in any order.
-   After the first of these, the chain no longer offers any variant's steps.
+4. The enum's own steps: `.impl`, `.implTrait` and `.implAssoc`, in any order. After the first of
+   these, the chain no longer offers any variant's steps.
 5. `.build()` at the end.
+
+[`.use`](plugins.md) can be written anywhere after `.tag`, as long as the plugin's steps fit this
+order. A plugin that only adds `Private` can appear anywhere after `.tag`, while one that adds
+`Unpatchable` to the enum comes before every member, a variant's included.
 
 The function passed to an enum's `.impl`, `.implTrait` or `.implAssoc` receives `seal` and the
 members that earlier enum steps registered. Because it does not receive `match` or the variants, use
