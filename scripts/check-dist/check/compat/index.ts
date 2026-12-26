@@ -20,7 +20,7 @@ const SCRIPTS = join(DIRECTORY, "scripts");
 
 // The heap of one compiler, in megabytes. The round trip expands every builder in full, which takes
 // more than Node's default limit.
-const HEAP = 6144;
+const HEAP = 8192;
 
 export class StalePinError extends ErrorFactory({
   name: "StalePinError",
