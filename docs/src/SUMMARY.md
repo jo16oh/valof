@@ -13,6 +13,7 @@
 - [Enums](enums.md)
 - [Traits](traits.md)
 - [Plugins](plugins.md)
+- [Validation Libraries](validation-libraries.md)
 - [Other Functions](utilities.md)
 - [Linting](linting.md)
 - [Patterns](patterns.md)

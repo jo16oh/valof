@@ -2763,7 +2763,7 @@ describe("Val.Record", () => {
     // @ts-expect-error nor a `patch` to restrict
     Val.Record.companion<Prices>().option<Unpatchable<"apple">>();
     // @ts-expect-error an option cannot be an intersection
-    Val.Record.companion<Prices>().option<Private<"create"> & Private<"other">>();
+    Val.Record.companion<Prices>().option<Private<"create"> & Private<"fromRaw">>();
     expectTypeOf(
       Val.Record.companion<Prices>()
         .option<Private<"create">>()

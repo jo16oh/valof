@@ -251,6 +251,9 @@ const Shape = Enum.companion<Shape>()
 Shape.parse(JSON.parse('{ "_tag": "Triangle" }')); // readonly StandardSchemaV1.Issue[]
 ```
 
+[`schema`](validation-libraries.md) applies to a variant, not to the enum, as in
+`.Circle.use(schema(CircleSchema))`. The variant's schema must include the tag field.
+
 ## Create a payload
 
 [`.implCreate`](custom-constructors.md#generate-fields-with-create) replaces a variant's `create`.
@@ -294,17 +297,19 @@ const Order = Enum.companion<Order>()
   .build();
 ```
 
-On a variant, `Private` removes `create` or one of the variant's own members. `.Shipped.option` does
-not accept `Private<"seal">`, because `Order.seal` can build any variant from its tag.
+On a variant, `Private` removes `create`, `fromRaw` or one of the variant's own members.
+`.Shipped.option` does not accept `Private<"seal">`, because `Order.seal` can build any variant from
+its tag.
 
-On the enum, `Private<"seal">` removes `Order.seal` and every variant's `seal`. `Private<"create">`
-removes every variant's `create`, including the default ones. On the enum, `Private` with a member's
-name removes the enum's own member, and not a variant's member of the same name.
+On the enum, `Private<"seal">` removes `Order.seal` and every variant's `seal`, and
+`Private<"fromRaw">` removes every variant's `fromRaw`. `Private<"create">` removes every variant's
+`create`, including the default ones. On the enum, `Private` with a member's name removes the enum's
+own member, and not a variant's member of the same name.
 
 Each variant's default `create` takes every field except the tag, `id` included, so
 `Private<"seal">` alone does not stop callers from choosing an `id`. Remove `create` too, with
 `Private<"seal" | "create">`, or register a `create` that generates the `id` for each variant with
-`.implCreate`.
+`.implCreate`. On a variant with a [schema](validation-libraries.md), remove `fromRaw` too.
 
 ## Use a variant's type
 
