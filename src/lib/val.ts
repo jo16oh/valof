@@ -1118,22 +1118,40 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
  */
 export type OfPayload<A extends readonly unknown[], S> = [A] extends [readonly []]
   ? unknown
-  : [Undeclared<A[0], S>] extends [never]
+  : [A[0], Undeclared<A[0], S>] extends [S, never]
     ? unknown
     : Invalid<"a seal's parameter is the payload; remove its annotation, or write the payload's type">;
 
-// `true` where `P` is wider than `S`, or has a key that `S` lacks, at any depth. Assignability alone
-// accepts `{ a: 1; b?: 2 }` for `{ a: 1 }`. Comparing keys alone misses a key moved from one member of
-// a union to another, because `KeyIn` collects the keys of every member. `any` is accepted.
+// `true` where `P` has a key that `S` lacks, at any depth. Assignability alone accepts
+// `{ a: 1; b?: 2 }` for `{ a: 1 }`. Each member of a union `P` is compared with its counterparts in
+// `S`, because the keys of all of `S` together would accept a key of one member added to another.
+// `any` is accepted.
 type Undeclared<P, S> = 0 extends 1 & P
   ? never
-  : [P, KeyIn<P>] extends [S, KeyIn<S>]
-    ? UndeclaredIn<P, Exclude<S, Primitive | AnyVal | undefined>>
-    : true;
+  : P extends Primitive | undefined
+    ? never
+    : UndeclaredIn<P, Counterpart<P, S>>;
 
-type UndeclaredIn<P, S> = {
-  [K in Entry<S>]: Undeclared<ValueIn<P, K>, ValueIn<S, K>>;
-}[Entry<S>];
+// The members of `S` that are assignable to `P`. There is more than one where `P` merges them, as
+// `{ k: "a" | "b" }` does. Where `P` is narrower than a member, as `{ k: "a" }` is narrower than
+// `{ k: "a" | "b" }`, no member is assignable to `P`, and the wider member is the counterpart.
+type Counterpart<P, S> = [FittingIn<S, P>] extends [never]
+  ? S extends unknown
+    ? [P] extends [S]
+      ? S
+      : never
+    : never
+  : FittingIn<S, P>;
+type FittingIn<S, P> = S extends P ? S : never;
+
+// `KeyOf<S>` gives the keys that every counterpart has. The counterparts have to accept `P` too,
+// since one can declare a key that is optional in `P`. A one-element `[P] extends [S]` would make a
+// builder's emitted declaration differ from its source.
+type UndeclaredIn<P, S> = [P, KeyOf<P>] extends [S, KeyOf<S>]
+  ? [S] extends [AnyVal]
+    ? never
+    : { [K in Entry<S>]: Undeclared<ValueIn<P, K>, ValueIn<S, K>> }[Entry<S>]
+  : true;
 
 // The keys to compare values under: an object's, a tuple's positions, or `number` for an array.
 type Entry<S> = S extends readonly unknown[]
@@ -1142,18 +1160,10 @@ type Entry<S> = S extends readonly unknown[]
     : keyof S & `${number}`
   : keyof S;
 
-// Reads each member of a union, since `keyof` a union gives the common keys alone. For a string index
-// signature, `keyof` gives `string | number`, or `string` alone where a mapped type declares it, so
-// `number` is added to both. A primitive's keys are left out, because `length` of a `string` would
-// hide an undeclared `length` in an object beside it.
-type KeyIn<T> = T extends Primitive
-  ? never
-  : T extends unknown
-    ? string extends keyof T
-      ? keyof T | number
-      : keyof T
-    : never;
-type ValueIn<T, K> = T extends unknown ? (K extends keyof T ? T[K] : never) : never;
+// For a string index signature, `keyof` gives `string | number`, or `string` alone where a mapped
+// type declares it, so `number` is added to both.
+type KeyOf<T> = string extends keyof T ? keyof T | number : keyof T;
+type ValueIn<T, K> = K extends keyof T ? T[K] : never;
 
 export type Synchronous<R, Checked> =
   // `any` is exempt. It matches a promise as it matches everything, so it shows nothing.
