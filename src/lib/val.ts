@@ -1129,12 +1129,18 @@ export type OfPayload<A extends readonly unknown[], S> = [A] extends [readonly [
 // `true` where `P` has a key that `S` lacks or a writable key, at any depth. Assignability alone
 // accepts `{ a: 1; b?: 2 }` for `{ a: 1 }`, and ignores `readonly`. Each member of a union `P` is
 // compared with its counterparts in `S`, because the keys of all of `S` together would accept a key
-// of one member added to another. `any` is accepted.
+// of one member added to another. The Vals in `P` have to be the ones in `S`, because assignability
+// accepts `City & { readonly at: { x: number } }` for a `City` whose `x` is read-only. `any` is
+// accepted.
 type Mismatched<P, S, Seen = never> = 0 extends 1 & P
   ? never
-  : P extends Primitive | undefined
-    ? never
-    : MismatchedIn<P, Counterpart<P, S>, Seen>;
+  : P extends AnyVal
+    ? Same<P, Extract<S, AnyVal>> extends true
+      ? never
+      : true
+    : P extends Primitive | undefined
+      ? never
+      : MismatchedIn<P, Counterpart<P, S>, Seen>;
 
 // The members of `S` that are assignable to `P`. There is more than one where `P` merges them, as
 // `{ k: "a" | "b" }` does. Where `P` is narrower than a member, as `{ k: "a" }` is narrower than
@@ -1155,27 +1161,24 @@ type FittingIn<S, P> = S extends P ? S : never;
 // `Seen` holds each pair of `P` and `S` already compared, so the comparison ends for a payload that
 // references itself without `Rec`. Each is held as a function type, which TypeScript compares by
 // identity. The function type is written out twice, because with an alias TypeScript would compare
-// by assignability, and miss an optional key. A Val ends the comparison before the check against
-// `Seen`, which would be expensive for an enum with many fields that hold a Val.
+// by assignability, and miss an optional key.
 type MismatchedIn<P, S, Seen> = [P, KeyOf<P>] extends [S, KeyOf<S>]
-  ? [S] extends [AnyVal]
+  ? (<T>() => T extends [P, S] ? 1 : 2) extends Seen
     ? never
-    : (<T>() => T extends [P, S] ? 1 : 2) extends Seen
-      ? never
-      :
-          | Writable<P>
-          | {
-              [K in Entry<S>]: Mismatched<ValueIn<P, K>, ValueIn<S, K>, Seen | Compared<P, S>>;
-            }[Entry<S>]
+    :
+        | Writable<P>
+        | {
+            [K in Entry<S>]: Mismatched<ValueIn<P, K>, ValueIn<S, K>, Seen | Compared<P, S>>;
+          }[Entry<S>]
   : true;
 
 // An array is left out, because TypeScript can treat a deeply nested array as identical to the
 // arrays inside it, as with `A<A<A<A<A<T>>>>>` where `A<T>` is `readonly T[]`.
 type Compared<P, S> = P extends readonly unknown[] ? never : <T>() => T extends [P, S] ? 1 : 2;
 
-// `true` where a member of the union `P` has a writable key. `SealImpl` rejects a writable array.
-// `Homomorphic` keeps a named key beside an index signature, which `keyof` leaves out.
-type Writable<P> = P extends Primitive | readonly unknown[]
+// `true` where `P` has a writable key. `SealImpl` rejects a writable array. `Homomorphic` keeps a
+// named key beside an index signature, which `keyof` leaves out.
+type Writable<P> = P extends readonly unknown[]
   ? never
   : Same<Homomorphic<P>, Readonly<P>> extends true
     ? never
