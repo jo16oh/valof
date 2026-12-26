@@ -762,7 +762,7 @@ type EnumMissing<E extends AnyEnum, VM, M> =
   | {
       [N in keyof VariantsOf<E> & string]: MissingOf<
         VariantOf<E, N>,
-        At<VM, N, "members">,
+        At<VM, N, "members", Record<never, never>>,
         TraitNames<DeclaredTraits<E>>,
         `${N}.`
       >;

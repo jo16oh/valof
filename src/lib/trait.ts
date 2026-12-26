@@ -522,15 +522,18 @@ export type MissingOf<V, T, Skip = never, At extends string = ""> =
     ? {
         [K in keyof B]: K extends Skip
           ? never
-          : [keyof B[K]] extends [Listed<T>]
+          : [T, keyof B[K]] extends [Requiring<keyof B[K]>, keyof T]
             ? never
             : `the companion does not implement the trait "${At}${K & string}"; add \`.implTrait\``;
       }[keyof B]
     : never;
 
-// The members `T` is sure to hold. A key that stands for many, as in `Record<string, …>`, or an
-// optional one, does not say that the member is there.
-type Listed<T> = keyof { [K in keyof T as {} extends { [P in K]: 1 } ? never : K]: 1 };
+// What a companion with every member in `K` is assignable to. A record without those keys listed, as
+// `Record<string, …>`, is not, nor is one where a key is optional.
+// `keyof T` is compared too, because `{}` is assignable to `{ valueOf: unknown }`.
+// `T` is compared whole. A conditional over each key of `T` that reads the key's modifier, as
+// `{} extends Pick<T, P>`, makes a generic builder differ from its own declaration.
+type Requiring<K extends PropertyKey> = { [P in K]: unknown };
 
 // A builder's `build`, or why it is rejected.
 // A property, so the error is placed on `.build` and the companion is not returned.
