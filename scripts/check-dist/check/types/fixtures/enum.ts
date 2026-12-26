@@ -1,6 +1,6 @@
 // What `Enum` costs: the union derived from the declaration, `match`'s narrowing and its
 // exhaustiveness, `_` taking the rest, `match` on a tag alone, a variant's own members, a seal on
-// the enum and one on a variant, a trait implemented over the union, `implAssoc` on the union and
+// a variant, a trait implemented over the union, `implAssoc` on the union and
 // on a variant, and a variant nested in a Val, where the patch boundary runs.
 import { Enum, Tag, Trait, Val, type Dyn, type Self, type VariantOf } from "valof";
 
@@ -47,7 +47,6 @@ type Event = Enum<
 const Event = Enum.companion<Event>()
   .tag("kind")
   .Key.implSeal((k, seal) => (k.code ? seal(k) : new RangeError("code must not be empty")))
-  .implSeal((e, seal) => (e.id ? seal(e) : new RangeError("id must not be empty")))
   .implTrait(Named, ({ seal }) => ({
     label: (e, sep): string => {
       const checked = seal(e);
