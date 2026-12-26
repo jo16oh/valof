@@ -2007,29 +2007,11 @@ describe("the companion's options", () => {
     expect(Order.Pending.create({ id: "o", note: "n" })).toMatchObject({ _tag: "Pending" });
   });
 
-  test("a private member is off the enum or the variant that hides it, and later steps receive it", () => {
-    const Order = Enum.companion<Order>()
-      .Pending.impl(() => ({ loud: (o) => o.note.toUpperCase() }))
-      .Pending.option<Private<"loud">>()
-      .Pending.impl(({ loud }) => ({ shouted: (o) => `${loud(o)}!` }))
-      .Shipped.impl(() => ({ noted: (o) => o.note }))
-      .impl(() => ({ noted: (o) => o.note }))
-      .option<Private<"noted">>()
-      .impl(({ noted }) => ({ quoted: (o) => `"${noted(o)}"` }))
-      .build();
-    const pending = Order.Pending.create({ id: "o", note: "n" });
-
-    expectTypeOf(Order).not.toHaveProperty("noted");
-    expectTypeOf(Order.Pending).not.toHaveProperty("loud");
-    expectTypeOf(Order.Shipped).toHaveProperty("noted");
-    expect([Order.Pending.shouted(pending), Order.quoted(pending)]).toEqual(["N!", '"n"']);
-  });
-
   test("a private function of the enum's `implAssoc` is off the enum, and later steps receive it", () => {
     const Order = Enum.companion<Order>()
-      .implAssoc(() => ({ first: () => 1 }))
       .option<Private<"first">>()
       .option<Private<"create">>()
+      .implAssoc(() => ({ first: () => 1 }))
       .implAssoc(({ first }) => ({ second: () => first() + 1 }))
       .build();
 
@@ -2037,18 +2019,39 @@ describe("the companion's options", () => {
     expect(Order.second()).toBe(2);
   });
 
-  test("an option on the enum keeps what the steps before it registered", () => {
-    // The variant whose steps came last stays open.
-    Enum.companion<Order>()
-      .Pending.impl(() => ({ loud: (o) => o.note.toUpperCase() }))
-      .option<Private<"seal">>()
-      .Pending.impl(() => ({ quiet: (o) => o.note.toLowerCase() }));
-    const late = Enum.companion<Order>()
-      .impl(() => ({ named: (o) => o.id }))
-      .option<Private<"seal">>();
+  test("the enum's `option` comes before every variant's steps, and a variant's before its others", () => {
+    const b = Enum.companion<Order>().option<Unpatchable<"id">>();
+    type Late = Invalid<"write `.option` before the steps it restricts">;
 
-    expectTypeOf(late.build().named).returns.toEqualTypeOf<string>();
-    expectTypeOf(late).not.toHaveProperty("Pending");
+    expectTypeOf(b.Pending.option<Private<"create">>().option).toEqualTypeOf<Late>();
+    expectTypeOf(b.impl(() => ({ named: (o) => o.id })).option).toEqualTypeOf<Late>();
+    const pending = b.Pending.option<Private<"create">>().Pending;
+    expectTypeOf(pending.implSeal((_o, seal) => seal()).Pending.option).toEqualTypeOf<Late>();
+    expectTypeOf(
+      pending.implCreate(() => ({ id: "", note: "" })).Pending.option,
+    ).toEqualTypeOf<Late>();
+    const members = pending.impl(() => ({ loud: (o) => o.note }));
+    expectTypeOf(members.Pending.option).toEqualTypeOf<Late>();
+    // A variant with no step yet still takes one.
+    members.Shipped.option<Unpatchable<"shippedAt">>();
+  });
+
+  test("a private member is off the enum or the variant that hides it, and later steps receive it", () => {
+    const Order = Enum.companion<Order>()
+      .option<Private<"noted">>()
+      .Pending.option<Private<"loud">>()
+      .Pending.impl(() => ({ loud: (o) => o.note.toUpperCase() }))
+      .Pending.impl(({ loud }) => ({ shouted: (o) => `${loud(o)}!` }))
+      .Shipped.impl(() => ({ loud: (o) => o.note }))
+      .impl(() => ({ noted: (o) => o.note }))
+      .impl(({ noted }) => ({ quoted: (o) => `"${noted(o)}"` }))
+      .build();
+    const pending = Order.Pending.create({ id: "o", note: "n" });
+
+    expectTypeOf(Order).not.toHaveProperty("noted");
+    expectTypeOf(Order.Pending).not.toHaveProperty("loud");
+    expectTypeOf(Order.Shipped).toHaveProperty("loud");
+    expect([Order.Pending.shouted(pending), Order.quoted(pending)]).toEqual(["N!", '"n"']);
   });
 
   test("a trait's member cannot be private, on the enum or on a variant", () => {
@@ -2056,14 +2059,12 @@ describe("the companion's options", () => {
     const Named = Trait.companion<Named>().build();
     type Whole = Enum<"HiddenWhole", { A: { n: number }; B: { m: number } }, Named>;
     type Part = Enum<"HiddenPart", { A: { n: number } & Named; B: { m: number } }>;
-    const whole = Enum.companion<Whole>().implTrait(Named, () => ({ label: (s) => s.id }));
     // @ts-expect-error `dyn` still reaches it
-    whole.option<Private<"label">>();
+    Enum.companion<Whole>().option<Private<"label">>();
     // @ts-expect-error the same through a variant
     Enum.companion<Whole>().A.option<Private<"label">>();
-    const part = Enum.companion<Part>().A.implTrait(Named, () => ({ label: (s) => s.id }));
     // @ts-expect-error the same on a variant
-    part.A.option<Private<"label">>();
+    Enum.companion<Part>().A.option<Private<"label">>();
   });
 
   test("the enum's own member can be private where a variant's trait has one of that name", () => {
@@ -2078,7 +2079,7 @@ describe("the companion's options", () => {
       .build();
     const Plugged = Enum.companion<Part>()
       .A.implTrait(Named, () => ({ label: (a) => a.id }))
-      .use((b) => b.impl(() => ({ label: (p) => p._tag })).option<Private<"label">>())
+      .use((b) => b.option<Private<"label">>().impl(() => ({ label: (p) => p._tag })))
       .build();
     const a = Part.A.create({ id: "i", n: 1 });
 
@@ -2106,10 +2107,17 @@ describe("the companion's options", () => {
   });
 
   test("`build` rejects a private name that the enum, or the variant, did not register", () => {
-    const noted = Enum.companion<Order>().Pending.impl(() => ({ noted: (o) => o.note }));
-    // `Pending` registered it, not the enum or `Shipped`.
-    const onEnum = noted.option<Private<"noted">>();
-    const onShipped = noted.Shipped.option<Private<"noted">>();
+    // `Pending` registered it, not the enum.
+    const onEnum = Enum.companion<Order>()
+      .option<Private<"noted">>()
+      .Pending.impl(() => ({ noted: (o) => o.note }));
+    const onShipped = Enum.companion<Order>()
+      .Pending.impl(() => ({ noted: (o) => o.note }))
+      .Shipped.option<Private<"noted">>();
+    // The enum registered it, not `Shipped`.
+    const whole = Enum.companion<Order>()
+      .Shipped.option<Private<"noted">>()
+      .impl(() => ({ noted: (o) => o.note }));
 
     // @ts-expect-error the enum has no `noted`
     onEnum.build();
@@ -2119,6 +2127,9 @@ describe("the companion's options", () => {
       Invalid<'no step registers the member "noted" that `Private` hides'>
     >();
     expectTypeOf(onShipped.build).toEqualTypeOf<
+      Invalid<'no step registers the member "Shipped.noted" that `Private` hides'>
+    >();
+    expectTypeOf(whole.build).toEqualTypeOf<
       Invalid<'no step registers the member "Shipped.noted" that `Private` hides'>
     >();
   });
@@ -2131,8 +2142,12 @@ describe("the companion's options", () => {
     b.option<Private<"match">>();
     // @ts-expect-error and so is `patch`
     b.option<Private<"patch">>();
+    // @ts-expect-error the enum's `dyn`
+    b.option<Private<"dyn">>();
     // @ts-expect-error the same on a variant
     b.Pending.option<Private<"patch">>();
+    // @ts-expect-error and its `dyn`
+    b.Pending.option<Private<"dyn">>();
   });
 
   test("`Unpatchable` takes a key off every variant that holds it", () => {
@@ -2163,15 +2178,6 @@ describe("the companion's options", () => {
       .option<Unpatchable<"id">>()
       .Shipped.option<Unpatchable<"note">>()
       .Shipped.option<Unpatchable<"shippedAt">>()
-      .Shipped.impl(({ patch }) => ({
-        reset: (o) =>
-          patch(o, (d) => {
-            // @ts-expect-error `id` is unpatchable on every variant
-            d.id = "";
-            // @ts-expect-error and `note` on `Shipped`
-            d.note = "";
-          }),
-      }))
       .build();
     const pending = Order.Pending.create({ id: "o", note: "n" });
     const shipped = Order.Shipped.create({ id: "o", note: "n", shippedAt: 1 });
@@ -2190,10 +2196,39 @@ describe("the companion's options", () => {
       // @ts-expect-error and so is the key of its second `option`
       d.shippedAt = 2;
     });
-    Order.Shipped.patch(shipped, (d) => {
-      // @ts-expect-error and `id` on every variant
-      d.id = "x";
-    });
+  });
+
+  test("`Unpatchable` restricts the `patch` that a variant's steps receive", () => {
+    type Named = Trait<"PatchNamed", { id: string }, { label: (self: Self) => string }>;
+    const Named = Trait.companion<Named>().build();
+    type Slot = Enum<"PatchSlot", { A: { n: number; m: number } & Named; B: { m: number } }>;
+    Enum.companion<Slot>()
+      .option<Unpatchable<"m">>()
+      .A.option<Unpatchable<"id">>()
+      .A.impl(({ patch }) => ({
+        forged: (a) =>
+          patch(a, (d) => {
+            d.n = 1;
+            // @ts-expect-error unpatchable on every variant
+            d.m = 1;
+            // @ts-expect-error and on `A`
+            d.id = "";
+          }),
+      }))
+      .A.implTrait(Named, ({ patch }) => ({
+        label: (a) =>
+          patch(a, (d) => {
+            // @ts-expect-error the same in a trait's step
+            d.id = "";
+          }).id,
+      }))
+      .A.implAssoc(({ patch }) => ({
+        cleared: (a: VariantOf<Slot, "A">) =>
+          patch(a, (d) => {
+            // @ts-expect-error and in `implAssoc`
+            d.id = "";
+          }),
+      }));
   });
 
   test("a key no variant holds, a key of another variant, and a private `seal` per variant are rejected", () => {
@@ -2377,8 +2412,8 @@ describe("the order of the steps", () => {
     const Named = Trait.companion<Named>().build();
     type Slot = Enum<"PrivateSlot", { A: { n: number }; B: { n: number } }, Named>;
     const Slot = Enum.companion<Slot>()
-      .implAssoc(({ seal }) => ({ made: (id: string) => seal({ _tag: "A", id, n: 1 }) }))
       .option<Private<"made">>()
+      .implAssoc(({ seal }) => ({ made: (id: string) => seal({ _tag: "A", id, n: 1 }) }))
       .implTrait(Named, ({ made }) => ({ named: (s) => made(s.id).id }))
       .build();
 

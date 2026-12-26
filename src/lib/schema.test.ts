@@ -229,16 +229,11 @@ describe("schema's fromRaw", () => {
   test("is hidden by `Private` apart from `seal`", () => {
     const Raw = Val.companion<User>().option<Private<"seal">>().use(schema(Name)).build();
     const Sealed = Val.companion<User>().option<Private<"fromRaw">>().use(schema(Name)).build();
-    const Neither = Val.companion<User>()
-      .use(schema(Name))
-      .option<Private<"seal" | "fromRaw">>()
-      .build();
 
     expectTypeOf(Raw).not.toHaveProperty("seal");
     expect(Raw.fromRaw(PADDED)).toEqual({ value: INPUT });
     expectTypeOf(Sealed).not.toHaveProperty("fromRaw");
     expect(Sealed.seal(INPUT)).toEqual({ value: INPUT });
-    expectTypeOf(Neither).not.toHaveProperty("fromRaw");
   });
 
   test("reaches a later step, inside a plugin and where `Private` hides it", () => {
@@ -589,8 +584,8 @@ describe("schema on a variant", () => {
       .Circle.use(schema(Circle))
       .build();
     const One = Enum.companion<Shape>()
-      .Circle.use(schema(Circle))
       .Circle.option<Private<"fromRaw">>()
+      .Circle.use(schema(Circle))
       .build();
     const Other = Enum.companion<Shape>()
       .Square.option<Private<"fromRaw">>()
