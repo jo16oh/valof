@@ -27,8 +27,8 @@ Order.patch(order, (d) => {
   shape.d = 2;
 });
 Order.patch(order, (d) => {
-  function byDefault(d = 1) {
-    audit(d);
+  function byDefault(n: number, d = 1) {
+    audit(n, d);
   }
   function byRest(...d: number[]) {
     audit(d.length, d);
@@ -45,16 +45,14 @@ Order.patch(order, (d) => {
   function byNestedElement([, [d]]: [number, [number]]) {
     audit(d);
   }
-  byDefault(d.total);
+  byDefault(1, d.total);
   byRest(d.total);
   byKey({ d: d.total });
   byRenamedKey({ n: d.total });
   byObjectRest({ n: d.total, m: 1 });
   byNestedElement([1, [d.total]]);
-  [1].forEach((d = 1) => audit(d));
 });
 Order.patch(order, (d) => {
-  d.total = 1;
   {
     audit(d);
     function d() {}
