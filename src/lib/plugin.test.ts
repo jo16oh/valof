@@ -451,7 +451,7 @@ describe("a plugin the builder rejects", () => {
     builder.use((b) => b.implSeal((_value: { other: 1 }, seal) => seal()));
     // @ts-expect-error a variable could hide any value under `note`
     builder.use((b) => b.implSeal((_value: typeof ada & { note?: string }, seal) => seal()));
-    builder.use((b) => b.implSeal((_value: typeof ada, seal) => seal()));
+    builder.use((b) => b.implSeal((_value: Readonly<typeof ada>, seal) => seal()));
   });
 
   test("a member `impl` would reject", () => {
