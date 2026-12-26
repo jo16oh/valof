@@ -92,7 +92,7 @@ export interface RecordOf<K extends string, V> {
   readonly [RecordKey]: readonly [K, V];
 }
 
-type Collection = RecordOf<string, unknown>;
+export type Collection = RecordOf<string, unknown>;
 
 /**
  * A Val holding a value under each key, as a plain object. Declare it with a record type:
@@ -161,7 +161,7 @@ type Narrower<X> = keyof {
 };
 
 // The keys of `X` but its index signatures. A `symbol` one stays.
-type ListedKeys<X> = keyof {
+export type ListedKeys<X> = keyof {
   [
     K in keyof X as K extends string
       ? Pattern<K> extends true
@@ -1776,7 +1776,7 @@ export type ValBuilder<
         ThisType<undefined>,
     ) => ValBuilder<V, N, F, O, T, D | "members", A & Own<M, AssocMembers>>;
     /**
-     * Applies a plugin, a function over the steps. See `createCompanionPlugin`.
+     * Applies a plugin, a function over the steps. See `CompanionPlugin.create`.
      */
     use: <B extends Additions>(
       plugin: Plugin<PluginState<V, N, F, O>, B> &
