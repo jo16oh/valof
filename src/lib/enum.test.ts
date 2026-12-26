@@ -2064,9 +2064,10 @@ describe("the companion's options", () => {
   test("a member that a later step registers can be private, on the enum or on a variant", () => {
     const Order = Enum.companion<Order>()
       .option<Private<"noted">>()
-      .Pending.option<Private<"loud">>()
+      .Pending.option<Private<"loud" | "mark">>()
+      .Pending.implAssoc(() => ({ mark: () => "!" }))
       .Pending.impl(() => ({ loud: (o) => o.note.toUpperCase() }))
-      .Pending.impl(({ loud }) => ({ shouted: (o) => `${loud(o)}!` }))
+      .Pending.impl(({ loud, mark }) => ({ shouted: (o) => `${loud(o)}${mark()}` }))
       .impl(() => ({ noted: (o) => o.note }))
       .impl(({ noted }) => ({ quoted: (o) => `"${noted(o)}"` }))
       .build();
@@ -2074,6 +2075,7 @@ describe("the companion's options", () => {
 
     expectTypeOf(Order).not.toHaveProperty("noted");
     expectTypeOf(Order.Pending).not.toHaveProperty("loud");
+    expectTypeOf(Order.Pending).not.toHaveProperty("mark");
     expect([Order.Pending.shouted(pending), Order.quoted(pending)]).toEqual(["N!", '"n"']);
   });
 
@@ -2101,7 +2103,9 @@ describe("the companion's options", () => {
     b.option<Private<"Pending">>();
     // @ts-expect-error `match` is the library's
     b.option<Private<"match">>();
-    // @ts-expect-error and so is a variant's `patch`
+    // @ts-expect-error and so is `patch`
+    b.option<Private<"patch">>();
+    // @ts-expect-error the same on a variant
     b.Pending.option<Private<"patch">>();
   });
 
