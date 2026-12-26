@@ -11,21 +11,8 @@ import {
 import type { FilePath } from "../shared/files.ts";
 import { Bindings, type SymbolRef } from "./bindings.ts";
 
-/** One Trait named in a Val's third argument, at the occurrence in the Val declaration. */
-export type DeclaredTrait = Val<"DeclaredTrait", { at: Position; name: string; ref: SymbolRef }>;
-export const DeclaredTrait = Val.companion<DeclaredTrait>().build();
-
 /** A top-level `type X = Val<"brand", payload>`. */
-export type Alias = Val<
-  "Alias",
-  {
-    file: FilePath;
-    alias: string;
-    ref: SymbolRef;
-    /** Traits declared in Val's third argument. */
-    traits: DeclaredTrait[];
-  }
->;
+export type Alias = Val<"Alias", { file: FilePath; alias: string; ref: SymbolRef }>;
 export const Alias = Val.companion<Alias>().build();
 
 /** A top-level `type X = Trait<…>`. Kept separate from Val aliases and their own rules. */
@@ -39,15 +26,11 @@ export type EnumAlias = Val<
     file: FilePath;
     alias: string;
     ref: SymbolRef;
-    /** Traits declared in the enum's third argument. */
-    traits: DeclaredTrait[];
     /**
      * The variant names, `null` where the syntax does not determine them. Every rule reading
      * them reports nothing there rather than guessing at a mapped type or an import.
      */
     variants: string[] | null;
-    /** The traits each variant declares in its payload, `{ Book: { pages: number } & Named }`. */
-    variantTraits: VariantTraits[];
   }
 >;
 export const EnumAlias = Val.companion<EnumAlias>().build();
@@ -93,10 +76,6 @@ export type ReadonlyWritten = Val<
   { at: Position; spelling: "readonly" | "Readonly" | "ReadonlyArray" }
 >;
 export const ReadonlyWritten = Val.companion<ReadonlyWritten>().build();
-
-/** The traits one variant declares in its payload. */
-export type VariantTraits = Val<"VariantTraits", { variant: string; traits: DeclaredTrait[] }>;
-export const VariantTraits = Val.companion<VariantTraits>().build();
 
 /**
  * The Valof aliases one file declares, and the brands they claim. Only a top-level alias counts,
@@ -175,15 +154,7 @@ function valAliases(program: Node, file: FilePath, bound: Bindings, lines: Lines
     if (kind === "Val") {
       // A record's value type is its third argument.
       readonlyWritten.push(...readonlyIn(params[collectionOf(typeName, bound) ? 2 : 1], lines));
-      aliases.push(
-        Alias.seal({
-          ...declared,
-          // A record's third argument is its value type, not a trait.
-          traits: collectionOf(typeName, bound)
-            ? []
-            : traitNames(params[2], file, bound, locals, lines),
-        }),
-      );
+      aliases.push(Alias.seal(declared));
     } else if (kind === "Trait") {
       traitAliases.push(TraitAlias.seal(declared));
     } else if (kind === "Enum") {
@@ -194,16 +165,7 @@ function valAliases(program: Node, file: FilePath, bound: Bindings, lines: Lines
       // The shared fields arrive intersected with the tag and the traits, references the walk
       // does not follow.
       readonlyWritten.push(...readonlyIn(params[2], lines));
-      enumAliases.push(
-        EnumAlias.seal({
-          ...declared,
-          // The same position as a Val's: an enum's third argument carries the traits, the shared
-          // fields and the tag's name, all intersected.
-          traits: traitNames(params[2], file, bound, locals, lines),
-          variants: variants ?? null,
-          variantTraits: variantTraits(params[1], file, bound, locals, lines),
-        }),
-      );
+      enumAliases.push(EnumAlias.seal({ ...declared, variants: variants ?? null }));
     }
 
     const first = unparenthesized(params[0]);
@@ -223,7 +185,7 @@ function valAliases(program: Node, file: FilePath, bound: Bindings, lines: Lines
   return Aliases.seal({ aliases, traitAliases, enumAliases, brands, reAliases, readonlyWritten });
 }
 
-/** Every top-level `type X = …` in the file, which the two syntax-only walks below expand. */
+/** Every top-level `type X = …` in the file, which {@link variantNames} expands. */
 function localAliases(program: Node): Map<string, Node> {
   const aliases = new Map<string, Node>();
   for (const { id, typeAnnotation } of topLevelAliases(program)) {
@@ -288,88 +250,6 @@ function variantNames(
     return true;
   };
   return node && visit(node, new Set()) ? found : undefined;
-}
-
-/** Expands the deliberately small, syntax-only trait-list language used by Val declarations. */
-function traitNames(
-  node: Node | undefined,
-  file: FilePath,
-  bound: Bindings,
-  aliases: ReadonlyMap<string, Node>,
-  lines: Lines,
-): DeclaredTrait[] {
-  if (!node) return [];
-  const seen = new Set<string>();
-  const out = new Map<string, DeclaredTrait>();
-  const visit = (one: Node, occurrence = one): void => {
-    const inside = unparenthesized(one);
-    if (!inside) return;
-    if (inside !== one) {
-      visit(inside, occurrence === one ? inside : occurrence);
-      return;
-    }
-    if (one.type === "TSIntersectionType") {
-      for (const part of one.types) {
-        visit(part, occurrence === one ? part : occurrence);
-      }
-      return;
-    }
-    if (one.type !== "TSTypeReference") return;
-    const named = valName(one.typeName, bound);
-    if (!named) return;
-    // An enum's tag arrives in the same argument, and the marker carrying it names no trait.
-    if (Bindings.originalName(bound, named) === "Tag") return;
-    const ref = Bindings.refOf(bound, file, named, qualifierOf(one.typeName));
-    if (seen.has(ref.key)) return;
-    seen.add(ref.key);
-    const alias = unparenthesized(aliases.get(named));
-    if (alias?.type === "TSIntersectionType") {
-      visit(alias, occurrence);
-      return;
-    }
-    // A local `type Greetable = Trait<…>` names Greetable, not the `Trait` constructor inside it.
-    // A bare alias chain is expanded too; no-unnecessary-alias reports that spelling separately.
-    if (alias?.type === "TSTypeReference") {
-      const target = valName(alias.typeName, bound);
-      if (target && Bindings.originalName(bound, target) !== "Trait") {
-        visit(alias, occurrence);
-        return;
-      }
-    }
-    const occurrenceName = occurrence.type === "TSTypeReference" ? occurrence.typeName : occurrence;
-    const written =
-      occurrenceName.type === "TSQualifiedName" ? occurrenceName.right : occurrenceName;
-    out.set(
-      ref.key,
-      DeclaredTrait.seal({
-        at: Lines.at(lines, written.start),
-        name: named,
-        ref,
-      }),
-    );
-  };
-  visit(node);
-  return [...out.values()];
-}
-
-/** The traits each variant of a literal variant record names in its payload. */
-function variantTraits(
-  node: Node | undefined,
-  file: FilePath,
-  bound: Bindings,
-  aliases: ReadonlyMap<string, Node>,
-  lines: Lines,
-): VariantTraits[] {
-  const record = unparenthesized(node);
-  if (record?.type !== "TSTypeLiteral") return [];
-  return record.members.flatMap((member) => {
-    if (member.type !== "TSPropertySignature") return [];
-    const variant = keyName(member.key, member.computed);
-    const payload = annotationOf(member);
-    if (!variant || !payload) return [];
-    const traits = traitNames(payload, file, bound, aliases, lines);
-    return traits.length > 0 ? [VariantTraits.seal({ variant, traits })] : [];
-  });
 }
 
 /** The payload each variant of a literal variant record declares. */
