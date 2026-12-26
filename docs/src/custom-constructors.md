@@ -40,7 +40,8 @@ Valof provides no `Result` type. Use one from a library such as
 [byethrow](https://github.com/praha-inc/byethrow), or your own. Valof propagates the seal's return
 type without inspecting it.
 
-[`schema`](patterns.md#schema-libraries) registers a seal that checks the payload with a schema:
+The built-in [`schema`](validation-libraries.md) [plugin](plugins.md) registers a seal and `fromRaw`
+from a schema:
 
 ```ts
 import { type } from "arktype";
@@ -182,8 +183,8 @@ Email.seal(" Alice@Example.com "); // Err("email must be trimmed and lowercase")
 Equivalent inputs then give the same payload, so structural [`equals`](utilities.md#equals) matches
 what equality means in your domain.
 
-With a schema that normalizes, [`schema`](patterns.md#schema-libraries) adds such a member, named
-`fromRaw`. It does not pass the output to the seal.
+Where a schema normalizes, the [`schema`](validation-libraries.md) plugin's `fromRaw` takes the
+schema's input and brands its output without passing it to the seal again.
 
 ## Restrict the companion with options
 
@@ -191,10 +192,9 @@ With a schema that normalizes, [`schema`](patterns.md#schema-libraries) adds suc
 several joined with `|`.
 
 `create` can generate an id. `Private<"seal">` removes `seal` from the companion, so a caller cannot
-pass it an id of their own. On a type with a [schema](patterns.md#schema-libraries), `fromRaw`
-accepts an id too, so remove both with `Private<"seal" | "fromRaw">`. `Unpatchable` makes keys
-read-only in the draft that `patch` passes to its callback, so an id keeps the value `create`
-generated:
+pass it an id of their own. On a type with a [schema](validation-libraries.md), `fromRaw` accepts an
+id too, so remove both with `Private<"seal" | "fromRaw">`. `Unpatchable` makes keys read-only in the
+draft that `patch` passes to its callback, so an id keeps the value `create` generated:
 
 ```ts
 // @errors: 2339 2540
