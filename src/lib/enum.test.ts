@@ -2194,27 +2194,45 @@ describe("the order of the steps", () => {
     expect(Slot.dyn<Named>(slot).named()).toBe("a");
   });
 
-  test("`impl` is written any number of times, before and after `implTrait`", () => {
-    type Labelled = Trait<"Labelled", { at: number }, { label: (self: Self) => string }>;
+  test("a step's function receives the members registered before it, the union's or the variant's", () => {
+    type Labelled = Trait<"PriorLabelled", { at: number }, { label: (self: Self) => string }>;
     const Labelled = Trait.companion<Labelled>().build();
-    type Tile = Enum<"Tile", { Floor: Record<never, never>; Wall: Record<never, never> }, Labelled>;
+    type Solid = Trait<"PriorSolid", { firm: boolean }, { solid: (self: Self) => string }>;
+    const Solid = Trait.companion<Solid>().build();
+    type Tile = Enum<"PriorTile", { Floor: { wet: boolean }; Wall: Solid }, Labelled>;
     const Tile = Enum.companion<Tile>()
-      .Wall.impl(() => ({ solid: (_w) => true }))
-      .Wall.impl(() => ({ top: (w) => w.at + 1 }))
-      .impl(() => ({ at: (t) => t.at }))
-      .impl(() => ({ under: (t) => t.at - 1 }))
-      .implTrait(Labelled, () => ({ label: (t) => `${t._tag} ${t.at}` }))
-      .impl(() => ({ tag: (t) => t._tag }))
+      .Wall.implAssoc(({ create }) => ({ put: (at: number) => create({ at, firm: true }) }))
+      .Wall.impl(({ put }) => ({ moved: (w, by: number) => put(w.at + by) }))
+      .Wall.implTrait(Solid, ({ moved }) => ({ solid: (w) => `solid${moved(w, 1).at}` }))
+      .Wall.impl(({ moved, solid }) => ({ far: (w) => solid(moved(10)(w)) }))
+      .implAssoc(({ seal }) => ({ dry: (at: number) => seal({ _tag: "Floor", wet: false, at }) }))
+      .impl(({ dry }) => ({ under: (t) => dry(t.at - 1) }))
+      .implTrait(Labelled, ({ under }) => ({ label: (t) => `over ${under(t).at}` }))
+      .impl(({ label, under }) => ({ deep: (t, end: string) => label(under(t)) + end }))
+      .implAssoc(({ deep, dry }) => ({ sunk: (at: number) => deep("!")(dry(at)) }))
       .build();
-    const wall = Tile.Wall.create({ at: 2 });
+    const wall = Tile.Wall.put(2);
 
-    expect([Tile.Wall.solid(wall), Tile.Wall.top(wall)]).toEqual([true, 3]);
-    expect([Tile.at(wall), Tile.under(wall), Tile.label(wall), Tile.tag(wall)]).toEqual([
-      2,
-      1,
-      "Wall 2",
-      "Wall",
+    expectTypeOf(wall).toEqualTypeOf<VariantOf<Tile, "Wall">>();
+    expectTypeOf(Tile.sunk).toEqualTypeOf<(at: number) => string>();
+    expect([Tile.Wall.far(wall), Tile.deep(wall, "?"), Tile.sunk(9)]).toEqual([
+      "solid13",
+      "over 0?",
+      "over 7!",
     ]);
+    expect([Tile.dyn<Labelled>(wall).label(), Tile.Wall.dyn<Solid>(wall).solid()]).toEqual([
+      "over 1",
+      "solid3",
+    ]);
+
+    Enum.companion<Shape>()
+      .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
+      // @ts-expect-error a variant's member is not the union's
+      .impl(({ diameter }) => ({ wide: () => diameter }));
+    Enum.companion<Shape>()
+      .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
+      // @ts-expect-error a member of another variant
+      .Square.impl(({ diameter }) => ({ wide: () => diameter }));
   });
 
   test("a variant's steps follow `Val`'s order, its seal and `create` once", () => {

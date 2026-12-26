@@ -15,25 +15,22 @@ type User = Val<"User", { id: string; name: string; nickname: string | undefined
 
 const User = Val.companion<User>()
   .impl(() => ({
-    displayName(user) {
-      return user.nickname ?? user.name;
-    },
-    // A member calling another member annotates its return type, to avoid an implicit `any`.
-    formatLabel(user, separator: string): string {
-      return user.id + separator + User.displayName(user);
-    },
+    displayName: (user) => user.nickname ?? user.name,
+  }))
+  .impl(({ displayName }) => ({
+    formatLabel: (user, separator: string) => user.id + separator + displayName(user),
   }))
   .build();
 ```
 
 `.impl(() => ({ ... }))` adds member functions to the companion. Every `.impl` member takes its Val
-first, so Valof infers that parameter as `User`. You only annotate the parameters that follow it,
-and the return type where a member references `User` itself.
+first, so Valof infers that parameter as `User`. You only annotate the parameters that follow it.
 
 The function passed to `.impl` receives `seal`, `create` where
 [`.implCreate`](custom-constructors.md#generate-fields-with-create) registered one, and `patch` for
-a Val that holds an object payload. A member calling them does not reference `User`, so its return
-type needs no annotation.
+a Val that holds an object payload. It also receives the members that earlier steps registered, as
+the second `.impl` receives `displayName` above. Where a member references `User` itself, such as to
+call another member in the same `.impl`, annotate its return type to avoid an implicit `any`.
 
 The companion exposes `seal` and the members:
 
@@ -43,12 +40,10 @@ import { Val } from "valof";
 type User = Val<"User", { id: string; name: string; nickname: string | undefined }>;
 const User = Val.companion<User>()
   .impl(() => ({
-    displayName(user) {
-      return user.nickname ?? user.name;
-    },
-    formatLabel(user, separator: string): string {
-      return user.id + separator + User.displayName(user);
-    },
+    displayName: (user) => user.nickname ?? user.name,
+  }))
+  .impl(({ displayName }) => ({
+    formatLabel: (user, separator: string) => user.id + separator + displayName(user),
   }))
   .build();
 // ---cut---
@@ -77,8 +72,9 @@ const User = Val.companion<User>()
 User.names([User.seal({ id: "a", name: "bob" })]); // ["bob"]
 ```
 
-The function passed to `.implAssoc` receives the same `seal`, `create` and `patch` as the one passed
-to `.impl`, so its members can build the Val. A member that builds the Val is a constructor. See
+The function passed to `.implAssoc` receives the same `seal`, `create`, `patch` and earlier members
+as the one passed to `.impl`, so its members can build the Val. A member that builds the Val is a
+constructor. See
 [Define other constructors with `implAssoc`](custom-constructors.md#define-other-constructors-with-implassoc).
 
 ## Call a member with the value last
