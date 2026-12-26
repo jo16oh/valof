@@ -1,10 +1,10 @@
 # 21. Plugins: `use`
 
-2026-12-24. `.use(plugin)` applies a function that takes the builder's steps and returns the result of the ones it calls. `createCompanionPlugin` creates a plugin.
+2026-12-24. `.use(plugin)` applies a function that takes the builder's steps and returns the result of the ones it calls. `CompanionPlugin.create` creates a plugin.
 
 ```ts
-const result = createCompanionPlugin()((b) => b.implSeal((_v, seal) => ok(seal())));
-const greets = createCompanionPlugin<{ readonly name: string }>()((b) =>
+const result = CompanionPlugin.create()((b) => b.implSeal((_v, seal) => ok(seal())));
+const greets = CompanionPlugin.create<{ name: string }>()((b) =>
   b.impl(() => ({ hello: (self) => `hi ${self.name}` })),
 );
 
@@ -13,16 +13,17 @@ const User = Val.companion<User>().use(result).use(greets).impl(…).build();
 
 The requirement (user): whatever can be written by hand in a chain can be written in a plugin too. So a plugin calls the same steps, with the same checks, and its functions receive the same `seal`, `create` and `patch`.
 
-## `createCompanionPlugin`
+## `CompanionPlugin.create`
 
-2026-12-24 (user). Without it, a plugin declares its own type parameter, `<S extends Val.CompanionBuilderState & { … }>(b: Val.CompanionBuilder<S>) =>`, which is long.
+2026-12-24 (user). Without it, a plugin declares its own type parameter, `<S extends CompanionBuilderState & { … }>(b: CompanionBuilder<S>) =>`, which is long.
 
 - The function is typed through `F extends CompanionPlugin<C, Kind>`, which is `<S extends …>(builder: CompanionBuilder<S>) => Plugged<unknown>`, so TypeScript makes the function generic over `S`. What its seal returns is inferred for each companion, with no annotation. Confirmed on TypeScript 5.9, 6.0 and 7.0
-- The first type argument constrains `val`, and `readPayload` with the same fields, so that a seal can read them. An `Impl` or a Val constrains `readPayload` to the same type without its brand. `payload` stays unconstrained (see "A generic plugin cannot write a field")
-- The second type argument is `CompanionBuilderState`'s `kind`, `"val"` by default. A union gives a plugin that applies to each kind it lists. With `"record"` in the union, the first type argument constrains `val` and `readPayload`, not the entries, so `createCompanionPlugin` rejects `Record<string, number>` there. One type cannot describe both a Val and a record's entries
+- The first type argument constrains `val`, and `readPayload` with the same fields, so that a seal can read them. An `Impl` or a Val constrains `readPayload` to the same type without its brand. `StateFor` applies `DeepReadonlyRequirement` to `readPayload`, `readValue`, and structural `val` requirements (2026-12-26), so users write `{ name: string }` without `readonly`, and mutating fields in `impl` or `implSeal` is a type error. `payload` stays unconstrained (see "A generic plugin cannot write a field")
+- The second type argument is `CompanionBuilderState`'s `kind`, inferred from `C` (2026-12-26): `"val" | "record" | "enum"` when `C` is `unknown`, `"enum"` for a whole enum (`IsWholeEnum`), `"record"` for a `Val.Record` or an indexed type, and `"val"` otherwise. `ValidKind<C>` constrains explicit overrides without circularity by unioning `InferKind<C>` with `"enum"` for non-Val, non-indexed requirements
 - For `"record"`, the first type argument describes the entries, as `Record<string, number>`, and constrains `key` and `readValue`. A `Val.Record` as the argument constrains `val` too, so another record with the same entries is rejected. **Rejected: constrain `val` for every record.** What a record is assignable to depends on its keys: `number | undefined` under a string key, and a class instance for a key Val
 - There is no type argument for the draft (see "A generic plugin cannot write a field")
-- `Val.CompanionBuilderState` and `Val.CompanionBuilder` stay public, for an annotation such as `S["sealed"]`
+- `CompanionBuilderState` and `CompanionBuilder` are exported at the top level (2026-12-26; previously under `Val.*`), for an annotation such as `S["sealed"]`
+- `CompanionPlugin` is exported as a merged type and namespace (`src/lib/namespace/plugin.ts`), matching `Val`, `Enum` and `Trait` (§18, 2026-12-26). **Withdrawn 2026-12-26: `createCompanionPlugin`**
 
 **Rejected: `Val.plugin`, `Val.Record.plugin` and `Enum.plugin`** (user). Most functions in the `Val` namespace work on a Val, and none works on a companion, as a plugin does.
 
@@ -59,7 +60,7 @@ The check is the constraint of the type argument (`Requirable`), so the error is
 
 The other rules apply unchanged. Four results need a reason:
 
-- **An index signature at the root is rejected,** even with `unknown` values. No Val satisfies it, because a Val's brand has no index signature. The message says to pass `"record"`, for a user who left it out. Where its key is a `number` or a `symbol` and its value `unknown`, only `use` rejects it
+- **An index signature at the root infers `"record"` (2026-12-26),** and `Requirable` checks it as a record's entries, rejecting any listed key beside it. Where its key is a `number` or a `symbol` and its value `unknown`, only `use` rejects it
 - **For `"record"`, the check reads each key and value** as `Val.Record` does (§3.5), and accepts a value of `unknown`. Listed keys are rejected, because no record satisfies them
 - **A type parameter is rejected,** as in `<C extends { name: string }>() => createCompanionPlugin<C>()`. `Payload` rejects one too. A type parameter as the kind is rejected too, unless the first type argument is `unknown`
 - **`SeedOf<User>` is rejected where the payload has a nested object,** with a message about symbol keys, because `SeedOf` adds a symbol key to that object. `Payload` rejects it too. Pass `User` itself
@@ -147,7 +148,6 @@ What stays open:
 - `seal` accepts `Object.assign({}, payload, { name: "" })`, and a spread after `typeof payload === "object"`, where `payload` is typed `S["payload"]`. `patch` has the same hole through narrowing
 - A plugin that constrains `payload`, `sealed` or `source` itself and is passed to `use` without `createCompanionPlugin`. The JSDoc says to constrain `readPayload`
 - `{ ...self, name }` is still an `S["val"]` (type-hunt), so a member can return it as the Val, or pass it to `patch` or to a record's `delete`. A generic function written by hand, `<T extends { name: string }>(x: T) => ({ ...x, name: "" })`, has the same hole
-- A requirement without `readonly` lets the plugin assign to the payload in the seal, or to `self` (type-hunt). In development, the seal throws. A deeply readonly requirement in `StateFor` would close it
 - A `Val.Record` as the requirement types the record's values as possibly `undefined` (type-hunt), so a plugin that reads them has to check
 
 **Rejected: compare the plugin's declaration with the field's type in `use`.** It does not see a field the plugin replaced without declaring it, and rejects a plugin that only reads `name`.
@@ -178,7 +178,8 @@ What stays open:
 - **Rejected: `CompanionState`** (user). After `.build()` the companion is fixed, and has no state
 - **Rejected: `Host`** (user). It does not say what it refers to
 - **Rejected: `Target`.** It suggests the finished type, not a state
-- `createCompanionPlugin` (user, 2026-12-25). A plugin extends a companion under construction, whether of a Val, a record or an enum.
+- `CompanionPlugin.create` (user, 2026-12-26), matching the merged type and namespace shape of `Val`, `Enum` and `Trait` (§18). Sections written before 2026-12-26 may use `createCompanionPlugin`
+- **Withdrawn 2026-12-26: `createCompanionPlugin`** (user, 2026-12-25). A plugin extends a companion under construction, whether of a Val, a record or an enum. Replaced by `CompanionPlugin.create`
 - **Withdrawn 2026-12-25: `createPlugin`.** It does not say what the plugin applies to, and valof-lint is a plugin for oxlint and ESLint
 - **Rejected 2026-12-26: `createCompanionRecipe`** (user). It was proposed because "Plugin" sounds too grand for a function that only calls the builder's steps. But the docs have a chapter on plugins, and the title "Plugins" is easier to understand than "Companion Recipes". The function passed to `patch` is also called a recipe
 - **Rejected: `createCompanionPreset`.** A preset suggests default values that the user can override
