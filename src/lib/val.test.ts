@@ -3800,6 +3800,62 @@ describe("building", () => {
         expectTypeOf<Parameters<typeof deep.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
       });
 
+      test("each member of a union in the parameter is compared with one member of the payload's", () => {
+        type Union = Val<"SealMembers", { r: [{ a: 1 }] | [{ b: 1; c: number | undefined }, 1] }>;
+        const members = Val.companion<Union>();
+        type Members<R> = Parameters<typeof members.implSeal<[{ readonly r: R }], unknown>>[0];
+        type Second = readonly [Readonly<{ b: 1; c: number | undefined }>, 1];
+        members.implSeal((_v: { readonly r: readonly [Readonly<{ a: 1 }>] | Second }, sealed) =>
+          sealed(),
+        );
+        // `c` is a key of the other member, and its type there takes `number`.
+        type Hidden = readonly [Readonly<{ a: 1; c?: number }>];
+        expectTypeOf<Members<Hidden | Second>>().toExtend<Refused>();
+
+        // Each element of the third tuple is in the payload, but no member has both.
+        const crossed =
+          Val.companion<
+            Val<"SealCrossed", { r: [{ a: 1 }, { a: 1; d: 1 }] | [{ a: 1; c: 1 }, { a: 1 }] }>
+          >();
+        type Alone = Readonly<{ a: 1 }>;
+        type WithC = Readonly<{ a: 1; c: 1 }>;
+        type WithD = Readonly<{ a: 1; d: 1 }>;
+        type Crossed = {
+          readonly r: readonly [Alone, WithD] | readonly [WithC, Alone] | readonly [WithC, WithD];
+        };
+        expectTypeOf<
+          Parameters<typeof crossed.implSeal<[Crossed], unknown>>[0]
+        >().toExtend<Refused>();
+
+        // The second tuple's element is the first of the payload's longer tuple, but the lengths differ.
+        const lengths =
+          Val.companion<Val<"SealLengths", { r: [{ a: 1 }] | [{ a: 1; c: 1 }, 1] }>>();
+        type Shorter = { readonly r: readonly [Alone] | readonly [WithC] | readonly [WithC, 1] };
+        expectTypeOf<
+          Parameters<typeof lengths.implSeal<[Shorter], unknown>>[0]
+        >().toExtend<Refused>();
+      });
+
+      test("a nested Val with a field's type changed is rejected", () => {
+        type Town = Val<"SealTown", { name: string; loc: { x: number } }>;
+        type Code = Val<"SealCode", string>;
+        type Fields = { town: Town; near: Town[]; code: Code | null };
+        const house = Val.companion<Val<"SealHouse", Fields>>();
+        type House = Readonly<{ town: Town; near: readonly Town[]; code: Code | null }>;
+        type Seal<P> = Parameters<typeof house.implSeal<[P], unknown>>[0];
+        type Changed<F> = Omit<House, keyof F> & Readonly<F>;
+
+        house.implSeal((_h: Changed<{ town: Town }>, sealed) => sealed());
+        type Writable = Town & { readonly loc: { x: number } };
+        expectTypeOf<Seal<Changed<{ town: Writable }>>>().toExtend<Refused>();
+        expectTypeOf<Seal<Changed<{ near: readonly Writable[] }>>>().toExtend<Refused>();
+        type Wider = Town & { readonly loc: { readonly z?: 1 } };
+        expectTypeOf<Seal<Changed<{ town: Wider }>>>().toExtend<Refused>();
+        // A Val that holds a primitive is a primitive to TypeScript too.
+        type Noted = (Code & { readonly note?: string }) | null;
+        expectTypeOf<Seal<Changed<{ code: Noted }>>>().toExtend<Refused>();
+      });
+
       // Through a writable key, the seal would change the object the caller passed.
       test("a parameter with a writable key is rejected, at any depth", () => {
         expectTypeOf<Verdict<Omit<Plain, "name"> & { name: string }>>().toExtend<Refused>();
@@ -3838,14 +3894,6 @@ describe("building", () => {
         const pair = Val.companion<Val<"SealPair", [{ a: 1 }, Element]>>();
         type Swapped = readonly [Readonly<{ a: 1; b?: 1 | undefined }>, Readonly<Element>];
         expectTypeOf<Parameters<typeof pair.implSeal<[Swapped], unknown>>[0]>().toExtend<Refused>();
-
-        type Tuples = Val<"SealTupleUnion", { r: [{ a: 1 }] | [{ b: 1 }, 1] }>;
-        Val.companion<Tuples>().implSeal(
-          (
-            _t: { readonly r: readonly [Readonly<{ a: 1 }>] | readonly [Readonly<{ b: 1 }>, 1] },
-            sealed,
-          ) => sealed(),
-        );
       });
 
       test("a union of parameter lists is rejected where one takes more than the payload", () => {
