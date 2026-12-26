@@ -203,7 +203,6 @@ test("names every rule, under the plugin's own name", () => {
     // The payload is readonly either way; what the spelling costs is the copy `Val.unwrap` returns.
     "valof/no-readonly-payload": "warn",
     "valof/no-unnecessary-alias": "error",
-    "valof/no-unimplemented-trait": "error",
     "valof/no-brand-mismatch": "error",
     // The seal it skips is what keeps the Val's invariants, so the Val can be broken.
     "valof/no-bypassed-companion": "error",
