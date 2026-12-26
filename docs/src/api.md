@@ -27,10 +27,12 @@
 | `.option<O>()`              | adds the [options](#val-companion-options) `O`                |
 | `.build()`                  | ends the chain, and returns the companion                     |
 
-Write `implSeal` first, then `implCreate`. `impl`, `implTrait` and `implAssoc` come next, in any
-order. `implSeal` and `implCreate` are written once, `implTrait` once per trait, and `impl` and
-`implAssoc` any number of times. `use` can be written anywhere in the chain, as long as the steps
-the plugin calls fit this order. `option` can be written anywhere, any number of times.
+Write `option` first, then `implSeal`, then `implCreate`. `impl`, `implTrait` and `implAssoc` come
+next, in any order. `implSeal` and `implCreate` are written once, `implTrait` once per trait, and
+`option`, `impl` and `implAssoc` any number of times. `use` can be written anywhere in the chain, as
+long as the steps the plugin calls, other than `option`, fit this order. `option` cannot follow a
+plugin that calls one of the other steps. A plugin that adds `Unpatchable` comes before `impl`,
+`implTrait` and `implAssoc`.
 
 The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create`, `patch`, and
 the members that earlier steps registered, a plugin's included. It receives them even where
@@ -42,10 +44,10 @@ one, and `patch` only for a Val that holds an object payload.
 `option` takes one of the options below as its type argument, or several joined with `|`, as in
 `.option<Private<"seal"> | Unpatchable<"id">>()`.
 
-| Option           | Description                                                                                                                                                |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, `"fromRaw"`, the name of a member registered with `.impl` or `.implAssoc`, or a union of them |
-| `Unpatchable<K>` | makes keys `K` read-only in the companion's `patch`, and in the `patch` that later steps receive                                                           |
+| Option           | Description                                                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Private<K>`     | removes `K` from the companion. `K` is `"seal"`, `"create"`, `"fromRaw"`, the name of a member that `.impl` or `.implAssoc` registers, or a union of them |
+| `Unpatchable<K>` | makes keys `K` read-only in the companion's `patch`, and in the `patch` that the companion's steps receive                                                |
 
 ## Val Companion
 
@@ -125,11 +127,12 @@ that earlier steps registered. `Prices` stands for a `Val.Record`'s companion. I
 | `.[VariantName].option<O>()`          | adds the [options](#enum-companion-options) `O` to that variant               |
 | `.build()`                            | ends the chain, and returns the companion                                     |
 
-`.tag` comes first if the enum has a custom tag key. Each variant's steps follow, together and in
-the same order as `Val.companion`'s. The enum's steps come after them, in any order. Another
-variant's step removes the steps of the variant before it, and the first enum step removes every
-variant's steps. The enum's `option` is an exception. It can be written anywhere after `.tag`, and
-removes no step.
+`.tag` comes first if the enum has a custom tag key, and the enum's `option` comes next. Each
+variant's steps follow, together and in the same order as `Val.companion`'s. The enum's other steps
+come after them, in any order. Another variant's step removes the steps of the variant before it,
+and the first of the enum's other steps removes every variant's. `use` can be written anywhere after
+`.tag`, as long as the steps the plugin calls, other than `option`, fit this order. A plugin that
+adds `Unpatchable` to the enum comes before every member, a variant's included.
 
 The function passed to the enum's `impl`, `implTrait` and `implAssoc` receives `E.seal`, and the
 members that the enum's earlier steps registered. The function passed to a variant's `impl`,

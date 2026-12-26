@@ -114,8 +114,8 @@ The types of `create` and `patch` depend on what the plugin is applied to (2026-
 
 `b.option<Private<"seal"> | Unpatchable<"id">>()` adds options to the companion, as the chain's own `.option` does (§6.12, 2026-12-24).
 
-- **In the plugin, `Private` takes `"seal"`, `"create"`, `"fromRaw"` and the names the plugin registered.** The plugin cannot hide a member of the chain, because it is written before the chain is known
-- **`use` checks the rest,** through `Pluggable`: a key of `Unpatchable` that the payload lacks, `Private<"seal">` on a record or a variant, and `Private` with a trait's member. The plugin's own declaration does not compare the keys with `createCompanionPlugin`'s first type argument, so a plugin that gives no type argument can still list `id`
+- **In the plugin, `Private` takes `"seal"`, `"create"`, `"fromRaw"` and the names the plugin registers.** `b.option` comes before the plugin's other steps, whatever the chain took before the plugin (2026-12-26, §6.12). The plugin cannot hide a member of the chain, because it is written before the chain is known
+- **`use` checks the rest,** through `Pluggable`: a name in `Private` that the plugin does not register, `Unpatchable` after a member (2026-12-26, §6.12), a key of `Unpatchable` that the payload lacks, `Private<"seal">` on a record or a variant, and `Private` with a trait's member. The plugin's own declaration does not compare the keys with `createCompanionPlugin`'s first type argument, so a plugin that gives no type argument can still list `id`
 - **The plugin's later steps, and the plugins it uses, receive a `patch` without the `Unpatchable` keys.** An inline plugin knows the Val, so its recipe could otherwise write them. `Without` reads only what the plugin registered, so it resolves before the Val is known
 - A plugin on a variant adds its options to that variant alone
 
