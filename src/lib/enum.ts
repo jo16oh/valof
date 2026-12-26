@@ -706,7 +706,7 @@ type VariantSeal<E extends AnyEnum, N extends keyof VariantsOf<E>, R> = {
 };
 
 type VariantPatch<E extends AnyEnum, N extends keyof VariantsOf<E>, R, U> = {
-  /** Derives through the same seal. See {@link Patch}. */
+  /** Runs a recipe on a draft of this variant and seals the result. */
   patch: PatchFn<VariantOf<E, N>, R, SeedFor<E, N>, U & keyof SeedFor<E, N>>;
 };
 

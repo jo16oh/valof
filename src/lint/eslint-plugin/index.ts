@@ -77,8 +77,8 @@ function valof(): {
     ),
     configs: {
       /**
-       * The whole set, at the severity each rule carries: a finding about code that does nothing
-       * warns, and one about code that is wrong errors.
+       * Every default rule, at the severity each rule carries: a finding about code that does
+       * nothing warns, and one about code that is wrong errors. Opt-in rules are excluded.
        */
       recommended: {
         // `as const` for the severities: an array literal infers as `string[]`, and an index

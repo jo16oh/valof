@@ -201,9 +201,9 @@ type OneMembers<M, Shape> = [M] extends [infer X extends Members]
   : Members;
 
 /**
- * A value implementing the trait: any Val declaring it, or a {@link Dyn}. Write several traits as
- * one intersection, `Impl<Greetable & Serializable>`, as in a Val's declaration. A trait's member
- * may take one after {@link Self}.
+ * A value implementing the trait: any Val declaring it. A {@link Dyn} is not one; pass `box.value`
+ * instead. Write several traits as one intersection, `Impl<Greetable & Serializable>`, as in a
+ * Val's declaration. A trait's member may take one after {@link Self}.
  */
 export type Impl<Tr extends OneTrait<Tr>> = ShapeOf<Tr> & TraitPhantom<BrandsOf<Tr>>;
 
