@@ -25,8 +25,8 @@ export interface SchemaIssue {
 }
 
 /**
- * What `seal` and `fromRaw` return without a second argument to {@link schema}: the Val as `value`,
- * or the problems as `issues`.
+ * What the seal (and a record's `fromEntries`, `set` and `delete`) and `fromRaw` return without a
+ * second argument to {@link schema}: the Val as `value`, or the problems as `issues`.
  */
 export type SchemaResult<T> =
   | { readonly value: T; readonly issues?: undefined }

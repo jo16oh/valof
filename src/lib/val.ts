@@ -1393,6 +1393,7 @@ export declare class UnpatchablePhantom<K extends string> {
  * ```ts
  * const User = Val.companion<User>()
  *   .option<Private<"seal" | "fromRaw">>()
+ *   .use(schema(UserSchema))
  *   .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
  *   .build();
  * ```
