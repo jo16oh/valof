@@ -1422,6 +1422,9 @@ type CompanionOption<V extends AnyVal> =
   | Private<string>
   | ([Declared<V>] extends [Collection] ? never : UnpatchablePhantom<keyof SeedOf<V> & string>);
 
+// `"create"` where `implCreate` registered one. A Val has no default `create`, as a variant has.
+type Created<N> = [N] extends [undefined] ? never : "create";
+
 // The names `Private` cannot hide. A trait's member is one, because `dyn` calls it.
 type Unhideable<V extends AnyVal> =
   | Unhidden
@@ -1676,7 +1679,7 @@ export type CompanionBuilder<
    * `create`, `patch` and the members are the companion's.
    */
   build: Build<
-    MissingOf<V, T> | Unregistered<HiddenBy<O[number]>, "seal" | "create" | keyof T | keyof A>,
+    MissingOf<V, T> | Unregistered<HiddenBy<O[number]>, "seal" | Created<N> | keyof T | keyof A>,
     Companion<V, T, N, F, O, A>
   >;
   /**
