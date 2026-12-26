@@ -56,7 +56,7 @@ array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. A
 function type pass. It is off until a project turns it on.
 
 Mark a type meant for a payload with `Payload`. It may appear inside a Valof type, in the first type
-argument of `createCompanionPlugin`, and in the function passed to `implSeal` or `implCreate`.
+argument of `CompanionPlugin.create`, and in the function passed to `implSeal` or `implCreate`.
 [`PayloadOf`](patterns.md#return-payloads-across-serialization-boundaries) removes the brand and
 `readonly` from a Val, so `Payload` accepts it:
 
