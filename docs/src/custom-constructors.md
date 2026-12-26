@@ -30,8 +30,8 @@ const Age = Val.companion<Age>()
   .build();
 ```
 
-The custom seal receives the default seal as its second argument, `sealed`. `sealed()` brands and
-copies the payload that the custom seal received.
+The custom seal receives a function, `sealed`, as its second argument. `sealed()` brands and copies
+the payload that the custom seal received.
 
 `Age.seal.nocopy(value)` runs the same validation as `Age.seal`, but does not copy the payload. It
 carries the caller contract described in [Immutability](immutability.md#avoid-a-copy-with-nocopy).
@@ -91,9 +91,6 @@ User.create(fields); // Result<User>
 
 `create.nocopy(...args)` reuses the registered create function and seal, but does not copy the
 payload. It carries the same caller contract as `seal.nocopy`.
-
-**Generate an id or timestamp in `create`, not in the seal.** `create` and `patch` both pass their
-payloads to the seal, which cannot add a field.
 
 ## Bypass the seal in `create`
 
