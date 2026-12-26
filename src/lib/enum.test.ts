@@ -1789,16 +1789,23 @@ describe("a variant's seal", () => {
     // `limit` belongs to the other variant, and `note` to neither.
     expectTypeOf<OnEnum<(Cash & { limit?: number }) | Card>>().toExtend<Refused>();
     expectTypeOf<OnEnum<Cash | (Card & { note?: string })>>().toExtend<Refused>();
-    // `y` is in the other variant's `m`.
-    type Deep = Enum<"Deep", { A: { m: { x: 1 } }; B: { m: { x: 1; y: 1 } } }>;
-    const deep = Enum.companion<Deep>();
-    type Merged = { _tag: "A"; m: { x: 1; y?: 1 } } | { _tag: "B"; m: { x: 1; y: 1 } };
-    expectTypeOf<Parameters<typeof deep.implSeal<[Merged], unknown>>[0]>().toExtend<Refused>();
     // The other variant has no `m`.
     type Lone = Enum<"Lone", { A: { m: { x: 1 } }; B: { n: 1 } }>;
     const lone = Enum.companion<Lone>();
     type Longer = { _tag: "A"; m: { x: 1; y?: 1 } } | { _tag: "B"; n: 1 };
     expectTypeOf<Parameters<typeof lone.implSeal<[Longer], unknown>>[0]>().toExtend<Refused>();
+    // `y` can be `undefined` in the other variant's `m`.
+    type Loose = Enum<"Loose", { A: { m: { x: 1 } }; B: { m: { x: 1; y: 1 | undefined } } }>;
+    const loose = Enum.companion<Loose>();
+    type Moved = { _tag: "A"; m: { x: 1; y?: 1 } } | { _tag: "B"; m: { x: 1; y: 1 | undefined } };
+    expectTypeOf<Parameters<typeof loose.implSeal<[Moved], unknown>>[0]>().toExtend<Refused>();
+    // The same key, where `A`'s `m` is split into its literals.
+    type Halves = Enum<"Halves", { A: { m: { x: 1 | 2 } }; B: { m: { x: 1; y: 1 | undefined } } }>;
+    const halves = Enum.companion<Halves>();
+    type Split =
+      | { _tag: "A"; m: { x: 1; y?: 1 } | { x: 2 } }
+      | { _tag: "B"; m: { x: 1; y: 1 | undefined } };
+    expectTypeOf<Parameters<typeof halves.implSeal<[Split], unknown>>[0]>().toExtend<Refused>();
 
     builder.Cash.implSeal((cash: Cash, seal) => seal(cash));
     // oxlint-disable-next-line no-explicit-any -- the case under test
@@ -1806,6 +1813,31 @@ describe("a variant's seal", () => {
     // @ts-expect-error `id` and `yen` are missing
     Loose.seal({ _tag: "Cash" });
     builder.implSeal((money: Cash | Card, seal) => seal(money));
+  });
+
+  test("an enum's seal may merge variants with the same fields, with no key they lack", () => {
+    type Refused =
+      Invalid<"a seal's parameter is the payload; remove its annotation, or write the payload's type">;
+    type Job = Enum<
+      "Job",
+      { Todo: { n: 1 }; Done: { n: 1 }; Failed: { at: { c: 1 | undefined } } }
+    >;
+    const builder = Enum.companion<Job>();
+    type Failed = { _tag: "Failed"; at: { c: 1 | undefined } };
+    type Merged = { _tag: "Todo" | "Done"; n: 1 };
+    builder.implSeal((job: Merged | Failed, seal) => seal(job as SeedOf<Job>));
+    type Extra = (Merged & { note?: string }) | Failed;
+    expectTypeOf<Parameters<typeof builder.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
+  });
+
+  test("an enum's seal that merges variants and splits a field at once is rejected", () => {
+    type Refused =
+      Invalid<"a seal's parameter is the payload; remove its annotation, or write the payload's type">;
+    type Switch = Enum<"Switch", { Todo: { on: boolean }; Done: { on: boolean } }>;
+    const builder = Enum.companion<Switch>();
+    type Tag = "Todo" | "Done";
+    type Split = { _tag: Tag; on: true } | { _tag: Tag; on: false };
+    expectTypeOf<Parameters<typeof builder.implSeal<[Split], unknown>>[0]>().toExtend<Refused>();
   });
 
   test("a second parameter that is not the default seal is rejected, even an object of options", () => {

@@ -3655,6 +3655,7 @@ describe("building", () => {
       test("a parameter with a key the payload lacks is rejected, at any depth", () => {
         expectTypeOf<Verdict<With<{ nick?: string }>>>().toExtend<Refused>();
         expectTypeOf<Verdict<With<{ nick?: never }>>>().toExtend<Refused>();
+        expectTypeOf<Verdict<With<{ 0?: number }>>>().toExtend<Refused>();
         expectTypeOf<Verdict<Plain | With<{ nick: string }>>>().toExtend<Refused>();
         expectTypeOf<Verdict<Plain & { [key: string]: unknown }>>().toExtend<Refused>();
         type At = { x: number; tags: readonly string[]; y?: number };
@@ -3677,6 +3678,38 @@ describe("building", () => {
         expectTypeOf<
           Parameters<typeof tuples.implSeal<[Merged], unknown>>[0]
         >().toExtend<Refused>();
+      });
+
+      test("a parameter with a key only another member of a union has is rejected", () => {
+        type Pairs = Val<"SealUnion", { r: [{ a: 1 }] | [{ b: 1; c: number | undefined }] }>;
+        const pairs = Val.companion<Pairs>();
+        type Other = readonly [{ b: 1; c: number | undefined }];
+        pairs.implSeal((p: { r: readonly [{ a: 1 }] | Other }, seal) => seal(p));
+        type Moved = { r: readonly [{ a: 1; c?: number }] | Other };
+        expectTypeOf<Parameters<typeof pairs.implSeal<[Moved], unknown>>[0]>().toExtend<Refused>();
+      });
+
+      test("a union whose members overlap is compared member by member", () => {
+        type Optional = number | undefined;
+        type Wide = Val<"SealWide", { r: [{ a: 1 | 2 }] | [{ a: 1; c: Optional }] }>;
+        const wide = Val.companion<Wide>();
+        type OnWide<P> = Parameters<typeof wide.implSeal<[P], unknown>>[0];
+        wide.implSeal((w: { r: readonly [{ a: 1 | 2 }] | readonly [{ a: 1; c: Optional }] }) => w);
+        // A value of the first member can hide any value under `c`.
+        type Hidden = { r: readonly [{ a: 1 | 2 }] | readonly [{ a: 1; c?: Optional }] };
+        expectTypeOf<OnWide<Hidden>>().toExtend<Refused>();
+        // Both members of the payload fit this one, and `c` is in one of them.
+        expectTypeOf<OnWide<{ r: readonly [{ a: 1 | 2; c?: Optional }] }>>().toExtend<Refused>();
+      });
+
+      test("one member of the payload may be written as several, none with a key it lacks", () => {
+        const side = Val.companion<Val<"SealSide", { at: "left" | "right" }>>();
+        side.implSeal((s: { at: "left" } | { at: "right" }, seal) => seal(s));
+        type Legs = Val<"SealLegs", { r: ["c", 1] | ["a" | "b", 1, 1] }>;
+        type Split = readonly ["c", 1] | readonly ["a", 1, 1] | readonly ["b", 1, 1];
+        Val.companion<Legs>().implSeal((legs: { r: Split }, seal) => seal(legs));
+        type Extra = { at: "left"; note?: string } | { at: "right" };
+        expectTypeOf<Parameters<typeof side.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
       });
 
       test("a tuple's elements are compared position by position", () => {
