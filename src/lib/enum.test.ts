@@ -1699,7 +1699,7 @@ describe("a broken declaration", () => {
 /** Stands in for a helper that takes a schema whose output is `O`. */
 const helped =
   <O>() =>
-  <V>(_input: O, sealed: () => V): { sealed: V } => ({ sealed: sealed() });
+  <V>(_input: Readonly<O>, sealed: () => V): { sealed: V } => ({ sealed: sealed() });
 
 describe("a variant's seal", () => {
   type Money = Enum<"Money", { Cash: { yen: number }; Card: { limit: number } }, { id: string }>;
@@ -1762,12 +1762,13 @@ describe("a variant's seal", () => {
 
   test("a seal whose parameter is not the payload is rejected", () => {
     type Refused =
-      Invalid<"a seal's parameter is the payload; remove its annotation, or write the payload's type">;
+      Invalid<"a seal's parameter is the read-only payload; remove its annotation, or write `SeedOf<V>`">;
     const builder = Enum.companion<Money>();
     type OnCash<P> = Parameters<typeof builder.Cash.implSeal<[P], unknown>>[0];
-    type Cash = { id: string; yen: number; _tag: "Cash" };
+    type Cash = Readonly<{ id: string; yen: number; _tag: "Cash" }>;
     expectTypeOf<OnCash<unknown>>().toExtend<Refused>();
-    expectTypeOf<OnCash<Cash & { note?: string }>>().toExtend<Refused>();
+    expectTypeOf<OnCash<Cash & { readonly note?: string }>>().toExtend<Refused>();
+    expectTypeOf<OnCash<{ id: string; yen: number; _tag: "Cash" }>>().toExtend<Refused>();
 
     builder.Cash.implSeal((_cash: Cash, sealed) => sealed());
     // oxlint-disable-next-line no-explicit-any -- the case under test
@@ -1779,7 +1780,7 @@ describe("a variant's seal", () => {
   test("a second parameter that is not the default seal is rejected, even an object of options", () => {
     Enum.companion<Money>()
       // @ts-expect-error `options` would receive the default seal
-      .Cash.implSeal((p: { readonly yen: number }, _options?: { strict?: boolean }) => p)
+      .Cash.implSeal((p, _options?: { strict?: boolean }) => p)
       .build();
   });
 
