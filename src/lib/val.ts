@@ -1416,7 +1416,7 @@ export type Unpatchable<K extends string> = [K] extends [infer X]
   : never;
 
 // What `option` takes. A record has no `patch` to restrict. `Private` takes any name here:
-// `NoOption` rejects one that no step can register, and `Unregistered` one that no step did.
+// `Hideable` rejects one that no step can register, and `Unregistered` one that no step did.
 // The phantom rather than `Unpatchable`, which is an `Invalid` for a payload with no key.
 type CompanionOption<V extends AnyVal> =
   | Private<string>
@@ -1430,18 +1430,22 @@ type Unhideable<V extends AnyVal> =
 
 // `option`'s parameters: none, or the reason the type argument is rejected. A missing argument is
 // `never`, and `any` satisfies every constraint. Options joined with `&` would hide only the names
-// they share, or nothing. `Kept` holds the names `Private` cannot hide, so a wide `string` is
-// rejected too.
-export type NoOption<X, Kept> = [X] extends [never]
+// they share, or nothing.
+export type NoOption<X> = [X] extends [never]
   ? [missing: OneOption]
   : [Joined<X>] extends [never]
-    ? [HiddenBy<X> & Kept] extends [never]
-      ? []
-      : [kept: NotHidden]
+    ? []
     : [joined: OneOption];
 
-type NotHidden =
-  Invalid<'`Private` hides `"seal"`, `"create"` or the name of a member, but not a trait\'s member or another name the library reserves'>;
+// A constraint that an option fails where it hides a name in `Kept`, as a wide `string` does. The
+// key is the message, because TypeScript prints the name of a missing key.
+export type Hideable<X, Kept> = {
+  readonly [
+    K in HiddenBy<X> &
+      Kept &
+      string as `\`Private\` cannot hide "${K}"; a trait declares it, or the library reserves it`
+  ]: never;
+};
 
 // Why `build` rejects the chain: one message for each hidden name that no step registered. `At` is
 // `"Circle."` for a name that a variant's `option` hides.
@@ -1682,8 +1686,8 @@ export type CompanionBuilder<
    * registers the member. `Unpatchable` restricts the companion's `patch`, and the `patch` that
    * each later step's function receives.
    */
-  option: <X extends CompanionOption<V> = never>(
-    ...none: NoOption<X, Unhideable<V>>
+  option: <X extends CompanionOption<V> & Hideable<X, Unhideable<V>> = never>(
+    ...none: NoOption<X>
   ) => CompanionBuilder<V, N, F, [...O, X], T, D, A>;
 } & ("members" extends D ? unknown : FirstHalf<V, N, F, O, D, A>) & {
     /**
