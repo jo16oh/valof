@@ -149,9 +149,9 @@
 - [x] ~~**What the third type hunt (2026-11-18, over the whole surface on feat/seal-record-param) found.**~~ Closed, 2026-11-18. The first three are fixed in the PR that records them:
   - **A record's seal took an `undefined` value.** `?` in `Collected` adds `undefined` to an index signature, so
     `seal({ ...counts, extra: undefined })` passed on `Val.Record<"C", string, number>`, and `values` returned
-    `undefined` where its type says `number`. A seal's argument (`Keyed`) leaves `?` off a key such as `string` or `` `x-${string}` ``
-    and keeps it on a listed key. A record's value keeps `?`, so a read by key may be `undefined`. Without
-    `exactOptionalPropertyTypes`, a listed key still takes `undefined`, which is outside the guarantees (user, §1)
+    `undefined` where its type says `number`. A seal's argument leaves `?` off a key such as `string` or `` `x-${string}` ``
+    (a listed key kept it, until a record could no longer have one, 2026-12-24, §3). A record's value keeps `?`, so a read by key may be `undefined`. Without
+    `exactOptionalPropertyTypes`, a listed key still took `undefined`, which is outside the guarantees (user, §1)
   - **`Val.Record.companion()` with no type argument** returns an `Invalid` that asks for the record's type argument, as `Val.companion()` does for the Val's
   - **A field typed with a trait** got advice to use `Impl<Trait>`, which a field cannot hold either. It now advises an
     Enum, for an array element and a record's value too. A variable or parameter typed with a trait keeps the
@@ -176,7 +176,7 @@
     - **A rest element in a recipe's parameter** (`({ ...rest }) => { rest.total = 1 }`) copies the draft, so the
       write changes nothing. valof-lint's `no-aliased-draft` reports it. A plain object field taken by name (`({ note })`) is
       a draft itself, so it is not reported
-    - **Not fixed, by design (user, 2026-11-18): `has` on a record with listed keys takes only a listed key.** A
+    - **Not fixed, by design (user, 2026-11-18): `has` on a record with listed keys takes only a listed key** (such a record is a type error since 2026-12-24, §3). A
       `string` would let an `OrderId` into a record keyed by `UserId` (§3). A string from outside goes through
       `Object.hasOwn`
     - **Cost.** core 12,892 → 12,917 instantiations. Comparing every key as read-only on every call, before the plain comparison, would have added 1,654 instantiations

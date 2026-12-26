@@ -252,6 +252,21 @@ const Headers = Val.Record.companion<Headers>()
 Headers.fromRawEntries([["x-id", " a1 "]]); // { "x-id": "a1" }
 ```
 
+A record's key cannot be a literal, such as `"en" | "ja"`. Where the keys are known in advance,
+declare a Val with a field for each key:
+
+```ts
+import { Val } from "valof";
+
+type Title = Val<"Title", string>;
+// ---cut---
+type Locale = "en" | "ja";
+type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
+```
+
+Declare `Locale` as a union of literals, not as a Val. TypeScript drops the keys of a mapped type
+over a Val such as `Val<"Locale", "en" | "ja">`.
+
 A record cannot reference itself with `Rec`. Put the record in a Val's field, and reference that
 Val:
 

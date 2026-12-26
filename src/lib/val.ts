@@ -102,6 +102,9 @@ type Collection = RecordOf<string, unknown>;
  * which takes an iterable of `[key, value]` entries, so each value is checked against `V`. Read an
  * entry as `prices[key]`, and change one with the companion's `set` and `delete`.
  *
+ * A key cannot be a literal. Where the keys are known in advance, declare a Val with a field for each:
+ * `Val<"Point", { x: number; y: number }>`.
+ *
  * The companion has no `seal`: an object typed with fewer keys could hide entries. A seal
  * registered with `.implSeal` receives the object the entries fold into.
  *
@@ -114,11 +117,17 @@ export type ValRecord<
   V extends RecordValue<V>,
 > = UncheckedVal<B, RecordOf<K, V>>;
 
-/** What a {@link ValRecord}'s key may be: a string, or a Val holding one, but not a string intersected with an object type. */
+/**
+ * What a {@link ValRecord}'s key may be: `string`, a pattern such as `` `x-${string}` ``, or a Val
+ * holding one. It cannot be a string intersected with an object type, or a literal. For literal
+ * keys, declare a Val with a field for each.
+ */
 export type RecordKey<K> = [K] extends [infer X]
   ? [Tagged<X>] extends [never]
-    ? unknown
-    : Invalid<"a primitive cannot be intersected with an object type; write the plain type">
+    ? false extends Patterns<X>
+      ? Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">
+      : unknown
+    : Invalid<Intersected>
   : never;
 
 /**
@@ -576,41 +585,23 @@ type Position = boolean | "field";
 type Collected<T, Inner extends Position> =
   T extends RecordOf<infer K, infer V>
     ? Inner extends false
-      ? { readonly [P in LiteralKeys<K>]?: DeepReadonly<V, Inner> }
-      : Keyed<LiteralKeys<K>, DeepReadonly<V, Inner>>
+      ? { readonly [P in K]?: DeepReadonly<V, Inner> }
+      : // `?` would add `undefined` to the value.
+        { readonly [P in K]: DeepReadonly<V, Inner> }
     : never;
 
 /** A key Val as the string it holds. */
 type OpenedKey<K> = K extends AnyVal ? Declared<K> & string : K;
 
-/**
- * A key Val holding literals, as those literals, because a mapped type drops a literal intersected
- * with the brand. Where a key Val holds `string` or a pattern such as `` `x-${string}` ``, that union member keeps the
- * brand, which an index signature accepts as its key type.
- */
-type LiteralKeys<K extends string> = K extends AnyVal ? HeldKeys<Declared<K> & string, K> : K;
-
-type HeldKeys<L extends string, K> = L extends unknown
-  ? Pattern<L> extends true
-    ? L & K
-    : L
+// Distributes, because one literal is enough to reject the key. A mapped type drops a literal
+// intersected with a brand, and `Record<string, 2>` fits only the empty object type left.
+type Patterns<K> = K extends string
+  ? Record<string, 2> extends Record<K, 1>
+    ? false
+    : Pattern<K>
   : never;
 
-/**
- * An argument keyed by `K`. A listed key may be left out. A key such as `string` or `` `x-${string}` ``
- * takes no `undefined`, which `?` would add to its value.
- */
-type Keyed<K extends string, X> = [Extract<Patterns<K>, false>] extends [never]
-  ? { readonly [P in K]: X }
-  : [Extract<Patterns<K>, true>] extends [never]
-    ? { readonly [P in K]?: X }
-    : { readonly [P in K as Pattern<P> extends true ? never : P]?: X } & {
-        readonly [P in K as Pattern<P> extends true ? P : never]: X;
-      };
-
-type Patterns<K extends string> = K extends unknown ? Pattern<K> : never;
-
-/** Whether `K` is a key such as `string`, so that `{}` fits a `Record` keyed by it. */
+/** Whether no member of `K` is a literal, so that `{}` fits a `Record` keyed by it. */
 type Pattern<K extends string> = {} extends Record<K, 1> ? true : false;
 
 /** What a {@link ValRecord}'s `fromEntries` takes, and its `create` function returns: entries. */
@@ -1586,7 +1577,7 @@ export type CompanionBuilder<
    */
   build: Build<MissingOf<V, T>, Companion<V, T, N, F, O, A>>;
 } & ([Extract<D, "impl" | "implTrait" | "implAssoc">] extends [never]
-  ? FirstHalf<V, N, F, O, D>
+  ? FirstHalf<V, N, F, O, D, A>
   : unknown) &
   ("impl" extends D
     ? unknown
@@ -1656,7 +1647,14 @@ export type CompanionBuilder<
  * The steps that set up the gates. A step already taken is gone, and one written too late takes
  * the reason as its parameter.
  */
-type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("implSeal" extends D
+type FirstHalf<
+  V extends AnyVal,
+  N,
+  F,
+  O extends Options,
+  D extends Taken,
+  A,
+> = ("implSeal" extends D
   ? unknown
   : {
       /**
@@ -1685,22 +1683,23 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
         // parameter take the type of its default. The second is for a function whose type is a type
         // parameter, as in `<F extends (id: string) => SeedOf<User>>(f: F) => ….implCreate(f)`.
         // `CheckedCreate` stays deferred for it, so the first signature rejects it. The second one's
-        // `(...args: A) => SourceOf<V>` is there for the error, which names the missing field.
+        // `(...args: P) => SourceOf<V>` is there for the error, which names the missing field.
         implCreate: {
           <G extends (...args: never[]) => SourceOf<V>>(
             create: CheckedCreate<SourceOf<V>, G>,
-          ): CompanionBuilder<V, G, F, O, Record<never, never>, D | "implCreate">;
-          <A extends readonly unknown[], R>(
-            create: ((...args: A) => R) &
-              ((...args: A) => SourceOf<V>) &
+          ): CompanionBuilder<V, G, F, O, Record<never, never>, D | "implCreate", A>;
+          <P extends readonly unknown[], R>(
+            create: ((...args: P) => R) &
+              ((...args: P) => SourceOf<V>) &
               CheckedReturn<SourceOf<V>, R>,
           ): CompanionBuilder<
             V,
-            (...args: A) => unknown,
+            (...args: P) => unknown,
             F,
             O,
             Record<never, never>,
-            D | "implCreate"
+            D | "implCreate",
+            A
           >;
         } & {
           /**
@@ -1710,7 +1709,7 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
            */
           noseal: <G extends AnyFn>(
             create: Argumentless<SourceOf<V>, G>,
-          ) => CompanionBuilder<V, Unsealed, F, O, Record<never, never>, D | "implCreate">;
+          ) => CompanionBuilder<V, Unsealed, F, O, Record<never, never>, D | "implCreate", A>;
         };
       });
 
