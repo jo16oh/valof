@@ -3691,7 +3691,7 @@ describe("building", () => {
         type Pairs = Val<"SealUnion", { r: [{ a: 1 }] | [{ b: 1; c: number | undefined }] }>;
         const pairs = Val.companion<Pairs>();
         type Other = readonly [{ b: 1; c: number | undefined }];
-        pairs.implSeal((p: { r: readonly [{ a: 1 }] | Other }, seal) => seal(p));
+        pairs.implSeal((_p: { r: readonly [{ a: 1 }] | Other }, sealed) => sealed());
         type Moved = { r: readonly [{ a: 1; c?: number }] | Other };
         expectTypeOf<Parameters<typeof pairs.implSeal<[Moved], unknown>>[0]>().toExtend<Refused>();
       });
@@ -3711,10 +3711,10 @@ describe("building", () => {
 
       test("one member of the payload may be written as several, none with a key it lacks", () => {
         const side = Val.companion<Val<"SealSide", { at: "left" | "right" }>>();
-        side.implSeal((s: { at: "left" } | { at: "right" }, seal) => seal(s));
+        side.implSeal((_s: { at: "left" } | { at: "right" }, sealed) => sealed());
         type Legs = Val<"SealLegs", { r: ["c", 1] | ["a" | "b", 1, 1] }>;
         type Split = readonly ["c", 1] | readonly ["a", 1, 1] | readonly ["b", 1, 1];
-        Val.companion<Legs>().implSeal((legs: { r: Split }, seal) => seal(legs));
+        Val.companion<Legs>().implSeal((_legs: { r: Split }, sealed) => sealed());
         type Extra = { at: "left"; note?: string } | { at: "right" };
         expectTypeOf<Parameters<typeof side.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
       });
@@ -3727,8 +3727,8 @@ describe("building", () => {
         }
         const list = Val.companion<Val<"SealNode", Node>>();
         type OnList<P> = Parameters<typeof list.implSeal<[P], unknown>>[0];
-        list.implSeal((node, seal) => seal(node));
-        list.implSeal((node: Node, seal) => seal(node));
+        list.implSeal((_node, sealed) => sealed());
+        list.implSeal((_node: Node, sealed) => sealed());
         interface Noted {
           readonly v: 1;
           readonly next: Noted | null;
@@ -3738,7 +3738,7 @@ describe("building", () => {
         expectTypeOf<OnList<Noted>>().toExtend<Refused>();
         // `Node` and `Noted` are assignable to each other, and only `Noted` has `note`.
         type Under<T> = { v: 1; next: T | null; kids: readonly Node[] };
-        list.implSeal((node: Under<Under<Under<Node>>>, seal) => seal(node));
+        list.implSeal((_node: Under<Under<Under<Node>>>, sealed) => sealed());
         expectTypeOf<OnList<Under<Under<Under<Noted>>>>>().toExtend<Refused>();
 
         // `Mark` fits the payload at the root and one level down. Below that, the payload has no `z`.
@@ -3757,14 +3757,14 @@ describe("building", () => {
         }
         type Growing = Val<"SealGrowing", Grow<1>>;
         const holder = Val.companion<Val<"SealHolder", { g: Growing }>>();
-        holder.implSeal((h: { g: Growing }, seal) => seal(h));
+        holder.implSeal((_h: { g: Growing }, sealed) => sealed());
       });
 
       test("deeply nested arrays are compared down to their elements", () => {
         type List<T> = readonly T[];
         type Deep<T> = { r: List<List<List<List<List<T>>>>> };
         const deep = Val.companion<Val<"SealDeep", { r: { a: 1 }[][][][][] }>>();
-        deep.implSeal((d: Deep<{ a: 1 }>, seal) => seal(d));
+        deep.implSeal((_d: Deep<{ a: 1 }>, sealed) => sealed());
         type Extra = Deep<{ a: 1; z?: 1 }>;
         expectTypeOf<Parameters<typeof deep.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
       });
