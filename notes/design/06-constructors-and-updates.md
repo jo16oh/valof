@@ -566,6 +566,30 @@ In both, the default seal brands the payload that the custom seal received, and 
 
 Cost: core 14,335 → 14,324, enum 61,592 → 61,569 instantiations, `index.d.ts` 124.00 → 123.94 kB. The production `Val` bundle grows by 3 B gzipped.
 
+### A seal's parameter is read-only, 2026-12-26 (user)
+
+A parameter with no annotation was already deeply read-only, because it is `SeedOf<V>`. An annotation could remove that. TypeScript ignores a `readonly` property when it checks assignability, so the types accepted this:
+
+```ts
+Val.companion<User>().implSeal((user: { name: string }, sealed) => {
+  user.name = "";
+  return sealed();
+});
+```
+
+- **What it did.** Development threw. Production changed the object that the caller passed, and branded the changed payload
+- **`OfPayload` rejects a writable key at every depth.** It compares each object with its `Readonly` version for identity. `SealImpl` already rejected a writable array, because `readonly T[]` is not assignable to `T[]`
+- **The companion's `seal` still takes a mutable payload,** and copies it
+- **A wider parameter and a writable one get the same message.** It recommends `SeedOf<V>`, which is right for both
+
+**What stays open.** A seal can pass its parameter to a function whose own parameter is writable, as `rename(user)`, or write through a cast. TypeScript accepts both, so only the development check catches them.
+
+A read-only array intersected with a writable index passes too, as `readonly string[] & { [n: number]: string }` (type-hunt).
+
+**What we lost.** `(user: { name: string }, sealed) => …`, an interface with writable fields, and a generic helper whose parameter is a schema's mutable output type are rejected. Remove the annotation, or write `SeedOf<V>`. A helper takes `Readonly<O>` where the output has one level.
+
+Cost: core 14,324 → 13,958, enum 61,569 → 61,383 instantiations, `index.d.ts` 123.96 → 124.32 kB. The instantiations fall because a parameter identical to `SeedOf<V>` now skips the comparison at every depth.
+
 ### A seal's parameter is the payload, 2026-12-24 (user)
 
 Until this change, a custom seal's parameter could be wider than the payload, and the companion's `seal` took that wider type. Now the parameter has to be the payload's type, and
@@ -574,23 +598,23 @@ the companion's `seal` takes the payload. So do `seal.nocopy`, an enum's `seal`,
 - **The reason.** A seal checks its input and brands it unchanged (above), so what it receives has to be the payload (user). The wider parameter existed so that a schema library could validate data from outside.
   An `.implAssoc` member does that now
 - **`create` and `patch` always pass the payload.** Only a call from outside used the wider type
-- **`OfPayload` replaces every earlier check on the parameter:** the ban on `string`, on `object` (`ReadsAny`) and on an optional key (`HidesKey`). There is one message, which says to remove the annotation or write the payload's type
-- **It compares two things.** The parameter's type and the payload are assignable to each other, and the parameter has no key the payload lacks, at any depth. Assignability alone is not enough, because `{ name: string; nick?: string }`, `{ name: string; nick?: never }` and
+- **`OfPayload` replaces every earlier check on the parameter:** the ban on `string`, on `object` (`ReadsAny`) and on an optional key (`HidesKey`). There is one message, which says to remove the annotation or write the payload's type (`SeedOf<V>` since 2026-12-26)
+- **It compares two things at every depth.** The parameter's type and the payload are assignable to each other, and the parameter has no key the payload lacks. Since 2026-12-26 it also rejects a writable key (above). Assignability alone is not enough, because `{ name: string; nick?: string }`, `{ name: string; nick?: never }` and
   `{ name: string } | { name: string; nick: string }` are all assignable to `{ name: string }` and back
 - **The keys are compared per union member, 2026-12-26** (review). The first version read the keys of a union's members together, so it accepted a key of one member added to another. For the payload
-  `{ r: [{ a: 1 }] | [{ b: 1; c: number | undefined }] }`, the parameter `{ r: readonly [{ a: 1; c?: number }] | readonly [{ b: 1; c: number | undefined }] }` passed. `Undeclared` now compares each member of the parameter with its counterparts: the payload's
+  `{ r: [{ a: 1 }] | [{ b: 1; c: number | undefined }] }`, the parameter `{ r: readonly [{ a: 1; c?: number }] | readonly [{ b: 1; c: number | undefined }] }` passed. `Mismatched` now compares each member of the parameter with its counterparts: the payload's
   members that are assignable to it. Where no payload member is, as with the parameter's member `{ at: "left" }` for the payload `{ at: "left" | "right" }`, the counterparts are the payload's members that the parameter's member is assignable to
 - **The counterparts have to accept the parameter's member too** (test-audit). For the payload `{ r: [{ a: 1 | 2 }] | [{ a: 1; c: number | undefined }] }`, the only counterpart of `[{ a: 1; c?: number | undefined }]` is the second member, which has the key `c`. A value of
   the first member can still hide a value under `c`. Every payload key is required, so a member with `c?` is not assignable to the counterpart, and is rejected
 - **A parameter that merges variants and splits a field at once is rejected,** even where it has no key the payload lacks. For an enum whose variants `Todo` and `Done` both hold `{ on: boolean }`, no variant is assignable to `{ _tag: "Todo" | "Done"; on: true }`, and that member is not assignable to any variant
-- **Checking `[P] extends [S]` on its own, before the keys are compared, fails `check-dist --compat`.** A builder's emitted declaration then differs from its source. `OfPayload` and `UndeclaredIn` compare a two-element tuple instead
-- **`Undeclared` stops at a pair of types it has already compared, 2026-12-26** (type-hunt). For a payload that references itself without `Rec`, as `interface Node { v: 1; next: Node | null }`, the comparison was circular, and even a seal with no annotation was rejected. `Undeclared` now carries the pairs it has compared
+- **Checking `[P] extends [S]` on its own, before the keys are compared, fails `check-dist --compat`.** A builder's emitted declaration then differs from its source. `OfPayload` and `MismatchedIn` compare a two-element tuple instead
+- **`Mismatched` stops at a pair of types it has already compared, 2026-12-26** (type-hunt). For a payload that references itself without `Rec`, as `interface Node { v: 1; next: Node | null }`, the comparison was circular, and even a seal with no annotation was rejected. `Mismatched` now carries the pairs it has compared
   as `Seen`. It compares them by identity, because a type with an extra optional key is assignable to the one without it. Core 14,359 → 14,475 instantiations, and its budget goes from 14,400 to 14,550
 - **Rejected: carry the parameter's types alone** (type-hunt). For the payload `{ v: 1; z: number | undefined; next: { v: 1 } | null }`, the parameter `interface Mark { v: 1; z: number | undefined; next: Mark | { v: 1 } | null }` passed. `Mark` was compared at the root, so its `z` was not compared with the payload's `next`
 - **Arrays are not carried** (type-hunt). TypeScript can treat a deeply nested array from a generic alias, such as `List<List<List<List<List<T>>>>>`, as identical to the arrays inside it, so an optional key that the payload's element lacks passed
 - **Rejected: build the comparison as an object type and compare it with a type that references itself.** TypeScript handles the recursion there, but it accepted an undeclared key seven levels deep, and `check-dist --compat` failed
-- **What passes:** no annotation, `SeedOf<V>`, an interface with the same fields, and `any`
-- **A generic helper takes the payload too,** as `<V>(input: O, sealed: () => V) => …`. One whose parameter is `Record<string, unknown>` can be called inside the seal
+- **What passes:** no annotation, `SeedOf<V>`, an interface with the same fields (read-only since 2026-12-26), and `any`
+- **A generic helper takes the payload too,** as `<V>(input: O, sealed: () => V) => …`, where `O` is read-only since 2026-12-26. One whose parameter is `Record<string, unknown>` can be called inside the seal
 - **The development check for a payload changed during the seal keeps its fallback** for an input it cannot copy. A class instance, a cyclic object whose cycle is under a key the type leaves out, and an object with a getter that throws under such a key all fit the payload's type, and reach the custom seal
 
 **Rejected: accept a wider annotation, with the companion's `seal` taking the payload.** The first version did. A direct call could then hide a value under a key the payload lacks (type-hunt):
