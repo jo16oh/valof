@@ -87,16 +87,17 @@ import { Val, type Private } from "valof";
 type User = Val<"User", { id: string; name: string }>;
 // ---cut---
 const User = Val.companion<User>()
-  .impl(() => ({ initial: (user) => user.name.slice(0, 1) }))
   .option<Private<"initial">>()
+  .impl(() => ({ initial: (user) => user.name.slice(0, 1) }))
   .impl(({ initial }) => ({ badge: (user) => `${initial(user)}-${user.id}` }))
   .build();
 
 User.badge(User.seal({ id: "a", name: "bob" })); // "b-a"
 ```
 
-Write `.option` after the step that registers the member. A trait's member cannot be hidden, because
-[`dyn`](traits.md) still calls it.
+`.option` can come before or after the step that registers the member. If no step registers it,
+`.build()` is a type error. A trait's member cannot be hidden, because [`dyn`](traits.md) still
+calls it.
 
 ## Call a member with the value last
 
