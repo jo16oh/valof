@@ -554,6 +554,11 @@ the companion's `seal` takes the payload. So do `seal.nocopy`, an enum's `seal`,
   the first member can still hide a value under `c`. Every payload key is required, so a member with `c?` is not assignable to the counterpart, and is rejected
 - **A parameter that merges variants and splits a field at once is rejected,** even where it has no key the payload lacks. For an enum whose variants `Todo` and `Done` both hold `{ on: boolean }`, no variant is assignable to `{ _tag: "Todo" | "Done"; on: true }`, and that member is not assignable to any variant
 - **Checking `[P] extends [S]` on its own, before the keys are compared, fails `check-dist --compat`.** A builder's emitted declaration then differs from its source. `OfPayload` and `UndeclaredIn` compare a two-element tuple instead
+- **`Undeclared` stops at a pair of types it has already compared, 2026-12-26** (type-hunt). For a payload that references itself without `Rec`, as `interface Node { v: 1; next: Node | null }`, the comparison was circular, and even a seal with no annotation was rejected. `Undeclared` now carries the pairs it has compared
+  as `Seen`. It compares them by identity, because a type with an extra optional key is assignable to the one without it. Core 14,359 → 14,475 instantiations, and its budget goes from 14,400 to 14,550
+- **Rejected: carry the parameter's types alone** (type-hunt). For the payload `{ v: 1; z: number | undefined; next: { v: 1 } | null }`, the parameter `interface Mark { v: 1; z: number | undefined; next: Mark | { v: 1 } | null }` passed. `Mark` was compared at the root, so its `z` was not compared with the payload's `next`
+- **Arrays are not carried** (type-hunt). TypeScript can treat a deeply nested array from a generic alias, such as `List<List<List<List<List<T>>>>>`, as identical to the arrays inside it, so an optional key that the payload's element lacks passed
+- **Rejected: build the comparison as an object type and compare it with a type that references itself.** TypeScript handles the recursion there, but it accepted an undeclared key seven levels deep, and `check-dist --compat` failed
 - **What passes:** no annotation, `SeedOf<V>`, an interface with the same fields, and `any`
 - **A generic helper takes the payload too,** as `<V>(input: O, seal: (value: O) => V) => …`. One whose parameter is `Record<string, unknown>` can be called inside the seal
 - **The development check for a payload changed during the seal keeps its fallback** for an input it cannot copy. A class instance, a cyclic object whose cycle is under a key the type leaves out, and an object with a getter that throws under such a key all fit the payload's type, and reach the custom seal
@@ -576,6 +581,7 @@ A parameter with `nick?: never` had the same hole. Before the change, the wide t
 - A named key intersected into a record's payload, `Record<string, { l: 1 }> & { q?: { l: 1; z?: 1 } }`. `keyof` gives `string` alone, so the check does not reach `q`
 - A parameter's member that merges variants, with a nested key that only one of them has (type-hunt). For the enum `{ A: { r: [{ x: 1 }] }; B: { r: [{ x: 1 }] | [{ x: 1; y: number | undefined }] } }`, the parameter
   `{ _tag: "A" | "B"; r: readonly [{ x: 1 }] | readonly [{ x: 1; y: number | undefined }] }` passes, so the seal can read a `y` hidden in an `A`. Comparing with each counterpart separately rejects it, but also rejects an unannotated seal for `{ r: [[{ x: 1 }] | [{ x: 1; y: number | undefined }]] | [[{ x: 1 }]] }`
+- A payload whose type grows at each level, as `interface G<T> { t: T; next: G<readonly T[]> | null }` (test-audit). No pair repeats, so the comparison does not end, and even a seal with no annotation is rejected
 - A key intersected into a field of a nested Val, `{ home: City & { at: { z?: string } } }`, where `City` has the field `at`. The check stops at a Val, after comparing its keys
 
 **What we lost.**
