@@ -1623,7 +1623,8 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
       /**
        * Replaces the seal. Its first parameter is the payload, and calling the second, `sealed()`,
        * brands that payload and copies it. To take any other input, or to change the payload, add an
-       * `.implAssoc` member that builds the payload and calls the companion's `seal`.
+       * `.implAssoc` member that builds the payload and calls the companion's `seal` (or
+       * `fromEntries` for a {@link ValRecord}).
        */
       // `A` and `R` are separate, so that TypeScript infers a generic helper's type parameters here.
       // Inferred as one function type, the helper stays generic, and its return is read as
