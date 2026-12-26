@@ -1025,25 +1025,6 @@ function hoistedNames(node: Node): string[] {
   }
 }
 
-/** The names a binding pattern binds: `a`, `{ k: a }`, `[a]`, `a = 1` and `...a` alike. */
-function boundNames(pattern: Node): string[] {
-  switch (pattern.type) {
-    case "Identifier":
-      return [pattern.name];
-    case "ObjectPattern":
-      return pattern.properties.flatMap((one) =>
-        boundNames(one.type === "Property" ? one.value : one),
-      );
-    case "AssignmentPattern":
-    case "RestElement":
-      return pattern.children.slice(0, 1).flatMap(boundNames);
-    case "Other":
-      return pattern.nodeType === "ArrayPattern" ? pattern.children.flatMap(boundNames) : [];
-    default:
-      return [];
-  }
-}
-
 /** The keys an object pattern names, and none for any other node. */
 function patternKeys(pattern: Node): string[] {
   if (pattern.type !== "ObjectPattern") return [];
