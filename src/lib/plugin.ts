@@ -390,8 +390,9 @@ export interface CompanionBuilder<
   >;
   /**
    * Adds `Private` or `Unpatchable` to the companion. Write it first in the plugin. Only the
-   * plugin's own steps count for this order. `Private` takes the name of a member that the plugin
-   * registers. `use` checks the names, and the keys of `Unpatchable`.
+   * plugin's own steps count for this order. `Private` takes `"seal"`, `"create"`, `"fromRaw"`, or
+   * the name of a member that the plugin registers. `use` checks the names, and the keys of
+   * `Unpatchable`.
    */
   option: First<
     A["steps"],
