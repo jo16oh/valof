@@ -123,7 +123,7 @@ type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 declare function ok<T>(value: T): Result<T, never>;
 type User = Val<"User", { id: string; name: string }>;
 // ---cut---
-const succeeds = CompanionPlugin.create()((b) => b.implSeal((_value, seal) => ok(seal())));
+const succeeds = CompanionPlugin.create()((b) => b.implSeal((_value, sealed) => ok(sealed())));
 const hidesSeal = CompanionPlugin.create()((b) => b.option<Private<"seal">>());
 
 const User = Val.companion<User>()
