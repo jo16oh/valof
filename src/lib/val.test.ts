@@ -23,6 +23,7 @@ import type {
   BrandOf,
   CallBuildFirst,
   CompanionMembers,
+  CheckedRecord,
   Invalid,
   RecordValue,
   Refused,
@@ -41,7 +42,7 @@ type VerdictOf<V> = V extends Verdict<infer X> ? X : never;
 type User = Val<"app/User", { id: string; name: string; nickname: string | undefined }>;
 type Age = Val<"Age", number>;
 type ArticleId = Val<"ArticleId", string>;
-type Tags = Val.Record<"Tags", string, true>;
+type Tags = Val.Record<"Tags", { [key: string]: true }>;
 type Grid = Val<"Grid", number[][]>;
 
 const User = Val.companion<User>().build();
@@ -604,9 +605,9 @@ describe("Val", () => {
       expectTypeOf<Fields<(ArticleId & { length: 5 }) | null>>().toEqualTypeOf<Tagged>();
 
       // @ts-expect-error a primitive cannot be intersected with an object type
-      type Keyed = Val.Record<"Keyed", string & { length: 5 }, number>;
+      type Keyed = Val.Record<"Keyed", Record<string & { length: 5 }, number>>;
       // @ts-expect-error a primitive cannot be intersected with an object type
-      type ValKeyed = Val.Record<"ValKeyed", ArticleId & { format?: "uuid" }, number>;
+      type ValKeyed = Val.Record<"ValKeyed", Record<ArticleId & { format?: "uuid" }, number>>;
       expectTypeOf<[Keyed, ValKeyed]>().not.toBeNever();
     });
 
@@ -1352,7 +1353,7 @@ describe("Val", () => {
     });
 
     test("Rec reaches through a record and a nested object", () => {
-      type Entries = Val.Record<"app/Entries", string, Rec<Dir>>;
+      type Entries = Val.Record<"app/Entries", { [key: string]: Rec<Dir> }>;
       type Dir = Val<"app/Dir", { name: string; entries: Entries }>;
       const Entries = Val.Record.companion<Entries>().build();
       const Dir = Val.companion<Dir>().build();
@@ -1894,7 +1895,7 @@ describe("patch", () => {
   type City = Val<"City", { name: string; zip: string | undefined }>;
   const City = Val.companion<City>().build();
 
-  type Staff = Val.Record<"Staff", string, { role: string }>;
+  type Staff = Val.Record<"Staff", { [key: string]: { role: string } }>;
   const Staff = Val.Record.companion<Staff>().build();
 
   type Shop = Val<
@@ -2320,7 +2321,7 @@ describe("patch", () => {
 describe("Val.Record", () => {
   type Money = Val<"RecordMoney", { amount: number }>;
   const Money = Val.companion<Money>().build();
-  type Prices = Val.Record<"Prices", string, Money>;
+  type Prices = Val.Record<"Prices", { [key: string]: Money }>;
   const Prices = Val.Record.companion<Prices>().build();
   const apple = Money.seal({ amount: 1 });
   const fig = Money.seal({ amount: 2 });
@@ -2367,51 +2368,211 @@ describe("Val.Record", () => {
     Prices.set(prices, "fig", { amount: 2 });
   });
 
-  test("takes a key that is not a literal, alone or in a union", () => {
-    type Loose = Val.Record<"RecordLooseKey", string & {}, number>;
-    type Pair = Val.Record<"RecordPairKey", `x-${string}` | ArticleId, number>;
+  test("is declared from an index signature, a `Record` or an interface", () => {
+    type Stock = Val.Record<"Stock", { [name: string]: number }>;
+    expectTypeOf<Val.Record<"Stock", Record<string, number>>>().toEqualTypeOf<Stock>();
+    interface Counts {
+      [name: string]: number;
+    }
+    expectTypeOf<Val.Record<"Stock", Counts>>().toEqualTypeOf<Stock>();
+    // A number index adds nothing to a string one: every key is a string at run time.
+    type Numbered = { [key: number]: number; [key: string]: number };
+    expectTypeOf<Val.Record<"Stock", Numbered>>().toEqualTypeOf<Stock>();
+    // A `string` index covers a pattern beside it.
+    type Covered = { [key: string]: number; [key: `x-${string}`]: number };
+    expectTypeOf<Val.Record<"Stock", Covered>>().toEqualTypeOf<Stock>();
+
+    type Sent = Val.Record<"Sent", { [name: `x-${string}`]: string }>;
+    interface Headers {
+      [name: `x-${string}`]: string;
+    }
+    expectTypeOf<Val.Record<"Sent", Headers>>().toEqualTypeOf<Sent>();
+
+    type Views = Val.Record<"Views", { [id: ArticleId]: number }>;
+    interface ByArticle {
+      [id: ArticleId]: number;
+    }
+    expectTypeOf<Val.Record<"Views", ByArticle>>().toEqualTypeOf<Views>();
+  });
+
+  test("takes a key that is not a literal, alone or beside another", () => {
+    type Loose = Val.Record<"RecordLooseKey", Record<string & {}, number>>;
+    type Pair = Val.Record<"RecordPairKey", { [key: `x-${string}` | ArticleId]: number }>;
+    type Split = { [key: `x-${string}`]: number; [key: ArticleId]: number };
+    expectTypeOf<Val.Record<"RecordPairKey", Split>>().toEqualTypeOf<Pair>();
     expectTypeOf<Loose | Pair>().toExtend<AnyVal>();
 
-    // @ts-expect-error a Val lists the keys
-    type One = Val.Record<"RecordOneKey", "x", number>;
-    // @ts-expect-error a literal beside a pattern is still known in advance
-    type Beside = Val.Record<"RecordBesideKey", "x" | `x-${string}`, number>;
     type Mode = Val<"RecordKeyMode", "on" | "off">;
-    // @ts-expect-error so is one that a key Val holds
-    type Held = Val.Record<"RecordHeldKey", Mode, number>;
+    // @ts-expect-error a Val lists the literals a key Val holds
+    type Held = Val.Record<"RecordHeldKey", Record<Mode, number>>;
     type Partly = Val<"RecordKeyPartly", "on" | `x-${string}`>;
     // @ts-expect-error or holds beside a pattern
-    type HeldBeside = Val.Record<"RecordHeldBesideKey", Partly, number>;
-    // @ts-expect-error or that stands beside a key Val
-    type BesideVal = Val.Record<"RecordBesideValKey", ArticleId | "all", number>;
+    type HeldBeside = Val.Record<"RecordHeldBesideKey", Record<Partly, number>>;
+    // @ts-expect-error a literal that stands beside a key Val is still known in advance
+    type BesideVal = Val.Record<"RecordBesideValKey", Record<ArticleId | "all", number>>;
     // @ts-expect-error or that is intersected with one
-    type Single = Val.Record<"RecordSingleKey", ArticleId & "x", number>;
-    expectTypeOf<[One, Beside, Held, HeldBeside, BesideVal, Single]>().not.toBeNever();
+    type Single = Val.Record<"RecordSingleKey", Record<ArticleId & "x", number>>;
+    expectTypeOf<[Held, HeldBeside, BesideVal, Single]>().not.toBeNever();
+    type Literal =
+      Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">;
+    expectTypeOf<CheckedRecord<Record<Mode, number>>>().toEqualTypeOf<Literal>();
+    expectTypeOf<CheckedRecord<Record<Partly, number>>>().toEqualTypeOf<Literal>();
+    expectTypeOf<CheckedRecord<Record<ArticleId & "x", number>>>().toEqualTypeOf<Literal>();
+  });
+
+  test("keeps `null` in the value, and a key Val beside `string` in the key", () => {
+    type Views = { [key: string]: number | null; [id: ArticleId]: number | null };
+    const Views = Val.Record.companion<Val.Record<"RecordViews", Views>>().build();
+    expectTypeOf(Views.fromEntries)
+      .parameter(0)
+      .toEqualTypeOf<Iterable<readonly [string | ArticleId, number | null]>>();
+  });
+
+  test("rejects a function that has an index signature", () => {
+    interface Callable {
+      [key: `x-${string}`]: string;
+      (): void;
+    }
+    // @ts-expect-error a record would drop the call signature
+    type Called = Val.Record<"Called", Callable>;
+    interface Newable {
+      [key: string]: string;
+      new (): object;
+    }
+    // @ts-expect-error or the construct signature
+    type Built = Val.Record<"Built", Newable>;
+    expectTypeOf<[Called, Built]>().not.toBeNever();
+    expectTypeOf<CheckedRecord<Callable>>().toEqualTypeOf<Invalid<"functions are not allowed">>();
+  });
+
+  test("rejects a Val or a Trait as the record type, alone or beside an index signature", () => {
+    type Headers = { [key: `x-${string}`]: string };
+    type Sized = Trait<"Sized", { size: number }>;
+    // @ts-expect-error the record would drop the trait
+    type Traited = Val.Record<"Traited", Headers & Sized>;
+    type Nothing = Val<"Nothing", Record<never, never>>;
+    // @ts-expect-error or the brand
+    type Branded = Val.Record<"Branded", Headers & Nothing>;
+    type Marker = Trait<"Marker", Record<never, never>>;
+    // @ts-expect-error or an `Impl`, even of a trait with no field
+    type Implemented = Val.Record<"Implemented", Headers & Impl<Marker>>;
+    expectTypeOf<[Traited, Branded, Implemented]>().not.toBeNever();
+    expectTypeOf<
+      CheckedRecord<Val.Record<"Inner", { [key: `x-${string}`]: string }>>
+    >().toEqualTypeOf<Invalid<"a record is declared from a record type, not a Val or a Trait">>();
+  });
+
+  test("rejects a record type that does not say what every entry holds", () => {
+    // @ts-expect-error listed keys are no index signature
+    type Sizes = Val.Record<"Sizes", { s: number; l: number }>;
+    // @ts-expect-error nor are they beside one
+    type Mixed = Val.Record<"Mixed", { id: number; [key: `x-${string}`]: number }>;
+    // @ts-expect-error nor beside a `string` index, which would drop them
+    type Beside = Val.Record<"Beside", { id: number; [key: string]: number }>;
+    // @ts-expect-error nor beside a pattern that matches it
+    type Matched = Val.Record<"Matched", { "x-a": number; [key: `x-${string}`]: number }>;
+    // @ts-expect-error a `string` index would drop the pattern's narrower value
+    type Narrowed = Val.Record<"Narrowed", { [key: string]: number; [key: `x-${string}`]: 1 }>;
+    // @ts-expect-error or a listed numeric key
+    type Indexed = Val.Record<"Indexed", { 1: number; [key: string]: number }>;
+    // @ts-expect-error a symbol index would widen the value
+    type Symbols = Val.Record<"Symbols", { [key: string]: number; [key: symbol]: string }>;
+    // @ts-expect-error no index signature
+    type Empty = Val.Record<"Empty", Record<never, never>>;
+    // @ts-expect-error a union loses the keys that one member lacks
+    type Either = Val.Record<"Either", Record<string, number> | Record<string, string>>;
+    // @ts-expect-error a record's keys are strings
+    type Numbered = Val.Record<"Numbered", Record<number, number>>;
+    type Prefixes = { [key: `x-${string}`]: number; [key: `y-${string}`]: string };
+    // @ts-expect-error a record has one value type, so either prefix could hold either value
+    type Split = Val.Record<"Split", Prefixes>;
+    // @ts-expect-error a `string` index would drop the numeric keys' narrower value
+    type Counted = Val.Record<"Counted", { [key: string]: number; [key: number]: 1 }>;
+    type Within = { [key: `x-${string}`]: number; [key: `x-a${string}`]: 1 };
+    // @ts-expect-error nor may a pattern hold a narrower value than one that covers it
+    type Nested = Val.Record<"Nested", Within>;
+    // @ts-expect-error an array is no record
+    type Listed = Val.Record<"Listed", number[]>;
+    // @ts-expect-error a primitive is no record
+    type Scalar = Val.Record<"Scalar", string>;
+    interface Headers {
+      [key: `x-${string}`]: string;
+    }
+    interface Extended extends Headers {
+      host: string;
+    }
+    // @ts-expect-error a listed key beside an inherited index signature
+    type Inherited = Val.Record<"Inherited", Extended>;
+    expectTypeOf<
+      [
+        Sizes,
+        Mixed,
+        Empty,
+        Beside,
+        Matched,
+        Narrowed,
+        Split,
+        Counted,
+        Nested,
+        Indexed,
+        Symbols,
+        Either,
+        Numbered,
+        Listed,
+        Scalar,
+        Inherited,
+      ]
+    >().not.toBeNever();
+  });
+
+  test("names the fault where the keys are listed, or the value types differ", () => {
+    expectTypeOf<CheckedRecord<{ s: number; l: number }>>().toEqualTypeOf<
+      Invalid<"a record type needs an index signature with string keys, as in `{ [key: string]: V }`; for listed keys, declare a Val">
+    >();
+    type Prefixes = { [key: `x-${string}`]: number; [key: `y-${string}`]: string };
+    expectTypeOf<CheckedRecord<Prefixes>>().toEqualTypeOf<
+      Invalid<"a record has one value type; give every index signature the same value type">
+    >();
+  });
+
+  test("checks a value that is an object against its own fields", () => {
+    type Nested = { [key: `y-${string}`]: { [key: `x-${string}`]: string } };
+    // @ts-expect-error an object keyed by a pattern is no payload
+    type Groups = Val.Record<"Groups", Nested>;
+    expectTypeOf<Groups>().not.toBeNever();
+    // The fault is under the record's keys, so the error does not report `at` as missing.
+    type Dated = { [key: string]: { at: Date } };
+    expectTypeOf<CheckedRecord<Dated>[string]["at"]>().toEqualTypeOf<
+      Invalid<"not a plain value">
+    >();
   });
 
   test("holds any payload type as a value", () => {
-    type Overlay = Val.Record<"RecordOverlay", string, string>;
+    type Overlay = Val.Record<"RecordOverlay", { [key: string]: string }>;
     const Overlay = Val.Record.companion<Overlay>().build();
     expect(Overlay.fromEntries([["a.ts", "text"]])).toEqual({ "a.ts": "text" });
     // @ts-expect-error functions are not allowed, on the declaration
-    type Bad = Val.Record<"RecordBad", string, () => void>;
+    type Bad = Val.Record<"RecordBad", { [key: string]: () => void }>;
     expectTypeOf<Bad>().not.toExtend<AnyVal>();
     // @ts-expect-error a key holding `undefined` would still be listed
-    type Holey = Val.Record<"RecordHoley", string, number | undefined>;
+    type Holey = Val.Record<"RecordHoley", { [key: string]: number | undefined }>;
     // @ts-expect-error a brand is one string literal
-    type Two = Val.Record<"A" | "B", string, number>;
-    // `any` satisfies every constraint, so the companion reports it.
+    type Two = Val.Record<"A" | "B", { [key: string]: number }>;
+    // @ts-expect-error not any string
+    type Unnamed = Val.Record<string, { [key: string]: number }>;
     // oxlint-disable-next-line no-explicit-any -- the case under test
     type Anything = any;
-    type Loose = Val.Record<"RecordLoose", string, Anything>;
     // @ts-expect-error `any` is not a plain value
-    Val.Record.companion<Loose>();
+    type Loose = Val.Record<"RecordLoose", { [key: string]: Anything }>;
+    // `any` satisfies every constraint, so the companion reports it as the record type.
+    // @ts-expect-error `any` is not a plain value
+    Val.Record.companion<Val.Record<"RecordAny", Anything>>();
     expectTypeOf<RecordValue<Anything>>().toEqualTypeOf<
       Invalid<"`any` and `unknown` are not plain values; write the type">
     >();
     // @ts-expect-error the options cannot be `any`, which the next step reports
     Val.Record.companion<Prices, Anything>().build();
-    expectTypeOf<Holey | Two>().not.toBeNever();
+    expectTypeOf<Holey | Two | Unnamed | Loose>().not.toBeNever();
     // The value names its fault.
     expectTypeOf<RecordValue<number | undefined>>().toEqualTypeOf<
       Invalid<"a record's value cannot be undefined; leave the key out">
@@ -2461,13 +2622,13 @@ describe("Val.Record", () => {
   });
 
   test("a read by key may miss", () => {
-    type Counts = Val.Record<"RecordSealedCounts", string, number>;
+    type Counts = Val.Record<"RecordSealedCounts", { [key: string]: number }>;
     expectTypeOf<Counts["missing"]>().toEqualTypeOf<number | undefined>();
   });
 
   test("a record's default seal takes no other object", () => {
     type Email = Val<"RecordSealedEmail", string>;
-    type Visits = Val.Record<"RecordSealedVisits", Email, number>;
+    type Visits = Val.Record<"RecordSealedVisits", { [email: Email]: number }>;
     Val.Record.companion<Visits>().implSeal((_visits, sealed) => {
       const raw: Record<string, number> = { "not an email": 1 };
       // @ts-expect-error `raw` has keys that `Email.seal` never checked
@@ -2476,7 +2637,7 @@ describe("Val.Record", () => {
   });
 
   test("a record's seal rejects a parameter whose values are not the payload's", () => {
-    type Desks = Val.Record<"OptionalDesks", string, { label: string | undefined }>;
+    type Desks = Val.Record<"OptionalDesks", { [key: string]: { label: string | undefined } }>;
     const desks = Val.Record.companion<Desks>();
     desks.implSeal((v: Readonly<Record<string, { readonly label: string | undefined }>>) => v);
     // Its `keyof` is `string | number`, and that of the payload is `string`.
@@ -2498,7 +2659,7 @@ describe("Val.Record", () => {
   });
 
   test("`create` folds the entries its function returns, and seals them", () => {
-    type Tags = Val.Record<"RecordCreatedTags", string, true>;
+    type Tags = Val.Record<"RecordCreatedTags", { [key: string]: true }>;
     let seals = 0;
     const Tags = Val.Record.companion<Tags>()
       .implSeal((_tags, sealed) => {
@@ -2615,7 +2776,7 @@ describe("Val.Record", () => {
   });
 
   test("`keys`, `values` and `entries` read the record in its own types", () => {
-    type Ranks = Val.Record<"RecordRanks", ArticleId, number>;
+    type Ranks = Val.Record<"RecordRanks", { [key: ArticleId]: number }>;
     const Ranks = Val.Record.companion<Ranks>().build();
     const a = Val.of<ArticleId>("a");
     const b = Val.of<ArticleId>("b");
@@ -2633,7 +2794,7 @@ describe("Val.Record", () => {
     expectTypeOf(Ranks.values(ranks)).toEqualTypeOf<readonly number[]>();
     expectTypeOf(Ranks.entries(ranks)).toEqualTypeOf<readonly (readonly [ArticleId, number])[]>();
 
-    type Lists = Val.Record<"RecordLists", string, { a: number[] }>;
+    type Lists = Val.Record<"RecordLists", { [key: string]: { a: number[] } }>;
     const Lists = Val.Record.companion<Lists>().build();
     expectTypeOf(Lists.values(Lists.fromEntries([]))).toEqualTypeOf<
       readonly { readonly a: readonly number[] }[]
@@ -2641,7 +2802,7 @@ describe("Val.Record", () => {
   });
 
   test("takes a key type of its own", () => {
-    type Keys = Val.Record<"RecordKeys", ArticleId, true>;
+    type Keys = Val.Record<"RecordKeys", { [key: ArticleId]: true }>;
     const Keys = Val.Record.companion<Keys>().build();
     Keys.fromEntries([[Val.of<ArticleId>("x"), true]]);
     // @ts-expect-error a plain string is not an ArticleId
@@ -2649,7 +2810,7 @@ describe("Val.Record", () => {
   });
 
   test("`PayloadOf` removes the brand from a key Val, and the value keeps it", () => {
-    type Ranks = Val.Record<"RecordOpenRanks", ArticleId, number>;
+    type Ranks = Val.Record<"RecordOpenRanks", { [key: ArticleId]: number }>;
     expectTypeOf<PayloadOf<Ranks>>().toEqualTypeOf<{ [x: string]: number | undefined }>();
     const ranks = Val.Record.companion<Ranks>().build().fromEntries([]);
     // @ts-expect-error a plain string is not an ArticleId
@@ -2657,7 +2818,7 @@ describe("Val.Record", () => {
   });
 
   test("`set` compares with `Object.is`", () => {
-    type Counts = Val.Record<"RecordCounts", string, number>;
+    type Counts = Val.Record<"RecordCounts", { [key: string]: number }>;
     const Counts = Val.Record.companion<Counts>().build();
     const counts = Counts.fromEntries([["a", Number.NaN]]);
     expect(Counts.set(counts, "a", Number.NaN)).toBe(counts);
@@ -3871,12 +4032,13 @@ describe("building", () => {
         // @ts-expect-error same for a tuple
         builder.implSeal((_shop: With<{ pair: [number, { readonly a: 1 }] }>) => 1);
 
-        const scores = Val.Record.companion<Val.Record<"SealScores", string, number>>();
+        const scores = Val.Record.companion<Val.Record<"SealScores", Record<string, number>>>();
         expectTypeOf<
           Parameters<typeof scores.implSeal<[Record<string, number>], unknown>>[0]
         >().toExtend<Refused>();
         // `keyof` gives `string | number` alone, so it hides `q`.
-        const points = Val.Record.companion<Val.Record<"SealPoints", string, { n: number }>>();
+        const points =
+          Val.Record.companion<Val.Record<"SealPoints", Record<string, { n: number }>>>();
         type Point = { readonly n: number };
         type Named = { readonly [key: string]: Point; q?: Point };
         expectTypeOf<Parameters<typeof points.implSeal<[Named], unknown>>[0]>().toExtend<Refused>();

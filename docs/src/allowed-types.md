@@ -16,7 +16,7 @@ Only these can be a payload:
 | a Val                | in a field or an element        |
 
 A record keyed by any string, such as `Record<string, Money>`, is not a payload. Declare a
-[`Val.Record`](patterns.md#map--set) for it.
+[`Val.Record`](records.md) for it.
 
 Since [`equals`](utilities.md#equals) compares structurally, a field has these limits:
 
@@ -83,7 +83,7 @@ Val.unwrap(post).tags.sort(); // ✓ returns a mutable `string[]`
 ## Classes and functions
 
 Neither a class instance nor a function can be a payload. `Date`, the `Temporal` types, `Map` and
-`Set` are all classes. See [Dates](patterns.md#dates) and [Map / Set](patterns.md#map--set) instead.
+`Set` are all classes. See [Dates](patterns.md#dates) and [Records](records.md) instead.
 
 Because TypeScript is structurally typed, the type checker cannot reject every class. `seal` accepts
 an instance of any class whose fields match the payload, and a payload type can name a class with no

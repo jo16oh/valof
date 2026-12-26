@@ -66,10 +66,10 @@ declare function ok<T>(value: T): Result<T, never>;
 declare function err<E>(error: E): Result<never, E>;
 // ---cut---
 function bySchema(schema: StandardSchemaV1) {
-  return <T, V>(payload: T, sealed: () => V): Result<V, readonly StandardSchemaV1.Issue[]> => {
+  return <T, V>(payload: T, seal: () => V): Result<V, readonly StandardSchemaV1.Issue[]> => {
     const result = schema["~standard"].validate(payload);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(sealed());
+    return result.issues ? err(result.issues) : ok(seal());
   };
 }
 
@@ -151,132 +151,6 @@ Persistence helpers can also return a value typed as a Val that never passed thr
 [Jotai's `atomWithStorage`](https://github.com/pmndrs/jotai/blob/main/docs/utilities/storage.mdx),
 for example, parses stored JSON and returns it as the type inferred from its initial value. Store a
 `PayloadOf<User>`, then seal it after reading.
-
-## Map / Set
-
-Declare a `Val.Record` with a companion of its own. A `Record<string, T>` is a type error in a
-payload, because a variable whose type lists fewer entries can hold unchecked values under the keys
-it leaves out. For a set, hold `true` under each key.
-
-```ts
-import { Val } from "valof";
-
-type Money = Val<"Money", { amount: number; currency: string }>;
-const Money = Val.companion<Money>().build();
-// ---cut---
-type PriceTable = Val.Record<"PriceTable", string, Money>;
-const PriceTable = Val.Record.companion<PriceTable>().build();
-
-const table = PriceTable.fromEntries([["apple", Money.seal({ amount: 120, currency: "JPY" })]]);
-table["apple"]; // Money | undefined
-const priced = PriceTable.set(table, "fig", Money.seal({ amount: 300, currency: "JPY" }));
-const figs = PriceTable.delete(priced, "apple");
-PriceTable.keys(figs); // readonly string[]
-
-type Tags = Val.Record<"Tags", string, true>;
-const Tags = Val.Record.companion<Tags>().build();
-
-const tags = Tags.fromEntries(["new", "sale"].map((tag) => [tag, true] as const));
-Tags.has(tags, "new"); // true
-const more = Tags.set(tags, "rare", true);
-```
-
-- `fromEntries` takes an iterable of entries, such as an array or a JS `Map`, not a plain object.
-- An entry's value cannot be `undefined`; leave the key out instead. A later entry replaces an
-  earlier one with the same key.
-- A record's companion has no `seal`. A seal registered with `.implSeal` receives the object the
-  entries fold into.
-- `set` and `delete` pass the new value to the seal and return what it returns. Where nothing
-  changes, they pass the value they received, so without a seal registered with `.implSeal` they
-  return that same value.
-- The value is a plain object keyed by its keys, so `equals` and JSON treat it as a plain object.
-- Read it with `keys`, `values` and `entries`, which keep the key and value types that
-  `Object.keys`, `Object.values` and `Object.entries` lose.
-
-<!-- prettier-ignore -->
-> [!WARNING]
-> `Object.entries` and `Object.values` return every property an object holds, including those its
-> static type leaves out. They type every value using only the listed properties (or as `any` for an
-> interface), so a record built from either can hold values its type does not describe, even after
-> `new Map(…)`. Build entries from sealed values, such as another record's `entries`, and check each
-> entry of external data, such as parsed JSON.
-
-`fromEntries` takes entries of the record's own key and value types. To take data from outside, add
-an [`.implAssoc`](custom-constructors.md#define-other-constructors-with-implassoc) member that
-checks each entry and passes the entries to `fromEntries`. Where the key is a Val, seal each key
-with that Val's companion:
-
-```ts
-import { Val } from "valof";
-
-type Email = Val<"Email", string>;
-const Email = Val.companion<Email>()
-  .implSeal((text, sealed) => (text.includes("@") ? sealed() : undefined))
-  .build();
-// ---cut---
-type Scores = Val.Record<"Scores", Email, number>;
-const Scores = Val.Record.companion<Scores>()
-  .implAssoc(({ fromEntries }) => ({
-    parse: (input: Record<string, unknown>): Scores | undefined => {
-      const entries: [Email, number][] = [];
-      for (const [key, score] of Object.entries(input)) {
-        const email = Email.seal(key);
-        if (!email || typeof score !== "number") return undefined;
-        entries.push([email, score]);
-      }
-      return fromEntries(entries);
-    },
-  }))
-  .build();
-
-Scores.parse({ "alice@example.com": 1 }); // { "alice@example.com": 1 }
-Scores.parse({ alice: 1 }); // undefined
-```
-
-To normalize the entries, define an `.implAssoc` member that passes the normalized entries to
-`fromEntries`, as in [Normalize before sealing](custom-constructors.md#normalize-before-sealing):
-
-```ts
-import { Val } from "valof";
-
-// ---cut---
-type HeaderName = `x-${string}`;
-type Headers = Val.Record<"Headers", HeaderName, string>;
-const Headers = Val.Record.companion<Headers>()
-  .implAssoc(({ fromEntries }) => ({
-    fromRawEntries: (entries: readonly (readonly [HeaderName, string])[]) =>
-      fromEntries(entries.map(([key, value]) => [key, value.trim()] as const)),
-  }))
-  .build();
-
-Headers.fromRawEntries([["x-id", " a1 "]]); // { "x-id": "a1" }
-```
-
-A record's key cannot be a literal, such as `"en" | "ja"`. Where the keys are known in advance,
-declare a Val with a field for each key:
-
-```ts
-import { Val } from "valof";
-
-type Title = Val<"Title", string>;
-// ---cut---
-type Locale = "en" | "ja";
-type Titles = Val<"Titles", { [L in Locale]: Title | undefined }>;
-```
-
-Declare `Locale` as a union of literals, not as a Val. TypeScript drops the keys of a mapped type
-over a Val such as `Val<"Locale", "en" | "ja">`.
-
-A record cannot reference itself with `Rec`. Put the record in a Val's field, and reference that
-Val:
-
-```ts
-import { Val, type Rec } from "valof";
-
-// ---cut---
-type Node = Val<"Node", { kids: Kids }>;
-type Kids = Val.Record<"Kids", string, Rec<Node>>;
-```
 
 ## Dates
 

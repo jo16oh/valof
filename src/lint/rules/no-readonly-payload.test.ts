@@ -9,8 +9,8 @@ test("reports readonly in a Val's payload, a record's value, a variant, an enum'
     [
       "3:40",
       "3:59",
-      "4:49",
-      "4:63",
+      "4:58",
+      "4:72",
       "7:20",
       "8:19",
       "10:60",
@@ -20,6 +20,8 @@ test("reports readonly in a Val's payload, a record's value, a variant, an enum'
       "12:75",
       "13:45",
       "14:56",
+      "15:56",
+      "16:41",
     ].map((at) => ({
       rule: ReadonlyPayload,
       at: `written.ts:${at}`,

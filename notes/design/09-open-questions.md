@@ -112,7 +112,7 @@
       missing type argument at `Trait.companion`, `Val.companion`, `Val.of` and `.dyn`; trait members that are optional,
       symbol-keyed or take something other than `Self` first; the message for a constant in `implAssoc`. Then:
   - **`any` and `never` written as a type are outside the guarantees** (user, 2026-11-18; §1). `Impl<any>`,
-    `Dyn<never>`, `Val.Record<"R", any, V>` and the like stay accepted. The PR removed the checks it first added for them: `Unpatchable<never>`, a `VariantOptions` naming no variant, a `never` member, `never` as the options,
+    `Dyn<never>`, `Val.Record<"R", Record<any, V>>` and the like stay accepted. The PR removed the checks it first added for them: `Unpatchable<never>`, a `VariantOptions` naming no variant, a `never` member, `never` as the options,
     `any` as a Val's traits, and `any` at `Trait.companion`, `Val.companion`, `Val.of` and `.dyn`. A drafted constraint
     (`NotAny`) and a check on the record's brand were dropped. Checks older than this PR stay, such as `Unpatchable<any>`
     and an `any` member, until the code around them next changes
@@ -1097,3 +1097,14 @@
   - `Admin.seal` runs `Admin`'s seal on the value, so a custom seal on `Admin` still checks it
   - Each variable is declared with one type: `a` is an `Admin`, and `user` a `User`. No code reads one variable as both.
     A Val is immutable, so the object they share cannot change under either
+
+- [ ] **`Val.Record` accepts an intersection whose value type is `never` (2026-12-24, a type hunt).**
+
+  ```ts
+  type H = `x-${string}`;
+  type C = Val.Record<"C", Record<H, number> & Record<H, string>>; // accepted
+  ```
+
+  - No value fits an entry, so only an empty record can be built. `Val.Record<"C", Record<H, never>>` is accepted too, but a `never` written as
+    a type is outside the guarantees (§1)
+  - Possible fix, not tried: reject a value type of `never` in `CheckedRecord`

@@ -1,7 +1,7 @@
 import { Enum, Tag, Val } from "valof";
 
 export type Post = Val<"Post", { tags: readonly string[]; readonly title: string }>;
-export type Index = Val.Record<"Index", string, ReadonlyArray<readonly number[]>>;
+export type Index = Val.Record<"Index", { [key: string]: ReadonlyArray<readonly number[]> }>;
 export type Media = Enum<
   "Media",
   { Book: { pages: Readonly<{ count: number }> }; Film: { minutes: number } },
@@ -12,3 +12,5 @@ export type Span = Val<"Span", readonly [number, readonly number[]]>;
 export type Shelf = Val<"Shelf", { rows: (readonly string[])[]; pair: [x: readonly string[]] }>;
 export type Rest = Val<"Rest", [number, ...(readonly string[])[]]>;
 export type Named = Val<"Named", [n: number, ...rest: (readonly string[])[]]>;
+export type Stock = Val.Record<"Stock", Record<string, readonly string[]>>;
+export type Held = Val.Record<"Held", { readonly [key: string]: number }>;
