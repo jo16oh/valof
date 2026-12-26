@@ -97,7 +97,9 @@ User.badge(User.seal({ id: "a", name: "bob" })); // "b-a"
 
 `.option` can come before or after the step that registers the member. If no step registers it,
 `.build()` is a type error. A trait's member cannot be hidden, because [`dyn`](traits.md) still
-calls it.
+calls it. See
+[Restrict the companion with options](custom-constructors.md#restrict-the-companion-with-options)
+for combining options and hiding constructors.
 
 ## Call a member with the value last
 

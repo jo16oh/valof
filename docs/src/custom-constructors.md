@@ -222,7 +222,8 @@ User.patch(user, (u) => {
 
 `Private<"create">` removes `create` from the companion. Use it when callers should build the type
 through `seal` or other functions, not `create`. It protects no field, because callers can still
-pass every field to `seal`.
+pass every field to `seal`. `Private` can also hide a member registered with `.impl` or
+`.implAssoc`. See [Hide a member](adding-functions.md#hide-a-member).
 
 `.option` can be written anywhere in the chain, any number of times. The function passed to `.impl`,
 [`.implTrait`](traits.md#implement-it-on-a-val) and `.implAssoc` receives `seal` and `create` even
