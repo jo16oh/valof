@@ -20,7 +20,7 @@ import type {
   VerdictKey,
 } from "./keys.ts";
 import * as Val from "./namespace/val.ts";
-import type { Additions, CreatedBy, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
+import type { Additions, CreatedBy, NamesIn, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
 import type {
   AnyImpl,
   AnyTrait,
@@ -1384,7 +1384,8 @@ export declare class UnpatchablePhantom<K extends string> {
 
 /**
  * Removes `seal`, `create`, `fromRaw`, or a member registered with `.impl` or `.implAssoc`, from the
- * companion. A union removes several. A step's function still receives them.
+ * companion. A union removes several. A step's function still receives them. `.build()` rejects a
+ * name that no step registered.
  *
  * Where `create` generates what a caller must not pass, such as an id, remove both `seal` and
  * `fromRaw`. Each of them accepts an id the caller chose.
@@ -1406,7 +1407,7 @@ export type Shown<A, H> = [H] extends [never] ? A : Omit<A, H & string>;
 export type HiddenBy<X> = X extends Private<string> ? X[typeof PrivateNames] : never;
 
 /**
- * Takes keys out of `patch`: the companion's, and the one each later step's function receives.
+ * Takes keys out of `patch`: the companion's, and the one a step's function receives.
  *
  * For what a `create` generates and nothing afterwards may change: an id, a `createdAt`, a version
  * counter.
@@ -1441,22 +1442,20 @@ type Unhideable<V extends AnyVal> =
 
 // `option`'s parameters: none, or the reason the type argument is rejected. A missing argument is
 // `never`, and `any` satisfies every constraint. Options joined with `&` would hide only the names
-// they share, or nothing.
-export type NoOption<X> = [X] extends [never]
+// they share, or nothing. `Kept` holds the names `Private` cannot hide, and a wide `string`
+// contains them.
+export type NoOption<X, Kept> = [X] extends [never]
   ? [missing: OneOption]
   : [Joined<X>] extends [never]
-    ? []
+    ? [HiddenBy<X> & Kept] extends [never]
+      ? []
+      : [kept: Invalid<"`Private` cannot hide a trait's member, or a name the companion keeps">]
     : [joined: OneOption];
 
-// A constraint that an option fails where it hides a name in `Kept`, as a wide `string` does. The
-// key is the message, because TypeScript prints the name of a missing key.
-export type Hideable<X, Kept> = {
-  readonly [
-    K in HiddenBy<X> &
-      Kept &
-      string as `\`Private\` cannot hide "${K}"; a trait declares it, or the library reserves it`
-  ]: never;
-};
+// The options a plugin that registers `Names` may add to `V`.
+type AllowedPluginOption<V extends AnyVal, Names> =
+  | Private<Exclude<"seal" | "create" | "fromRaw" | (Names & string), Unhideable<V>>>
+  | ([Declared<V>] extends [Collection] ? never : UnpatchablePhantom<keyof SeedOf<V> & string>);
 
 // Why `build` rejects the chain: one message for each hidden name that no step registered. `At` is
 // `"Circle."` for a name that a variant's `option` hides.
@@ -1685,6 +1684,12 @@ export type Prior<V, M, A> = Duals<M, V> & Looses<A>;
 /** The steps a companion has taken. `"members"` stands for every step of the chain's second half. */
 type Taken = "implSeal" | "implCreate" | "members";
 
+// `option`, or why it is rejected once the steps `D` are taken. Where it could follow a step whose
+// function received `patch`, `Unpatchable` would not restrict that `patch`.
+export type First<D, Step> = [D] extends [never]
+  ? Step
+  : Invalid<"write `.option` before the steps it restricts">;
+
 /**
  * What a builder holds where the companion holds its library's names: `.build()` is missing.
  */
@@ -1697,10 +1702,10 @@ export interface CallBuildFirst {
  *
  * Inferred, not written: it is exported so your own declarations can name it.
  *
- * The first half sets up the gates, in this order: `implSeal`, then `implCreate`.
- * Each comes once. The second half registers members, in any order: `impl` and `implAssoc` any
- * number of times, and `implTrait` for each trait. Its first step ends the first half, and each
- * step's function receives the members registered before it.
+ * `option` comes first. The first half then sets up the gates, in this order: `implSeal`, then
+ * `implCreate`. Each comes once. The second half registers members, in any order: `impl` and
+ * `implAssoc` any number of times, and `implTrait` for each trait. Its first step ends the first
+ * half, and each step's function receives the members registered before it.
  *
  * `implSeal` and `implCreate` are separate steps because a seal cannot change the payload.
  * Generating ids, timestamps and the like belongs in `create`, whose payload is then sealed like any
@@ -1727,15 +1732,18 @@ export type ValBuilder<
     Companion<V, T, N, F, O, A>
   >;
   /**
-   * Adds `Private` or `Unpatchable`. Write it anywhere in the chain, any number of times.
+   * Adds `Private` or `Unpatchable`. Write it first, before `implSeal` and before a plugin that
+   * registers something, any number of times.
    *
-   * `Private` hides `seal`, `create`, `fromRaw` or a member from the companion. An earlier or a
-   * later step registers the member. `Unpatchable` restricts the companion's `patch`, and the
-   * `patch` that each later step's function receives.
+   * `Private` hides `seal`, `create`, `fromRaw` or a member from the companion. `Unpatchable`
+   * restricts the companion's `patch`, and the `patch` that a step's function receives.
    */
-  option: <X extends CompanionOption<V> & Hideable<X, Unhideable<V>> = never>(
-    ...none: NoOption<X>
-  ) => ValBuilder<V, N, F, [...O, X], T, D, A>;
+  option: First<
+    D,
+    <X extends CompanionOption<V> = never>(
+      ...none: NoOption<X, Unhideable<V>>
+    ) => ValBuilder<V, N, F, [...O, X], T, D, A>
+  >;
 } & ("members" extends D ? unknown : FirstHalf<V, N, F, O, D, A>) & {
     /**
      * Collects the members the function returns. Write it any number of times. Everything the
@@ -1776,7 +1784,8 @@ export type ValBuilder<
         ThisType<undefined>,
     ) => ValBuilder<V, N, F, O, T, D | "members", A & Own<M, AssocMembers>>;
     /**
-     * Applies a plugin, a function over the steps. See `CompanionPlugin.create`.
+     * Applies a plugin, a function over the steps. A plugin that adds `Unpatchable` comes before
+     * the members. See `CompanionPlugin.create`.
      */
     use: <B extends Additions>(
       plugin: Plugin<PluginState<V, N, F, O>, B> &
@@ -1787,7 +1796,7 @@ export type ValBuilder<
             keyof T | keyof A | Wired | RecordNames<V> | Promised<V, B["traits"]>,
             TraitsOf<V>,
             PluginSeal<V, B["seal"]>,
-            CompanionOption<V> & Hideable<B["options"], Unhideable<V>>
+            AllowedPluginOption<V, NamesIn<B>>
           >
         >,
     ) => ValBuilder<

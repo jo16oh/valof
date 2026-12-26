@@ -82,7 +82,8 @@ To add the same functions to several companions, with `.impl` or `.implAssoc`, w
 
 ## Hide a member
 
-`.option<Private<K>>()` removes the member `K` from the companion. A later step still receives it:
+`.option<Private<K>>()` hides the member `K` from the companion. The steps after the one that
+registers `K` still receive it:
 
 ```ts
 import { Val, type Private } from "valof";
@@ -98,9 +99,8 @@ const User = Val.companion<User>()
 User.badge(User.seal({ id: "a", name: "bob" })); // "b-a"
 ```
 
-`.option` can come before or after the step that registers the member. If no step registers it,
-`.build()` is a type error. A trait's member cannot be hidden, because [`dyn`](traits.md) still
-calls it. See
+Write `.option` first in the chain. Calling `.build` is a type error where no step registers `K`. A
+trait's member cannot be hidden, because [`dyn`](traits.md) still calls it. See
 [Restrict the companion with options](custom-constructors.md#restrict-the-companion-with-options)
 for combining options and hiding constructors.
 

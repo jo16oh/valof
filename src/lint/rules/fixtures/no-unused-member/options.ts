@@ -10,16 +10,16 @@ import {
 
 type Doc = Val<"Doc", { id: string; title: string }>;
 export const Doc = Val.companion<Doc>()
+  .option<Private<"trimmed"> | Unpatchable<"id">>()
   .impl(() => ({ trimmed: (d) => d.title.trim(), unread: (d) => d.title }))
   .impl(({ trimmed }) => ({ heading: (d) => `# ${trimmed(d)}` }))
-  .option<Private<"trimmed"> | Unpatchable<"id">>()
   .build();
 Doc.heading(Doc.seal({ id: "d", title: "t" }));
 
 type Shape = Enum<"Shape", { Circle: { r: number }; Square: { side: number } }>;
 export const Shape = Enum.companion<Shape>()
-  .Circle.impl(() => ({ area: (c) => c.r ** 2, idle: (c) => c.r }))
   .Circle.option<Private<"create"> | Unpatchable<"r">>()
+  .Circle.impl(() => ({ area: (c) => c.r ** 2, idle: (c) => c.r }))
   .build();
 declare const circle: VariantOf<Shape, "Circle">;
 Shape.Circle.area(circle);
