@@ -545,10 +545,15 @@ the companion's `seal` takes the payload. So do `seal.nocopy`, an enum's `seal`,
   An `.implAssoc` member does that now
 - **`create` and `patch` always pass the payload.** Only a call from outside used the wider type
 - **`OfPayload` replaces every earlier check on the parameter:** the ban on `string`, on `object` (`ReadsAny`) and on an optional key (`HidesKey`). There is one message, which says to remove the annotation or write the payload's type
-- **It compares two things at every depth.** The parameter's type and the payload are assignable to each other, and the parameter has no key the payload lacks. Assignability alone is not enough, because `{ name: string; nick?: string }`, `{ name: string; nick?: never }` and
+- **It compares two things.** The parameter's type and the payload are assignable to each other, and the parameter has no key the payload lacks, at any depth. Assignability alone is not enough, because `{ name: string; nick?: string }`, `{ name: string; nick?: never }` and
   `{ name: string } | { name: string; nick: string }` are all assignable to `{ name: string }` and back
-- **The keys alone are not enough either** (type-hunt). The check reads the keys of a union's members together. For the payload `{ r: [{ a: 1 }] | [{ b: 1 }, 1] }`, the parameter `{ r: readonly [{ a: 1 }] | readonly [{ b: 1; a?: 1 }, 1] }` adds no new key, and only assignability below the top level rejects it. The first version compared assignability at the top level only
-- **The keys of a primitive are not read** (type-hunt). For the payload `{ m: { a: string } | string }`, the parameter `{ m: { a: string; length?: number } | string }` passed, because `length` is a key of `string`
+- **The keys are compared per union member, 2026-12-26** (review). The first version read the keys of a union's members together, so it accepted a key of one member added to another. For the payload
+  `{ r: [{ a: 1 }] | [{ b: 1; c: number | undefined }] }`, the parameter `{ r: readonly [{ a: 1; c?: number }] | readonly [{ b: 1; c: number | undefined }] }` passed. `Undeclared` now compares each member of the parameter with its counterparts: the payload's
+  members that are assignable to it. Where no payload member is, as with the parameter's member `{ at: "left" }` for the payload `{ at: "left" | "right" }`, the counterparts are the payload's members that the parameter's member is assignable to
+- **The counterparts have to accept the parameter's member too** (test-audit). For the payload `{ r: [{ a: 1 | 2 }] | [{ a: 1; c: number | undefined }] }`, the only counterpart of `[{ a: 1; c?: number | undefined }]` is the second member, which has the key `c`. A value of
+  the first member can still hide a value under `c`. Every payload key is required, so a member with `c?` is not assignable to the counterpart, and is rejected
+- **A parameter that merges variants and splits a field at once is rejected,** even where it has no key the payload lacks. For an enum whose variants `Todo` and `Done` both hold `{ on: boolean }`, no variant is assignable to `{ _tag: "Todo" | "Done"; on: true }`, and that member is not assignable to any variant
+- **Checking `[P] extends [S]` on its own, before the keys are compared, fails `check-dist --compat`.** A builder's emitted declaration then differs from its source. `OfPayload` and `UndeclaredIn` compare a two-element tuple instead
 - **What passes:** no annotation, `SeedOf<V>`, an interface with the same fields, and `any`
 - **A generic helper takes the payload too,** as `<V>(input: O, seal: (value: O) => V) => …`. One whose parameter is `Record<string, unknown>` can be called inside the seal
 - **The development check for a payload changed during the seal keeps its fallback** for an input it cannot copy. A class instance, a cyclic object whose cycle is under a key the type leaves out, and an object with a getter that throws under such a key all fit the payload's type, and reach the custom seal
@@ -569,6 +574,8 @@ A parameter with `nick?: never` had the same hole. Before the change, the wide t
 
 - A seal that is generic in its parameter, `<T extends { name: string; nick?: string }>(v: T, …)`. TypeScript infers `T` as the payload, so the check does not read the constraint
 - A named key intersected into a record's payload, `Record<string, { l: 1 }> & { q?: { l: 1; z?: 1 } }`. `keyof` gives `string` alone, so the check does not reach `q`
+- A parameter's member that merges variants, with a nested key that only one of them has (type-hunt). For the enum `{ A: { r: [{ x: 1 }] }; B: { r: [{ x: 1 }] | [{ x: 1; y: number | undefined }] } }`, the parameter
+  `{ _tag: "A" | "B"; r: readonly [{ x: 1 }] | readonly [{ x: 1; y: number | undefined }] }` passes, so the seal can read a `y` hidden in an `A`. Comparing with each counterpart separately rejects it, but also rejects an unannotated seal for `{ r: [[{ x: 1 }] | [{ x: 1; y: number | undefined }]] | [[{ x: 1 }]] }`
 - A key intersected into a field of a nested Val, `{ home: City & { at: { z?: string } } }`, where `City` has the field `at`. The check stops at a Val, after comparing its keys
 
 **What we lost.**
