@@ -70,7 +70,7 @@ import { schema, Val } from "valof";
 
 type Money = Val<"Money", { yen: number }>;
 const Money = Val.companion<Money>()
-  .implSeal((money, seal) => (money.yen >= 0 ? seal() : undefined))
+  .implSeal((money, sealed) => (money.yen >= 0 ? sealed() : undefined))
   .build();
 // ---cut---
 const MoneySchema = type({ yen: "number" }).pipe(
@@ -96,7 +96,7 @@ import { schema, Val } from "valof";
 
 type Email = Val<"Email", string>;
 const Email = Val.companion<Email>()
-  .implSeal((text, seal) => (text.includes("@") ? seal() : undefined))
+  .implSeal((text, sealed) => (text.includes("@") ? sealed() : undefined))
   .build();
 type Scores = Val.Record<"Scores", { [email: Email]: number }>;
 // ---cut---
