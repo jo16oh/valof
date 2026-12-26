@@ -1,8 +1,6 @@
 # Records
 
-A record is a branded, immutable map over a plain object, declared with `Val.Record`. A
-`Record<string, T>` is a type error in a payload, because a variable whose type lists fewer entries
-can hold unchecked values under the keys it leaves out.
+A record is a branded, immutable map over a plain object, declared with `Val.Record`.
 
 ## Declare a record
 
@@ -31,8 +29,8 @@ const more = Tags.set(tags, "rare", true);
 ```
 
 - Write the second type argument as an index signature, such as `{ [name: string]: Money }`. A
-  `Record<string, Money>` fits too. An interface and the type inferred from a
-  [schema](patterns.md#schema-libraries) fit where they have an index signature.
+  `Record<string, Money>` fits too. Any type with an index signature fits, including a type inferred
+  from a [schema](patterns.md#schema-libraries).
 - `fromEntries` takes an iterable of entries, such as an array or a JS `Map`, not a plain object.
 - An entry's value cannot be `undefined`. Leave the key out. A later entry replaces an earlier one
   with the same key.
@@ -52,6 +50,27 @@ const more = Tags.set(tags, "rare", true);
 > interface), so a record built from either can hold values its type does not describe, even after
 > `new Map(…)`. Build entries from sealed values, such as another record's `entries`, and check each
 > entry of external data, such as parsed JSON.
+
+## Validate in the seal
+
+A seal registered with `.implSeal` receives the object the entries fold into. `fromEntries`, `set`
+and `delete` all pass the resulting record to it:
+
+```ts
+import { Val } from "valof";
+
+// ---cut---
+type Cart = Val.Record<"Cart", { [sku: string]: number }>;
+const Cart = Val.Record.companion<Cart>()
+  .implSeal((items, sealed) => (Object.keys(items).length > 0 ? sealed() : undefined))
+  .build();
+
+const cart = Cart.fromEntries([["apple", 2]]); // { apple: 2 }
+Cart.fromEntries([]); // undefined
+if (cart) {
+  Cart.delete(cart, "apple"); // undefined
+}
+```
 
 ## Parse and normalize entries
 
