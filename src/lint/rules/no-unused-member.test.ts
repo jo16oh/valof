@@ -250,6 +250,17 @@ describe("Trait members", () => {
     ]);
   });
 
+  test("does not spare an implementation of a trait other than the box's", async () => {
+    expect(await messages("unresolved-dyn-other-trait")).toEqual([
+      "Pet.shout is never read",
+      "Pet.cry is never read",
+    ]);
+  });
+
+  test("reads a trait's default through a box where no scanned file implements the trait", async () => {
+    expect(await messages("unimplemented-dyn")).toEqual(["Loud.mute is never read"]);
+  });
+
   test("credits a variant's escaped box to that variant", async () => {
     expect(await messages("variant-escaped-dyn")).toEqual(["Shape.Square.shout is never read"]);
   });

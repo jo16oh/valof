@@ -5,6 +5,7 @@ type Loud = Trait<
   Record<never, never>,
   {
     direct: (self: Self) => string;
+    overridden: (self: Self) => string;
     escaped: (self: Self) => string;
     taken: (self: Self) => string;
     unread: (self: Self) => string;
@@ -17,6 +18,7 @@ const Loud = Trait.companion<Loud>()
 type User = Val<"User", { n: number }, Loud>;
 const User = Val.companion<User>()
   .implTrait(Loud, () => ({
+    overridden: (u) => `${u.n}`,
     escaped: (u) => `${u.n}`,
     taken: (u) => `${u.n}`,
     unread: (u) => `${u.n}`,
@@ -31,6 +33,7 @@ const call = (loud: Dyn<Loud>): string => loud.escaped();
 type Shape = Enum<"Shape", { Circle: { r: number } & Loud }>;
 const Shape = Enum.companion<Shape>()
   .Circle.implTrait(Loud, () => ({
+    overridden: (c) => `${c.r}`,
     escaped: (c) => `${c.r}`,
     taken: (c) => `${c.r}`,
     unread: (c) => `${c.r}`,
@@ -39,6 +42,7 @@ const Shape = Enum.companion<Shape>()
 type Other = Enum<"Other", { Circle: { r: number } & Loud }>;
 const Other = Enum.companion<Other>()
   .Circle.implTrait(Loud, () => ({
+    overridden: (c) => `${c.r}`,
     escaped: (c) => `${c.r}`,
     taken: (c) => `${c.r}`,
     unread: (c) => `${c.r}`,
@@ -53,6 +57,7 @@ export function other(): string {
 
 export const read = [
   Alias.dyn<Loud>(user).direct(),
+  Alias.dyn<Loud>(user).overridden(),
   call(Alias.dyn<Loud>(user)),
   Circle.dyn<Loud>(Circle.create({ r: 1 })).taken(),
 ];
