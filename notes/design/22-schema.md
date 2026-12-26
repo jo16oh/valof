@@ -40,9 +40,11 @@ The payload must fit the schema's input as it is, because `seal` passes it to th
 - A union of schemas whose inputs differ is accepted where one of them takes the payload. Where a schema that does not take the payload runs, the seal can return issues
 - A schema that declares no types is rejected, because its output is `unknown`
 - A record keyed by a Val takes a schema whose output is keyed by that Val, such as `Record<Email, number>`, or is the record itself
-- A record keyed by a pattern takes a schema whose output has only keys that match the pattern. The schema's input can be a `Record<string, number>`.
+- A record keyed by a pattern takes a schema whose output has only keys that match the pattern. The schema's input can be a `Record<string, number>`
 - **A record's keys and values are compared, not its payload, 2026-12-25.** TypeScript assigns a `Record<string, number>` to a payload keyed by `Email`, and `{ z: string }` to one keyed by a pattern. With the payload compared, `schema` accepted both, and `fromRaw` branded keys that no seal checked. An output that is the record itself passes
-- **A record's values are compared with the schema's input under a `string` key.** Keyed by a pattern, a record would fit an input that takes other keys, such as ``Record<`y-${string}`, string>``, because TypeScript compares no key that a pattern does not match
+- **A record's values are compared with the schema's input under a `string` key, and its key type with the input's keys, 2026-12-26.** Neither check is enough alone. TypeScript compares no key that a pattern does not match, so `{ [key: string]: number }` fits ``Record<`y-${string}`, number>``. With the values alone compared, `schema` accepted that input type on a record keyed by `` `x-${string}` ``
+- An input that declares no key, such as `unknown` or `object`, takes a record with any keys. An input that declares only some keys, such as `{ a?: number }`, does not take a record keyed by `string`
+- Each member of a union input is checked by itself. Otherwise ``Record<`y-${string}`, number> | Record<`x-${string}`, string>`` would take a record with `` `x-${string}` `` keys and `number` values, with the keys from one member and the values from the other
 - A schema can declare an output type its values do not have. `type({ "[string]": "number" }).pipe((r): Record<Email, number> => r)` needs no `as`, because TypeScript assigns a `Record<string, number>` to a `Record<Email, number>`. `fromRaw` then brands keys that `Email.seal` never checked. Accepted (user, 2026-12-24), because the schema is responsible for its output
 
 ## `fromRaw` is registered apart from `implAssoc`'s members
@@ -62,6 +64,6 @@ At run time `fromRaw` is assigned to the companion, because a member that `implA
 
 ## Cost
 
-- `schema` adds 332 B to `Val.companion`, so its budget is 352 B. `equals` is 167 B of it. The first version was 378 B
+- `schema` adds 336 B to `Val.companion`, so its budget is 352 B. `equals` is 167 B of it. The first version was 378 B
 - `equals` went from 200 to 167 B. It returns the same results
 - **Rejected: a budget of 256 B.** With the shortest message, and the schema's own result passed to `to`, it is still 327 B
