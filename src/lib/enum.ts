@@ -751,7 +751,7 @@ export type Frame<
 // implement, or a hidden name that neither registered.
 type EnumMissing<E extends AnyEnum, O extends Options, VM, M, A> =
   | MissingOf<E, M, Exclude<TraitsOf<E>, TraitNames<DeclaredTraits<E>>>>
-  | Unregistered<HiddenBy<O[number]>, "seal" | "create" | keyof M | keyof A>
+  | Unregistered<HiddenBy<O[number]>, "seal" | "create" | "fromRaw" | keyof M | keyof A>
   | {
       [N in keyof VariantsOf<E> & string]:
         | MissingOf<
@@ -760,7 +760,11 @@ type EnumMissing<E extends AnyEnum, O extends Options, VM, M, A> =
             TraitNames<DeclaredTraits<E>>,
             `${N}.`
           >
-        | Unregistered<HiddenBy<OptionsOf<O[number], N>>, "create" | VariantNames<VM, N>, `${N}.`>;
+        | Unregistered<
+            HiddenBy<OptionsOf<O[number], N>>,
+            "create" | "fromRaw" | VariantNames<VM, N>,
+            `${N}.`
+          >;
     }[keyof VariantsOf<E> & string];
 
 /**
