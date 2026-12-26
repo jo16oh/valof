@@ -1182,6 +1182,14 @@ describe("a plugin is checked as the same steps by hand", () => {
         })),
       ),
     );
+    Val.companion<Val<"PluginAts", number[]>>().use((b) =>
+      b.option<Unpatchable<"length">>().use((nested) =>
+        nested.impl(({ patch }) => ({
+          // @ts-expect-error the same after an option
+          change: (self) => patch(self, () => {}),
+        })),
+      ),
+    );
   });
 
   test("a variant's `implCreate` follows a plugin that registers its seal", () => {
