@@ -1098,8 +1098,8 @@ function stepState(node: Node, bound: Bindings): { step: string; start: number }
 
 /**
  * Where a `.patch(…, recipe)` call's recipe uses its draft as a value. A field access and a spread
- * are the uses left. A nested function or block that binds the draft's name to something else is
- * skipped.
+ * are the uses left. A nested function that binds the draft's name to something else is skipped,
+ * and so is a block that declares a function of that name.
  */
 function draftUses(node: Node): number[] {
   if (node.type !== "CallExpression" || node.callee.type !== "MemberExpression") return [];
