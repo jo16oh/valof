@@ -79,11 +79,11 @@ declare function ok<T>(value: T): Result<T>;
 declare function err(message: string): Result<never>;
 
 type Fields = Omit<SeedOf<User>, "id">;
-declare function check(user: SeedOf<User>): Result<User>;
+declare function isValid(user: SeedOf<User>): boolean;
 declare const fields: Fields;
 // ---cut---
 const User = Val.companion<User>()
-  .implSeal((user): Result<User> => check(user))
+  .implSeal((user, seal): Result<User> => (isValid(user) ? ok(seal(user)) : err("invalid user")))
   .implCreate((fields: Fields) => ({ ...fields, id: crypto.randomUUID() }))
   .build();
 
@@ -164,9 +164,9 @@ when another path builds the value, such as `patch` on an object payload.
 
 ## Normalize before sealing
 
-A seal checks and brands a payload, and does not change it. Normalizing builds a different payload,
-so normalize before you call the seal. We recommend an `.implAssoc` member for this, with a name
-such as `fromText`. Let the seal reject a payload that is not normalized:[^revalidate]
+Because a seal does not change the payload, normalize before you call it. We recommend an
+`.implAssoc` member for this, with a name such as `fromText`. Let the seal reject a payload that is
+not normalized:[^revalidate]
 
 ```ts
 import { Val } from "valof";
