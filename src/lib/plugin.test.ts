@@ -388,6 +388,14 @@ describe("a plugin's `option`", () => {
     );
     // @ts-expect-error a trait's member stays on the companion, because `dyn` calls it
     Val.companion<City>().use(labelled);
+    type Whole = Enum<"PluginOptionWhole", { A: { n: number }; B: { m: number } }, Named>;
+    // @ts-expect-error the same on an enum declaring the trait
+    Enum.companion<Whole>().use((b) =>
+      b.implTrait(Named, () => ({ label: (self) => self.name })).option<Private<"label">>(),
+    );
+    type Part = Enum<"PluginOptionPart", { A: { n: number } & Named; B: { m: number } }>;
+    // @ts-expect-error the same on a variant declaring the trait
+    Enum.companion<Part>().A.use(labelled);
   });
 });
 
