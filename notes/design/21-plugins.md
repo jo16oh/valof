@@ -174,6 +174,9 @@ What stays open:
 - **Rejected: `Target`.** It suggests the finished type, not a state
 - `createCompanionPlugin` (user, 2026-12-25). A plugin extends a companion under construction, whether of a Val, a record or an enum.
 - **Withdrawn 2026-12-25: `createPlugin`.** It does not say what the plugin applies to, and valof-lint is a plugin for oxlint and ESLint
+- **Rejected 2026-12-26: `createCompanionRecipe`** (user). It was proposed because "Plugin" sounds too grand for a function that only calls the builder's steps. But the docs have a chapter on plugins, and the title "Plugins" is easier to understand than "Companion Recipes". The function passed to `patch` is also called a recipe
+- **Rejected: `createCompanionPreset`.** A preset suggests default values that the user can override
+- **Rejected: `createCompanionMixin`.** A mixin suggests inheritance, and how a mixin differs from a trait is unclear
 - **Rejected: a plugin named `use…`,** such as `useResult`. React's lint rules treat it as a hook
 
 ## What a plugin cannot be checked for
