@@ -2,7 +2,7 @@ import { Enum, type Private, Val } from "valof";
 
 type Label = Val<"Label", string>;
 export const Label = Val.companion<Label>()
-  .option<Private<"create">>()
+  .option<Private<"seal">>()
   .impl(() => {
     const suffix = "!";
     return { loud: (l) => l + suffix };

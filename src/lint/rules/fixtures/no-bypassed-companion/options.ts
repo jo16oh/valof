@@ -4,6 +4,7 @@ type Age = Val<"Age", number>;
 
 const Age = Val.companion<Age>()
   .implSeal((n, seal) => (n < 0 ? undefined : seal()))
+  .implCreate(() => 0)
   .option<Private<"create">>()
   .build();
 
