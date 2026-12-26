@@ -99,16 +99,24 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
       implementations.set(keyOf(implementation, implementation.trait), implementation);
     }
   }
-  /** The implementations a box may dispatch to. */
-  const selected = (holders: readonly Holder[], trait: SymbolRef): TraitImplementation[] =>
-    holders.flatMap((holder) => implementations.get(keyOf(holder, trait)) ?? []);
+  /**
+   * The implementations a box may dispatch to: those of the Vals its first argument references, or
+   * every implementation of the trait when that references none.
+   */
+  const selected = (holders: readonly Holder[], trait: SymbolRef): TraitImplementation[] => {
+    const named = holders.flatMap((holder) => implementations.get(keyOf(holder, trait)) ?? []);
+    if (named.length > 0) return named;
+
+    return [...implementations.values()].filter(
+      (one) => Exports.identify(exports, one.trait) === Exports.identify(exports, trait),
+    );
+  };
   /** A read off a box counts for the override, or for the trait's default where there is none. */
   const noteDispatched = (implementation: TraitImplementation, member: string): void => {
     const overridden = implementation.overrides.some((one) => one.member === member);
     note(overridden ? ownerOf(implementation) : implementation.trait.name, member);
   };
 
-  // A dyn read dispatches through the Val's selected implementation.
   for (const scan of scans) {
     for (const { trait, holders, member } of scan.dynReads) {
       const found = selected(holders, trait);
@@ -122,8 +130,7 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
   }
 
   // A box that escaped is read off names the walk does not follow, so a key read anywhere may be
-  // read off it. It holds the Val its first argument references, or any Val implementing the
-  // trait when that references none.
+  // read off it.
   const anywhere = new Set<string>();
   for (const scan of scans) {
     for (const keys of [...KeySets.values(scan.reads), ...KeySets.values(scan.namespaceReads)]) {
@@ -134,11 +141,7 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
   }
   for (const scan of scans) {
     for (const { trait, holders } of scan.escapedDyns) {
-      const named = selected(holders, trait);
-      const implementing = [...implementations.values()].filter(
-        (one) => Exports.identify(exports, one.trait) === Exports.identify(exports, trait),
-      );
-      for (const implementation of named.length > 0 ? named : implementing) {
+      for (const implementation of selected(holders, trait)) {
         for (const key of anywhere) {
           noteDispatched(implementation, key);
         }
