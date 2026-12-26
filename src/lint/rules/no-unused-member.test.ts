@@ -100,6 +100,36 @@ describe("what the rule finds", () => {
     ]);
   });
 
+  test("does not count a read of a name that shadows a step's parameter", async () => {
+    const found = await messages("prior-members-shadowed");
+
+    expect(found.filter((one) => !one.startsWith("Shape.via"))).toEqual(
+      [
+        "parameter",
+        "renamed",
+        "remaining",
+        "element",
+        "defaulted",
+        "at",
+        "constant",
+        "hoisted",
+        "declared",
+        "classed",
+        "looped",
+        "caught",
+        "ofRest",
+      ].map((member) => `Shape.${member} is never read`),
+    );
+  });
+
+  test("counts a member taken by a function declaration, or through parentheses", async () => {
+    const found = await messages("prior-members-functions");
+
+    expect(found.filter((one) => !one.startsWith("Coin.via"))).toEqual([
+      "Coin.unread is never read",
+    ]);
+  });
+
   test("collects method shorthand and non-function members", async () => {
     expect(await lint("shorthand-and-const")).toEqual([
       { rule: UnusedMember, at: "shorthand-and-const.ts:3:3" },
