@@ -1126,11 +1126,11 @@ export type OfPayload<A extends readonly unknown[], S> = [A] extends [readonly [
 // `{ a: 1; b?: 2 }` for `{ a: 1 }`. Each member of a union `P` is compared with its counterparts in
 // `S`, because the keys of all of `S` together would accept a key of one member added to another.
 // `any` is accepted.
-type Undeclared<P, S> = 0 extends 1 & P
+type Undeclared<P, S, Seen = never> = 0 extends 1 & P
   ? never
   : P extends Primitive | undefined
     ? never
-    : UndeclaredIn<P, Counterpart<P, S>>;
+    : UndeclaredIn<P, Counterpart<P, S>, Seen>;
 
 // The members of `S` that are assignable to `P`. There is more than one where `P` merges them, as
 // `{ k: "a" | "b" }` does. Where `P` is narrower than a member, as `{ k: "a" }` is narrower than
@@ -1147,11 +1147,25 @@ type FittingIn<S, P> = S extends P ? S : never;
 // `KeyOf<S>` gives the keys that every counterpart has. The counterparts have to accept `P` too,
 // since one can declare a key that is optional in `P`. A one-element `[P] extends [S]` would make a
 // builder's emitted declaration differ from its source.
-type UndeclaredIn<P, S> = [P, KeyOf<P>] extends [S, KeyOf<S>]
+//
+// `Seen` holds each pair of `P` and `S` already compared, so the comparison ends for a payload that
+// references itself without `Rec`. Each is held as a function type, which TypeScript compares by
+// identity. The function type is written out twice, because with an alias TypeScript would compare
+// by assignability, and miss an optional key. A Val ends the comparison before the check against
+// `Seen`, which would be expensive for an enum with many fields that hold a Val.
+type UndeclaredIn<P, S, Seen> = [P, KeyOf<P>] extends [S, KeyOf<S>]
   ? [S] extends [AnyVal]
     ? never
-    : { [K in Entry<S>]: Undeclared<ValueIn<P, K>, ValueIn<S, K>> }[Entry<S>]
+    : (<T>() => T extends [P, S] ? 1 : 2) extends Seen
+      ? never
+      : {
+          [K in Entry<S>]: Undeclared<ValueIn<P, K>, ValueIn<S, K>, Seen | Compared<P, S>>;
+        }[Entry<S>]
   : true;
+
+// An array is left out, because TypeScript can treat a deeply nested array as identical to the
+// arrays inside it, as with `A<A<A<A<A<T>>>>>` where `A<T>` is `readonly T[]`.
+type Compared<P, S> = P extends readonly unknown[] ? never : <T>() => T extends [P, S] ? 1 : 2;
 
 // The keys to compare values under: an object's, a tuple's positions, or `number` for an array.
 type Entry<S> = S extends readonly unknown[]
