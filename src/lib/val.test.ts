@@ -16,6 +16,7 @@ import type {
   CallBuildFirst,
   CompanionMembers,
   CheckedRecord,
+  Hideable,
   Invalid,
   RecordValue,
   Refused,
@@ -4740,6 +4741,10 @@ describe("building", () => {
       b.option<Private<"greet" | "patch">>();
       // @ts-expect-error a wide `string` names no member
       b.option<Private<string>>();
+      // The error prints this key.
+      expectTypeOf<
+        keyof Hideable<Private<"greet" | "patch">, "patch">
+      >().toEqualTypeOf<'`Private` cannot hide "patch"; a trait declares it, or the library reserves it'>();
     });
 
     test("does not hide a trait's member, which `dyn` still reaches", () => {

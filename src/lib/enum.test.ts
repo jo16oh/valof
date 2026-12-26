@@ -2061,6 +2061,22 @@ describe("the companion's options", () => {
     part.A.option<Private<"label">>();
   });
 
+  test("the enum's own member can be private where a variant's trait has one of that name", () => {
+    type Named = Trait<"OwnNamed", { id: string }, { label: (self: Self) => string }>;
+    const Named = Trait.companion<Named>().build();
+    type Part = Enum<"OwnPart", { A: { n: number } & Named; B: { m: number } }>;
+    const Part = Enum.companion<Part>()
+      .option<Private<"label">>()
+      .A.implTrait(Named, () => ({ label: (a) => a.id }))
+      .impl(() => ({ label: (p) => p._tag }))
+      .impl(({ label }) => ({ tagged: (p) => `#${label(p)}` }))
+      .build();
+    const a = Part.A.create({ id: "i", n: 1 });
+
+    expectTypeOf(Part).not.toHaveProperty("label");
+    expect([Part.tagged(a), Part.A.label(a)]).toEqual(["#A", "i"]);
+  });
+
   test("a member that a later step registers can be private, on the enum or on a variant", () => {
     const Order = Enum.companion<Order>()
       .option<Private<"noted">>()
