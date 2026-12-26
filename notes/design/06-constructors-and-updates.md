@@ -581,14 +581,19 @@ Val.companion<User>().implSeal((user: { name: string }, sealed) => {
 - **`OfPayload` rejects a writable key at every depth.** It compares each object with its `Readonly` version for identity. `SealImpl` already rejected a writable array, because `readonly T[]` is not assignable to `T[]`
 - **The companion's `seal` still takes a mutable payload,** and copies it
 - **A wider parameter and a writable one get the same message.** It recommends `SeedOf<V>`, which is right for both
+- **Each member of a union has to match a member of the payload's union** (review). For the payload `{ r: [{ a: 1 }] | [{ b: 1; c: number | undefined }, 1] }`, the first tuple's element could be `{ readonly a: 1; readonly c?: number }`, because the check read the keys and values of all the members together
+- **A Val in the parameter has to be identical to the payload's** (review). The check stopped at a Val after comparing its keys, so `City & { readonly loc: { x: number } }` made `x` writable, where `City` has the field `loc`
+- **`Mismatched` compares the keys of the whole unions first,** though `Matches` compares them again for each member. Without the first comparison, the type of a builder is not identical to the one its `.d.ts` declares, and `check-dist --compat` fails
 
 **What stays open.** A seal can pass its parameter to a function whose own parameter is writable, as `rename(user)`, or write through a cast. TypeScript accepts both, so only the development check catches them.
 
 A read-only array intersected with a writable index passes too, as `readonly string[] & { [n: number]: string }` (type-hunt).
 
-**What we lost.** `(user: { name: string }, sealed) => …`, an interface with writable fields, and a generic helper whose parameter is a schema's mutable output type are rejected. Remove the annotation, or write `SeedOf<V>`. A helper takes `Readonly<O>` where the output has one level.
+**What we lost.** `(user: { name: string }, sealed) => …`, an interface with writable fields, and a generic helper whose parameter is a schema's mutable output type are rejected. Remove the annotation, or write `SeedOf<V>`. A helper takes `Readonly<O>` where the output has one level. A tuple that merges two members of the payload's union, as `readonly [1 | 2, string]` for `[1, string] | [2, string]`, is rejected too.
 
 Cost: core 14,324 → 13,958, enum 61,569 → 61,383 instantiations, `index.d.ts` 123.96 → 124.32 kB. The instantiations fall because a parameter identical to `SeedOf<V>` now skips the comparison at every depth.
+
+Cost of comparing each member of a union and each Val (review): `index.d.ts` 124.32 → 124.68 kB. The instantiation counts do not change.
 
 ### A seal's parameter is the payload, 2026-12-24 (user)
 
@@ -636,7 +641,6 @@ A parameter with `nick?: never` had the same hole. Before the change, the wide t
 - A parameter's member that merges variants, with a nested key that only one of them has (type-hunt). For the enum `{ A: { r: [{ x: 1 }] }; B: { r: [{ x: 1 }] | [{ x: 1; y: number | undefined }] } }`, the parameter
   `{ _tag: "A" | "B"; r: readonly [{ x: 1 }] | readonly [{ x: 1; y: number | undefined }] }` passes, so the seal can read a `y` hidden in an `A`. Comparing with each counterpart separately rejects it, but also rejects an unannotated seal for `{ r: [[{ x: 1 }] | [{ x: 1; y: number | undefined }]] | [[{ x: 1 }]] }`
 - A payload whose type grows at each level, as `interface G<T> { t: T; next: G<readonly T[]> | null }` (test-audit). No pair repeats, so the comparison does not end, and even a seal with no annotation is rejected
-- A key intersected into a field of a nested Val, `{ home: City & { at: { z?: string } } }`, where `City` has the field `at`. The check stops at a Val, after comparing its keys
 
 **What we lost.**
 
