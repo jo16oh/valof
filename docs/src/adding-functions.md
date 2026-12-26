@@ -82,7 +82,7 @@ To add the same functions to several companions, with `.impl` or `.implAssoc`, w
 
 ## Hide a member
 
-`.option<Private<K>>()` removes the member `K` from the companion. The steps after the one that
+`.option<Private<K>>()` hides the member `K` from the companion. The steps after the one that
 registers `K` still receive it:
 
 ```ts
