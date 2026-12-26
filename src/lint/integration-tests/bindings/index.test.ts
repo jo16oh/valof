@@ -54,6 +54,12 @@ test("a namespace import beside other imports bound to Val and Enum is still Val
   ]);
 });
 
+test("a namespace's type is not the local alias of the same name", async () => {
+  expect(await lint("namespace-beside-alias")).toEqual([
+    { rule: BrandMismatch, at: "namespace-beside-alias/shape.ts:8:13" },
+  ]);
+});
+
 test("something else bound to the name Val is left alone", async () => {
   expect(await lint("shadowed-type")).toEqual([]);
 });
