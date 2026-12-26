@@ -18,7 +18,6 @@ import type {
   RefusedKey,
   Unbuilt,
   UnpatchableKey,
-  UnpatchableTypes,
   VerdictKey,
 } from "./keys.ts";
 import * as Val from "./namespace/val.ts";
@@ -989,21 +988,21 @@ export type Nocopy<V extends AnyVal, R = V> = (value: SeedOf<V>) => R;
  * `(d) => { d.name = "b"; d.street.no = 2; }` sets two fields and leaves the rest. Only an
  * assignment changes the value, and each one is checked against its field's type.
  *
- * Internal: a recipe goes inline in the `patch` call, where its type is inferred. `X` lists the keys the draft holds read-only, the `Unpatchable` ones.
+ * Internal: a recipe goes inline in the `patch` call, where its type is inferred.
  */
-export type Patch<T, X extends keyof T = never> = [T] extends [AnyVal]
+export type Patch<T> = [T] extends [AnyVal]
   ? [T] extends [never]
     ? never
     : 0 extends 1 & T
-      ? Recipe<T, X>
+      ? Recipe<T>
       : Invalid<"`Patch` takes a payload; write `Patch<SeedOf<V>>`">
-  : Recipe<T, X>;
+  : Recipe<T>;
 
 // `never` for an array or a primitive, which `patch` leaves out.
-type Recipe<T, X extends keyof T> = T extends object
+type Recipe<T> = T extends object
   ? T extends ReadonlyArray<unknown> | AnyVal
     ? never
-    : (draft: Draft<T, X>) => void
+    : (draft: Draft<T>) => void
   : never;
 
 /**
@@ -1013,11 +1012,13 @@ type Recipe<T, X extends keyof T> = T extends object
  * The draft stands for the value only while the recipe runs. Inside it, a draft is not the node
  * it stands for, so `d.street === value.street` is false.
  */
-export type Draft<T, X extends keyof T = never> = [X & keyof T] extends [never]
-  ? { -readonly [K in keyof T]: Drafted<T[K]> }
-  : { -readonly [K in Exclude<keyof T, X>]: Drafted<T[K]> } & {
-      readonly [K in X & keyof T]: T[K];
-    };
+export type Draft<T> = { -readonly [K in keyof T]: Drafted<T[K]> };
+
+// The draft `D` with the keys `X` read-only, for `Unpatchable`. They come from the payload `T`,
+// because an object in the draft is writable.
+type Held<D, T, X extends keyof T> = [X] extends [never]
+  ? D
+  : { [K in Exclude<keyof D, X>]: D[K] } & { readonly [K in X]: T[K] };
 
 type Drafted<T> = T extends AnyVal | ReadonlyArray<unknown> ? T : T extends object ? Draft<T> : T;
 
@@ -1025,13 +1026,15 @@ type Drafted<T> = T extends AnyVal | ReadonlyArray<unknown> ? T : T extends obje
  * `patch`, data-first and data-last. The recipe is a type parameter so its return type can be
  * read: an async recipe would write to its draft after `patch` returned.
  */
+// The `infer` reads `Patch<T>`, without `X`. A conditional with an `infer` that depends on a step's
+// type parameter, as `X` does under `option`, compares different from its own declaration.
 export type PatchFn<V, R, T, X extends keyof T> =
-  Patch<T, X> extends (draft: infer D) => void
-    ? {
-        <F extends (draft: D) => void>(recipe: F & Sync<F> & Drafts<F, D>): (self: V) => R;
-        <F extends (draft: D) => void>(value: V, recipe: F & Sync<F> & Drafts<F, D>): R;
-      }
-    : never;
+  Patch<T> extends (draft: infer D) => void ? PatchBy<V, R, Held<D, T, X>> : never;
+
+type PatchBy<V, R, D> = {
+  <F extends (draft: D) => void>(recipe: F & Sync<F> & Drafts<F, D>): (self: V) => R;
+  <F extends (draft: D) => void>(value: V, recipe: F & Sync<F> & Drafts<F, D>): R;
+};
 
 // `never` is a recipe that only throws, and `any` fits `void` too.
 export type Sync<F> = F extends (...args: never[]) => infer T
@@ -1366,9 +1369,7 @@ type SealMethod<V extends AnyVal, F> = {
 
 /** Type-only carrier for {@link Unpatchable}. */
 export declare class UnpatchablePhantom<K extends string> {
-  private readonly [UnpatchableKey]: K;
-  /** Declaration emit erases private field types; protected keeps the keys recoverable. */
-  protected readonly [UnpatchableTypes]: K;
+  readonly [UnpatchableKey]: K;
 }
 
 /**
@@ -1378,7 +1379,8 @@ export declare class UnpatchablePhantom<K extends string> {
  * public, `User.seal({ id: "forged", … })` would make one.
  *
  * ```ts
- * const User = Val.companion<User, [PrivateSeal]>()
+ * const User = Val.companion<User>()
+ *   .option<PrivateSeal>()
  *   .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
  *   .build();
  * ```
@@ -1397,21 +1399,28 @@ export declare class PrivateSeal {
  * For a type built through other functions alone.
  *
  * ```ts
- * const Token = Val.companion<Token, [PrivateCreate]>().implCreate(generate).build();
+ * const Token = Val.companion<Token>().option<PrivateCreate>().implCreate(generate).build();
  * ```
  */
 export declare class PrivateCreate {
   private readonly [PrivateCreateKey]: true;
 }
 
+/** The names that an option, or each option in a union, hides. */
+export type HiddenBy<X> = X extends PrivateSeal
+  ? "seal"
+  : X extends PrivateCreate
+    ? "create"
+    : never;
+
 /**
- * Takes keys out of `patch`: its patch stops accepting them.
+ * Takes keys out of `patch`: the companion's, and the one each later step's function receives.
  *
  * For what a `create` generates and nothing afterwards may change: an id, a `createdAt`, a version
  * counter.
  *
  * ```ts
- * const User = Val.companion<User, [Unpatchable<"id" | "createdAt">]>().build();
+ * const User = Val.companion<User>().option<Unpatchable<"id" | "createdAt">>().build();
  * ```
  */
 // `any` satisfies every constraint, so the type itself reports it. It reads the key through
@@ -1422,24 +1431,40 @@ export type Unpatchable<K extends string> = [K] extends [infer X]
     : UnpatchablePhantom<K>
   : never;
 
-/**
- * What the list after the Val in `Val.companion<V, […]>` takes. A {@link ValRecord} has no `seal`
- * to hide and no `patch` to restrict.
- */
+// What `option` takes. A record has no `seal` to hide and no `patch` to restrict.
 // The phantom rather than `Unpatchable`, which is an `Invalid` for a payload with no key.
 type CompanionOption<V extends AnyVal> = [Declared<V>] extends [Collection]
   ? PrivateCreate
   : PrivateSeal | PrivateCreate | UnpatchablePhantom<keyof SeedOf<V> & string>;
 
-// A list, not an intersection: two `Unpatchable`s intersected collapse to `never`, which satisfies
-// every constraint and would read as no option at all.
+// `option`'s parameters: none, or the reason the type argument is rejected. A missing argument is
+// `never`, and `any` satisfies every constraint. `Unpatchable`s joined with `&` would restrict only
+// the keys they share, or nothing.
+export type NoOption<X> = [X] extends [never]
+  ? [missing: OneOption]
+  : [Joined<X>] extends [never]
+    ? []
+    : [joined: OneOption];
+
+type OneOption =
+  Invalid<"`option` takes one option, as in `.option<PrivateSeal>()`, or several joined with `|`">;
+
+// The members of the union that are options joined with `&`.
+type Joined<X> =
+  X extends UnpatchablePhantom<string>
+    ? Same<X, UnpatchablePhantom<X[typeof UnpatchableKey]>> extends true
+      ? never
+      : X
+    : true extends Same<X, PrivateSeal> | Same<X, PrivateCreate>
+      ? never
+      : X;
+
+// The options a builder holds, one entry for each `option`.
 export type Options = readonly unknown[];
 
-export type UnpatchableKeys<O extends Options> = O[number] extends infer E
-  ? E extends UnpatchablePhantom<infer K>
-    ? K
-    : never
-  : never;
+/** The keys that an option, or each option in a union, takes out of `patch`. */
+export type UnpatchableKeys<X> =
+  X extends UnpatchablePhantom<string> ? X[typeof UnpatchableKey] : never;
 
 /**
  * `patch` exists only when there is something to patch: `Patch` is `never` for primitives and
@@ -1454,7 +1479,7 @@ type PatchMethod<V extends AnyVal, F, O extends Options> = [Patch<SeedOf<V>>] ex
        * `patch` cannot bypass a smart constructor. Returns the value itself where the recipe
        * changed nothing. The recipe assigns to a {@link Draft} of the payload.
        */
-      patch: PatchFn<V, Constructed<V, F>, SeedOf<V>, UnpatchableKeys<O> & keyof SeedOf<V>>;
+      patch: PatchFn<V, Constructed<V, F>, SeedOf<V>, UnpatchableKeys<O[number]> & keyof SeedOf<V>>;
     };
 
 /**
@@ -1471,12 +1496,11 @@ export type Companion<
   O extends Options = [],
   A = Record<never, never>,
 > = Prior<V, Omit<M, Wired>, A> &
-  ([Extract<O[number], PrivateCreate>] extends [never] ? CreateMethod<V, N, F> : unknown) &
+  ("create" extends HiddenBy<O[number]> ? unknown : CreateMethod<V, N, F>) &
   // A record's companion has no `seal`: a caller could pass an object typed with fewer keys.
   ([Declared<V>] extends [Collection]
     ? CollectionMethods<V, F>
-    : ([Extract<O[number], PrivateSeal>] extends [never] ? SealMethod<V, F> : unknown) &
-        PatchMethod<V, F, O>) &
+    : ("seal" extends HiddenBy<O[number]> ? unknown : SealMethod<V, F>) & PatchMethod<V, F, O>) &
   TraitHost &
   ([Promised<V>] extends [never] ? unknown : { readonly dyn: DynStep<V> });
 
@@ -1643,6 +1667,16 @@ export type CompanionBuilder<
    * `create`, `patch` and the members are the companion's.
    */
   build: Build<MissingOf<V, T>, Companion<V, T, N, F, O, A>>;
+  /**
+   * Adds `PrivateSeal`, `PrivateCreate` or `Unpatchable`. Write it anywhere in the chain, any
+   * number of times.
+   *
+   * `Unpatchable` restricts the companion's `patch`, and the `patch` that each later step's
+   * function receives.
+   */
+  option: <X extends CompanionOption<V> = never>(
+    ...none: NoOption<X>
+  ) => CompanionBuilder<V, N, F, [...O, X], T, D, A>;
 } & ("members" extends D ? unknown : FirstHalf<V, N, F, O, D, A>) & {
     /**
      * Collects the members the function returns. Write it any number of times. Everything the
@@ -2345,6 +2379,8 @@ export const steps = <P>(
     impl: (fns: Members) => add({ fns }),
     implTrait: (trait: TraitSide, fns?: Members) => add({ trait, ...(fns && { fns }) }),
     implAssoc: (fns: Members) => add({ fns, loose: true }),
+    // An option exists only in the types.
+    option: () => grow({}),
   };
 };
 
@@ -2421,10 +2457,9 @@ type IsValRecord<V> = [Declared<V>] extends [Collection]
 /** Bundles a {@link ValRecord}'s `fromEntries`, `set`, `delete`, `has` and members. See {@link companion}. */
 export const recordCompanion = <
   V extends AnyVal & IsValRecord<V> & OneVal<V, "a companion builds one Val"> = never,
-  const O extends readonly CompanionOption<V>[] & OneList<O> = [],
 >(): [V] extends [never]
   ? Invalid<"name the record: `Val.Record.companion<R>()`">
-  : Listed<O, CompanionBuilder<V, undefined, undefined, O>> => recordBuilder({}) as never;
+  : CompanionBuilder<V> => recordBuilder({}) as never;
 
 // The key is the error message. For a union of Vals, the checker reports the key as missing. A Val
 // with a boolean payload is a union of two types with one brand, so the check compares brands.
@@ -2433,22 +2468,6 @@ type OneVal<V, M extends string> = {
     K in M as IsUnion<V extends Phantom<infer B, unknown> ? B : never> extends true ? K : never
   ]: never;
 };
-
-/** Nothing, or the reason a union of option lists is rejected. */
-// `any` satisfies this constraint, so {@link Listed} reports it at the next step.
-export type OneList<O> =
-  IsUnion<O> extends true
-    ? Invalid<"the options cannot be a union of lists">
-    : true extends { [I in keyof O]: IsUnion<O[I]> }[keyof O & number]
-      ? Invalid<"an option cannot be a union; list each one">
-      : unknown;
-
-/** Whether a list is `any`, or holds `any`, which every option's constraint accepts. */
-export type HasAny<L> = 0 extends 1 & L
-  ? true
-  : true extends { [I in keyof L]: 0 extends 1 & L[I] ? true : false }[keyof L & number]
-    ? true
-    : false;
 
 /**
  * The default seal, with the type named explicitly: brand the payload and copy it. `seal` on a
@@ -2475,23 +2494,10 @@ export const unwrap = detach as <V extends AnyVal>(value: V) => PayloadOf<V>;
 
 /**
  * Bundles a type's `seal` and members. `V` is given as a type argument; the steps infer the rest.
- *
- * A list may follow `V`: {@link PrivateSeal}, {@link PrivateCreate}, {@link Unpatchable}, as in
- * `Val.companion<User, [PrivateSeal, Unpatchable<"id">]>()`.
  */
 // Constructors get their own steps rather than sitting in `.impl`, which fixes every function's
 // first parameter to the Val. A constructor does not fit that shape.
 export const companion = <
   V extends AnyVal & NotEnum<V> & OneVal<V, "a companion builds one Val"> = never,
-  const O extends readonly CompanionOption<V>[] & OneList<O> = [],
->(): [V] extends [never]
-  ? Invalid<"name the Val: `Val.companion<V>()`">
-  : Listed<O, CompanionBuilder<V, undefined, undefined, O>> => builder({}) as never;
-
-/**
- * The builder, or the fault where the option list is `any`, which every constraint accepts. The
- * next step then reports it.
- */
-export type Listed<O, Then> = true extends (O extends unknown ? HasAny<O> : never)
-  ? Invalid<"the options cannot be `any`; list them">
-  : Then;
+>(): [V] extends [never] ? Invalid<"name the Val: `Val.companion<V>()`"> : CompanionBuilder<V> =>
+  builder({}) as never;
