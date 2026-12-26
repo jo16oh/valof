@@ -2745,6 +2745,8 @@ describe("Val.Record", () => {
     expect(Prices).not.toHaveProperty("patch");
     // @ts-expect-error a record has no `seal` to hide
     Val.Record.companion<Prices>().option<Private<"seal">>();
+    // @ts-expect-error and its own members stay
+    Val.Record.companion<Prices>().option<Private<"fromEntries">>();
     // @ts-expect-error nor a `patch` to restrict
     Val.Record.companion<Prices>().option<Unpatchable<"apple">>();
     // @ts-expect-error an option cannot be an intersection
@@ -3493,7 +3495,7 @@ describe("building", () => {
         .impl(({ nope }) => ({ read: () => nope }));
       const empty = Val.companion<Money>().impl(() => ({}));
       // @ts-expect-error nor may `Private` name it
-      empty.option<Private<"nope">>();
+      empty.option<Private<"nope">>().build();
     });
 
     test("a name in `Wired` is not accepted", () => {
@@ -4703,14 +4705,39 @@ describe("building", () => {
       expect(sealed && Kept.named(sealed)).toBe("bob");
     });
 
-    test("rejects a name that no earlier step registered", () => {
-      const b = Val.companion<Account>();
-      // @ts-expect-error the member comes first
-      b.option<Private<"greet">>().impl(() => ({ greet: (a) => a.owner }));
+    test("hides a member that a later step registers", () => {
+      const Named = Val.companion<Account>()
+        .option<Private<"seal" | "named" | "trimmed">>()
+        .implCreate((owner: string) => ({ id: "a1", owner }))
+        .implAssoc(({ create }) => ({ named: (owner: string) => create(owner) }))
+        .impl(() => ({ trimmed: (a) => a.owner.trim() }))
+        .impl(({ named, trimmed }) => ({ tidy: (a) => named(trimmed(a)) }))
+        .build();
+
+      expectTypeOf(Named).not.toHaveProperty("seal");
+      expectTypeOf(Named).not.toHaveProperty("named");
+      expectTypeOf(Named).not.toHaveProperty("trimmed");
+      expect(Named.tidy(Named.create(" bob "))).toEqual({ id: "a1", owner: "bob" });
+    });
+
+    test("`build` rejects a name that no step registered, and names it", () => {
+      const b = Val.companion<Account>()
+        .option<Private<"greet" | "wave">>()
+        .impl(() => ({ greet: (a) => a.owner }));
+
       // @ts-expect-error `wave` is not registered
-      b.impl(() => ({ greet: (a) => a.owner })).option<Private<"greet" | "wave">>();
+      b.build();
+      expectTypeOf(b.build).toEqualTypeOf<
+        Invalid<'no step registers the member "wave" that `Private` hides'>
+      >();
+    });
+
+    test("`option` rejects a name that no step can register", () => {
+      const b = Val.companion<Account>();
       // @ts-expect-error `patch` is the library's
       b.option<Private<"patch">>();
+      // @ts-expect-error nor beside a name that a step can register
+      b.option<Private<"greet" | "patch">>();
       // @ts-expect-error a wide `string` names no member
       b.option<Private<string>>();
     });
@@ -4724,6 +4751,8 @@ describe("building", () => {
 
       // @ts-expect-error the trait's
       guest.option<Private<"greet">>();
+      // @ts-expect-error the same before `implTrait`
+      Val.companion<Guest>().option<Private<"greet">>();
     });
 
     test("takes a member off the companion, and a later step still receives it", () => {

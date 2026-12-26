@@ -2054,17 +2054,55 @@ describe("the companion's options", () => {
     const whole = Enum.companion<Whole>().implTrait(Named, () => ({ label: (s) => s.id }));
     // @ts-expect-error `dyn` still reaches it
     whole.option<Private<"label">>();
+    // @ts-expect-error the same through a variant
+    Enum.companion<Whole>().A.option<Private<"label">>();
     const part = Enum.companion<Part>().A.implTrait(Named, () => ({ label: (s) => s.id }));
     // @ts-expect-error the same on a variant
     part.A.option<Private<"label">>();
   });
 
-  test("a private name that the enum, or the variant, did not register is rejected", () => {
+  test("a member that a later step registers can be private, on the enum or on a variant", () => {
+    const Order = Enum.companion<Order>()
+      .option<Private<"noted">>()
+      .Pending.option<Private<"loud">>()
+      .Pending.impl(() => ({ loud: (o) => o.note.toUpperCase() }))
+      .Pending.impl(({ loud }) => ({ shouted: (o) => `${loud(o)}!` }))
+      .impl(() => ({ noted: (o) => o.note }))
+      .impl(({ noted }) => ({ quoted: (o) => `"${noted(o)}"` }))
+      .build();
+    const pending = Order.Pending.create({ id: "o", note: "n" });
+
+    expectTypeOf(Order).not.toHaveProperty("noted");
+    expectTypeOf(Order.Pending).not.toHaveProperty("loud");
+    expect([Order.Pending.shouted(pending), Order.quoted(pending)]).toEqual(["N!", '"n"']);
+  });
+
+  test("`build` rejects a private name that the enum, or the variant, did not register", () => {
     const noted = Enum.companion<Order>().Pending.impl(() => ({ noted: (o) => o.note }));
-    // @ts-expect-error `Pending` registered it, not the enum
-    noted.option<Private<"noted">>();
-    // @ts-expect-error nor `Shipped`
-    noted.Shipped.option<Private<"noted">>();
+    // `Pending` registered it, not the enum or `Shipped`.
+    const onEnum = noted.option<Private<"noted">>();
+    const onShipped = noted.Shipped.option<Private<"noted">>();
+
+    // @ts-expect-error the enum has no `noted`
+    onEnum.build();
+    // @ts-expect-error nor has `Shipped`
+    onShipped.build();
+    expectTypeOf(onEnum.build).toEqualTypeOf<
+      Invalid<'no step registers the member "noted" that `Private` hides'>
+    >();
+    expectTypeOf(onShipped.build).toEqualTypeOf<
+      Invalid<'no step registers the member "Shipped.noted" that `Private` hides'>
+    >();
+  });
+
+  test("`option` rejects a private name that no step can register", () => {
+    const b = Enum.companion<Order>();
+    // @ts-expect-error a variant's name
+    b.option<Private<"Pending">>();
+    // @ts-expect-error `match` is the library's
+    b.option<Private<"match">>();
+    // @ts-expect-error and so is a variant's `patch`
+    b.Pending.option<Private<"patch">>();
   });
 
   test("`Unpatchable` takes a key off every variant that holds it", () => {
