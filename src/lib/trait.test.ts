@@ -1275,6 +1275,8 @@ describe("building", () => {
 
     test("is written any number of times, before and after `impl`", () => {
       const Greeting = Trait.companion<Greetable>()
+        // A step that returns no member takes no name.
+        .implAssoc(() => ({}))
         .implAssoc(() => ({ prefix: () => "Hi" }))
         .impl(() => ({ shout: (g) => g.name.toUpperCase() }))
         // A member reaching the companion names it and annotates its return type, as in `impl`.
