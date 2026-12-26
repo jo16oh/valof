@@ -86,7 +86,7 @@ A generic plugin is checked before its Val is known. `ValBuilder` is an intersec
 
 - `S` holds what the chain has set up where the plugin is applied. `A` holds what the plugin has registered, and is concrete even inside a generic plugin, so the order of the steps and the names are checked there
 - What needs the Val (the seal's parameter, the traits it declares, the names already taken) is checked by `use`, in `Pluggable`. While `A` is being inferred, `Pluggable` must return `unknown`. Any other result keeps TypeScript from inferring the type parameter of a generic plugin
-- Which functions a step passes depends on `S["kind"]`, looked up in an interface (`Gates`), because a lookup by key resolves once the plugin constrains `kind`, and a conditional does not
+- Which functions a step passes depends on `S["kind"]`, looked up in an interface (`Gates`), because a lookup by key resolves once the plugin constrains `kind`, and a conditional does not. `patch`, and `create` after `implSeal`, are conditionals on `S` all the same (see "What a step inside a plugin receives")
 
 **Rejected: pass an object `{ implSeal, implCreate, … }`.** A generic seal's return type is lost, and reads as `unknown`.
 
@@ -103,6 +103,11 @@ TypeScript checks a value assigned to `S["payload"]` against the constraint's pr
 A step inside a plugin receives the members of the plugin's earlier steps. The chain's own members are not in its types, because the plugin is written before the chain is known.
 
 `impl` can be written any number of times (§15.4), so the chain can still call `impl` after a plugin that calls it. Until 2026-12-24, `impl` came once, and a plugin's was recorded as `implAssoc` so that two plugins with members could be combined.
+
+The types of `create` and `patch` depend on what the plugin is applied to (2026-12-26):
+
+- **After the plugin's `implSeal`, `create` is `undefined` on a Val or a record,** which has no default `create`. Until 2026-12-26, it was typed as a function that takes no valid argument, so `create.nocopy` was accepted and threw at run time. The type is a conditional on `S["args"]`, so a generic plugin that calls `implSeal` cannot call `create` without registering one, not even for a variant, which has a default `create`
+- **An inline plugin cannot call `patch` on a Val whose payload is a primitive or an array,** which has no `patch` at run time. A generic plugin still can (see "A generic plugin cannot write a field"). Its type is `never`, not `undefined`, because with `undefined` every call of `patch` in a generic plugin is an error
 
 ## `option` in a plugin
 
@@ -138,6 +143,7 @@ The draft's key in `CompanionBuilderState` is therefore a symbol that the entry 
 
 What stays open:
 
+- A generic plugin that calls `patch` is accepted on a Val whose payload is a primitive or an array, and the call throws at run time. `use` receives what the plugin registered, not which functions its members call
 - `seal` accepts `Object.assign({}, payload, { name: "" })`, and a spread after `typeof payload === "object"`, where `payload` is typed `S["payload"]`. `patch` has the same hole through narrowing
 - A plugin that constrains `payload`, `sealed` or `source` itself and is passed to `use` without `createCompanionPlugin`. The JSDoc says to constrain `readPayload`
 - `{ ...self, name }` is still an `S["val"]` (type-hunt), so a member can return it as the Val, or pass it to `patch` or to a record's `delete`. A generic function written by hand, `<T extends { name: string }>(x: T) => ({ ...x, name: "" })`, has the same hole
