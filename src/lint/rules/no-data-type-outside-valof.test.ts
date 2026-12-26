@@ -75,23 +75,24 @@ test("reports classes, constraints and types taken out of values, each only when
   ]);
 });
 
-test("spares an intersection with Val.CompanionBuilderState, in a constraint or a named type", async () => {
+test("spares an intersection with CompanionBuilderState, in a constraint or a named type", async () => {
   expect(await reported({ constraints: true }, "plugin")).toEqual([
     "14:33 this constraint declares a data shape; write a Trait or an Enum",
-    `18:13 ${data("Pair")}`,
-    `21:59 ${data("Foreign")}`,
+    `20:13 ${data("Pair")}`,
+    `23:53 ${data("Foreign")}`,
     `27:74 ${data("Tallies")}`,
+    `28:71 ${data("BadQualified")}`,
   ]);
 });
 
-test("spares only Valof's own CompanionBuilderState, where another Val is in scope", async () => {
+test("spares only Valof's own CompanionBuilderState, where another is in scope", async () => {
   expect(await reported({}, "plugin-namespace")).toEqual([
-    `8:51 ${data("Renamed")}`,
-    `9:57 ${data("Foreign")}`,
+    `8:47 ${data("Renamed")}`,
+    `9:53 ${data("Foreign")}`,
   ]);
 });
 
-test("spares the type argument of createCompanionPlugin and CompanionPlugin", async () => {
+test("spares the type argument of CompanionPlugin.create and CompanionPlugin", async () => {
   expect(
     await reported(
       { classes: true, constraints: true, extraction: true },
@@ -106,8 +107,9 @@ test("spares a payload type in a plugin's type arguments, and not in another cal
   expect(await reported({}, "plugin-payload")).toEqual([
     `13:28 ${outside}`,
     `15:56 ${outside}`,
-    `19:53 ${outside}`,
-    `21:34 ${outside}`,
+    `19:38 ${outside}`,
+    `20:64 ${outside}`,
+    `22:34 ${outside}`,
   ]);
 });
 
