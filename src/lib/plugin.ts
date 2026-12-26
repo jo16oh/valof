@@ -1,0 +1,606 @@
+import type { Arity, Dual, LooseArity } from "./dual/index.ts";
+import type { IsWholeEnum } from "./enum.ts";
+import type { Added, DraftKey, NoSeal } from "./keys.ts";
+import * as CompanionPlugin from "./namespace/plugin.ts";
+import type {
+  AnyImpl,
+  AnyTrait,
+  LoneTrait,
+  MembersOf,
+  NamesOf,
+  Implement,
+  Unbound,
+} from "./trait.ts";
+import type {
+  Allowed,
+  AnyFn,
+  AnyVal,
+  CheckedCreate,
+  CheckedReturn,
+  Collection,
+  Complete,
+  Drafts,
+  Grown,
+  Invalid,
+  ListedKeys,
+  NoOption,
+  NonFn,
+  Own,
+  Passes,
+  Phantom,
+  Primitive,
+  Prior,
+  Private,
+  RecordKey,
+  RecordValue,
+  Same,
+  Sync,
+  UnpatchableKeys,
+  UnpatchablePhantom,
+  Unsealed,
+  Validate,
+  Without,
+} from "./val.ts";
+
+/**
+ * The state of a companion's builder at the point where a plugin is applied, for an annotation such
+ * as `S["sealed"]` in the plugin:
+ * `<S extends CompanionBuilderState>(b: CompanionBuilder<S>) => …`.
+ *
+ * To constrain a key, intersect `CompanionBuilderState`. An interface extending it removes the
+ * check on what the plugin seals.
+ */
+// A key's write type is `never`. TypeScript checks a value assigned to `S["payload"]` against the
+// constraint's write type, so with a plain `unknown` key a plugin could seal any value.
+export interface CompanionBuilderState {
+  /** The Val, the enum or the variant the plugin is applied to. */
+  get val(): unknown;
+  set val(value: never);
+  /** The payload `seal` takes. */
+  get payload(): unknown;
+  set payload(value: never);
+  /**
+   * The payload as the function passed to `implSeal` reads it. To read a field there, constrain
+   * this key, not `payload`.
+   */
+  // A constraint on `payload` lets a plugin seal `{ ...payload, name: "" }`, which skips the seal of
+  // a `name` that is a Val. The default seal passed to `implSeal` takes no argument.
+  get readPayload(): unknown;
+  set readPayload(value: never);
+  /** What `seal` returns. */
+  get sealed(): unknown;
+  set sealed(value: never);
+  /** What the function passed to `implCreate` returns. */
+  get source(): unknown;
+  set source(value: never);
+  /** The arguments of the `create` a variant has by default. A Val has none, so they are `never`. */
+  get args(): readonly unknown[];
+  set args(value: never);
+  /** The registered `create`, or a variant's default one. `undefined` where there is neither. */
+  get create(): unknown;
+  set create(value: never);
+  // The draft a `patch` recipe takes, without the `Unpatchable` keys, or `undefined`. The key is
+  // internal, so a plugin cannot declare a field's type. A type wider than the field's would let
+  // `patch` write a value the field's own seal rejects.
+  get [DraftKey](): unknown;
+  set [DraftKey](value: never);
+  /** A record's key. */
+  get key(): unknown;
+  set key(value: never);
+  /** A record's value, as `set` takes it. */
+  get value(): unknown;
+  set value(value: never);
+  /** A record's value, as `values` and `entries` return it. */
+  // Separate from `value` for the same reason as `readPayload`.
+  get readValue(): unknown;
+  set readValue(value: never);
+  /**
+   * `"val"` for a Val or a variant. The functions a step passes depend on it. A record's step
+   * passes no `seal`, and only a `"val"`'s step passes `patch`.
+   */
+  readonly kind: "val" | "record" | "enum";
+}
+
+// The `CompanionBuilderState` a plugin's `S` is inferred as.
+export interface StateOf<
+  V,
+  P,
+  R,
+  C,
+  Args extends readonly unknown[],
+  N,
+  D,
+  K,
+  E,
+  Kind extends CompanionBuilderState["kind"],
+  ReadP = P,
+  ReadE = E,
+> {
+  val: V;
+  payload: P;
+  readPayload: ReadP;
+  sealed: R;
+  source: C;
+  args: Args;
+  create: N;
+  [DraftKey]: D;
+  key: K;
+  value: E;
+  readValue: ReadE;
+  kind: Kind;
+}
+
+export type None = Record<never, never>;
+
+// What a plugin's steps registered. `sealed` and `create` are as in `CompanionBuilderState`.
+export interface Additions {
+  sealed: unknown;
+  create: unknown;
+  seal: unknown;
+  creator: unknown;
+  members: unknown;
+  assoc: unknown;
+  traits: unknown;
+  // `"implSeal"`, `"implCreate"`, and `"members"` for every other step.
+  steps: unknown;
+  // A union of the options, each as `option` took it.
+  options: unknown;
+}
+
+// The `Additions` before the first step.
+export interface Nothing<S extends CompanionBuilderState> {
+  sealed: S["sealed"];
+  create: S["create"];
+  seal: undefined;
+  creator: undefined;
+  members: None;
+  assoc: None;
+  traits: never;
+  steps: never;
+  options: never;
+}
+
+// The names a plugin's steps took.
+export type NamesIn<A extends Additions> = keyof A["members"] | keyof A["assoc"];
+
+export type Put<A extends Additions, Change> = {
+  [K in keyof Additions]: K extends keyof Change ? Change[K] : A[K];
+};
+
+// What a plugin returns.
+export interface Plugged<A> {
+  readonly [Added]: A;
+}
+
+export type Plugin<S extends CompanionBuilderState, A> = (
+  builder: CompanionBuilder<S>,
+) => Plugged<A>;
+
+export type Copying<F> = F & {
+  /** The same, without copying the payload. */
+  nocopy: F;
+};
+
+// `create` as a step's function receives it. An enum's has no `nocopy`.
+export interface Creates<F> {
+  val: Copying<F>;
+  record: Copying<F>;
+  enum: F;
+}
+
+export interface PatchGate<V, D, R> {
+  <F extends (draft: D) => void>(recipe: F & Sync<F> & OwnDraft<F, D>): (self: V) => R;
+  <F extends (draft: D) => void>(value: V, recipe: F & Sync<F> & OwnDraft<F, D>): R;
+}
+
+// `Drafts`, but a recipe typed with the draft itself passes first, because `Drafts` cannot compare
+// a draft that is still unresolved.
+export type OwnDraft<F, D> = F extends (draft: infer P) => unknown
+  ? Same<P, D> extends true
+    ? unknown
+    : Drafts<F, D>
+  : unknown;
+
+export type NoArguments<X extends readonly unknown[]> = [X] extends [readonly []]
+  ? unknown
+  : Invalid<"`.implCreate.noseal` takes a function with no arguments">;
+
+// What a step's function receives, by `CompanionBuilderState.kind`. `X` holds the plugin's
+// `Unpatchable` keys.
+export interface Gates<S extends CompanionBuilderState, R, X> {
+  val: {
+    // Not `S["val"]`, although a Val is assignable to its payload: a plugin that requires a field
+    // could then seal `{ ...self, name: "" }`.
+    seal: Copying<(value: S["payload"]) => R>;
+    // `never` where the Val has no `patch`. With `undefined`, a generic plugin could not call
+    // `patch` on any Val.
+    patch: [S[typeof DraftKey]] extends [undefined]
+      ? never
+      : PatchGate<S["val"], Without<S[typeof DraftKey], X>, R>;
+  };
+  enum: { seal: (value: S["payload"]) => R };
+  record: {
+    fromEntries: (entries: S["source"]) => R;
+    set: Dual<(record: S["val"], key: S["key"], value: S["value"]) => R, S["val"]>;
+    delete: Dual<(record: S["val"], key: S["key"]) => R, S["val"]>;
+    has: Dual<(record: S["val"], key: S["key"]) => boolean, S["val"]>;
+    keys: (record: S["val"]) => readonly S["key"][];
+    values: (record: S["val"]) => readonly S["readValue"][];
+    entries: (record: S["val"]) => readonly (readonly [S["key"], S["readValue"]])[];
+  };
+}
+
+export type Supplied<S extends CompanionBuilderState, A extends Additions> = Gates<
+  S,
+  A["sealed"],
+  UnpatchableKeys<A["options"]>
+>[S["kind"]] & { create: A["create"] } & Prior<S["val"], A["members"], A["assoc"]>;
+
+/** `CompanionMembers`, for a value whose type is not known yet. */
+// oxlint-disable-next-line no-explicit-any -- as in `CompanionMembers`
+type PluginMembers<V> = { [key: string]: ((value: V, ...rest: any[]) => unknown) | NonFn };
+
+/** The builder a plugin receives, with the state `S`. */
+// No conditional type here reads `S`. A plugin is written before `S` is known, and TypeScript
+// leaves such a type unresolved, which would hide every step behind it. What needs the Val is
+// checked by `use`, where the Val is known. The types of `patch` and of `create` after `implSeal`
+// are the exceptions. A plugin cannot call that `create` before the Val is known, because only a
+// variant has one.
+export interface CompanionBuilder<
+  S extends CompanionBuilderState,
+  A extends Additions = Nothing<S>,
+> {
+  readonly [Added]: A;
+  /** Replaces the seal. It comes first. */
+  implSeal: [A["steps"]] extends [never]
+    ? <
+        P extends readonly unknown[] = [value: S["readPayload"], seal: () => S["sealed"]],
+        R = unknown,
+      >(
+        seal: (...args: P) => R,
+      ) => CompanionBuilder<
+        S,
+        Put<
+          A,
+          {
+            sealed: R;
+            create: [S["args"]] extends [never]
+              ? undefined
+              : Creates<(...args: S["args"]) => R>[S["kind"]];
+            seal: (...args: P) => R;
+            steps: "implSeal";
+          }
+        >
+      >
+    : Invalid<"`implSeal` is the first step, and comes once">;
+  /** Registers a function that creates a payload, as `create`. */
+  implCreate: [Exclude<A["steps"], "implSeal">] extends [never]
+    ? {
+        // Two signatures, for the reason given at `Val`'s `implCreate`.
+        <G extends (...args: never[]) => S["source"]>(
+          create: CheckedCreate<S["source"], G>,
+        ): CompanionBuilder<
+          S,
+          Put<
+            A,
+            {
+              create: Creates<(...args: Parameters<G>) => A["sealed"]>[S["kind"]];
+              creator: G;
+              steps: A["steps"] | "implCreate";
+            }
+          >
+        >;
+        <P extends readonly unknown[], R>(
+          create: ((...args: P) => R) &
+            ((...args: P) => S["source"]) &
+            CheckedReturn<S["source"], R>,
+        ): CompanionBuilder<
+          S,
+          Put<
+            A,
+            {
+              create: Creates<(...args: P) => A["sealed"]>[S["kind"]];
+              creator: (...args: P) => unknown;
+              steps: A["steps"] | "implCreate";
+            }
+          >
+        >;
+      } & {
+        /** A `create` that bypasses the seal and returns the Val. Takes no arguments. */
+        noseal: <X extends readonly unknown[], P extends S["source"]>(
+          create: ((...args: X) => P) & NoInfer<NoArguments<X>>,
+        ) => CompanionBuilder<
+          S,
+          Put<
+            A,
+            {
+              create: Creates<() => S["val"]>[S["kind"]];
+              creator: Unsealed & { payload: P };
+              steps: A["steps"] | "implCreate";
+            }
+          >
+        >;
+      }
+    : Invalid<"`implCreate` comes before the members, and comes once">;
+  /** Adds members that take the Val first. */
+  impl: <M extends PluginMembers<S["val"]>>(
+    fns: (
+      supplied: NoInfer<Supplied<S, A>>,
+    ) => Grown<NamesIn<A>, M> & Arity<M> & ThisType<undefined>,
+  ) => CompanionBuilder<
+    S,
+    Put<
+      A,
+      { members: A["members"] & Own<M, PluginMembers<S["val"]>>; steps: A["steps"] | "members" }
+    >
+  >;
+  /** Implements a trait the Val declares. */
+  implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, S["val"]>>(
+    trait: [keyof MembersOf<Tr> & NamesIn<A>] extends [never]
+      ? Complete<Tr, G>
+      : "another member already answers to one of these names",
+    ...impl: Passes<Tr, G, I, Supplied<S, A>>
+  ) => CompanionBuilder<
+    S,
+    Put<
+      A,
+      {
+        members: A["members"] & Unbound<MembersOf<Tr>, S["val"]>;
+        traits: A["traits"] | NamesOf<Tr>;
+        steps: A["steps"] | "members";
+      }
+    >
+  >;
+  /** Adds members that do not take the Val first. */
+  implAssoc: <M extends Record<string, unknown>>(
+    fns: (
+      supplied: NoInfer<Supplied<S, A>>,
+    ) => Grown<NamesIn<A>, M> & LooseArity<M> & ThisType<undefined>,
+  ) => CompanionBuilder<
+    S,
+    Put<A, { assoc: A["assoc"] & Own<M, Record<string, unknown>>; steps: A["steps"] | "members" }>
+  >;
+  /**
+   * Adds `Private` or `Unpatchable` to the companion. `Private` takes a member's name only after the
+   * step that registers the member. `use` checks the keys of `Unpatchable`.
+   */
+  option: <
+    X extends Private<"seal" | "create" | (NamesIn<A> & string)> | UnpatchablePhantom<string> =
+      never,
+  >(
+    ...none: NoOption<X>
+  ) => CompanionBuilder<S, Put<A, { options: A["options"] | X }>>;
+  /** Applies another plugin. */
+  use: <B extends Additions>(
+    plugin: Plugin<
+      StateOf<
+        S["val"],
+        S["payload"],
+        A["sealed"],
+        S["source"],
+        S["args"],
+        A["create"],
+        Without<S[typeof DraftKey], UnpatchableKeys<A["options"]>>,
+        S["key"],
+        S["value"],
+        S["kind"],
+        S["readPayload"],
+        S["readValue"]
+      >,
+      B
+    > &
+      NoInfer<Pluggable<B, A["steps"], NamesIn<A>, unknown, unknown, unknown>>,
+  ) => CompanionBuilder<
+    S,
+    {
+      sealed: B["sealed"];
+      create: B["create"];
+      seal: Or<B["seal"], A["seal"]>;
+      creator: Or<B["creator"], A["creator"]>;
+      members: A["members"] & B["members"];
+      assoc: A["assoc"] & B["assoc"];
+      traits: A["traits"] | B["traits"];
+      steps: A["steps"] | B["steps"];
+      options: A["options"] | B["options"];
+    }
+  >;
+}
+
+// A step that failed to infer its members leaves `string`, and reports its own error.
+export type Clashing<Added, Names> = string extends Added ? never : Added & Names;
+
+// What the plugin registered, or what was there before it.
+export type Or<New, Old> = [New] extends [undefined] ? Old : New;
+
+// Whether a builder accepts a plugin, as `unknown` or the reason it does not. `Before` holds the
+// steps already taken, `Names` the names a member cannot take, `Declared` the traits the type
+// declares, `Seal` the result of the builder's own check on the plugin's seal, and `Option` the
+// options the builder takes.
+// `steps` is `unknown` until `B` is inferred. Any other result at that point keeps TypeScript from
+// inferring the type parameter of a generic plugin.
+export type Pluggable<
+  B extends Additions,
+  Before,
+  Names,
+  Declared,
+  Seal,
+  Option,
+> = unknown extends B["steps"]
+  ? unknown
+  : ["implSeal" extends B["steps"] ? Before : never] extends [never]
+    ? ["implCreate" extends B["steps"] ? Exclude<Before, "implSeal"> : never] extends [never]
+      ? [Clashing<NamesIn<B>, Names>] extends [never]
+        ? [B["traits"]] extends [Declared]
+          ? [B["options"]] extends [Option]
+            ? Seal
+            : Invalid<"an option this plugin adds lists a key the type does not have, or a member that cannot be hidden">
+          : Invalid<"the type does not declare a trait this plugin implements">
+        : Invalid<"a name this plugin adds is taken, or reserved by the library">
+      : Invalid<"a plugin that registers `create` comes before the members, and `create` comes once">
+    : Invalid<"a plugin that registers the seal comes first, and the seal comes once">;
+
+// A registered `create` as `CompanionBuilderState` holds it.
+export type CreatedBy<N, V, R, Kind extends CompanionBuilderState["kind"]> = [N] extends [undefined]
+  ? undefined
+  : N extends { readonly [NoSeal]: true }
+    ? Creates<() => V>[Kind]
+    : N extends (...args: infer P) => unknown
+      ? Creates<(...args: P) => R>[Kind]
+      : AnyFn;
+
+// A mapped type drops a brand, but turns a branded primitive into an object of its methods.
+export type Unbranded<C> = C extends string
+  ? string
+  : C extends number
+    ? number
+    : C extends boolean
+      ? boolean
+      : C extends bigint
+        ? bigint
+        : { [K in keyof C]: C[K] };
+
+// Recursively marks a requirement's fields readonly, preserving Vals and trait `Impl`s.
+type DeepReadonlyRequirement<T> = T extends AnyVal | AnyImpl | Primitive
+  ? T
+  : T extends readonly unknown[]
+    ? { readonly [I in keyof T]: DeepReadonlyRequirement<T[I]> }
+    : T extends object
+      ? { readonly [K in keyof T]: DeepReadonlyRequirement<T[K]> }
+      : T;
+
+// The constraint on `S` in a plugin created for `C`. A Val or an enum is assignable to `C`, and its
+// payload to `C` without the brand. A record's entries fit those of `C`. Only the keys a plugin reads
+// are constrained.
+export type StateFor<C, Kind extends CompanionBuilderState["kind"]> = CompanionBuilderState & {
+  readonly kind: Kind;
+} & (unknown extends C
+    ? unknown
+    : [Kind] extends ["record"]
+      ? { key: keyof C; readValue: DeepReadonlyRequirement<C[keyof C]> } & (C extends AnyVal
+          ? { val: C }
+          : unknown)
+      : {
+          val: C extends AnyVal | AnyImpl ? C : DeepReadonlyRequirement<C>;
+          readPayload: DeepReadonlyRequirement<C extends AnyVal | AnyImpl ? Unbranded<C> : C>;
+        });
+
+// The default `Kind` inferred from `C`: all kinds when `C` is `unknown`, `"enum"` for an enum,
+// `"record"` for a `Val.Record` or an indexed type, and `"val"` otherwise.
+type InferKind<C> = unknown extends C
+  ? CompanionBuilderState["kind"]
+  : [C] extends [never]
+    ? "val"
+    : IsWholeEnum<C> extends true
+      ? "enum"
+      : [C] extends [Phantom<string, Collection>]
+        ? "record"
+        : true extends Indexed<keyof C>
+          ? "record"
+          : "val";
+
+// The kinds a requirement `C` can apply to. `InferKind<C>` is a member of the union so TypeScript
+// accepts it as the default of `Kind extends ValidKind<C>`.
+type ValidKind<C> =
+  | InferKind<C>
+  | (unknown extends C
+      ? never
+      : [C] extends [AnyVal]
+        ? never
+        : true extends Indexed<keyof C>
+          ? never
+          : "enum");
+
+// The rules of a payload, applied to what a plugin requires. `C` is read through `infer`,
+// because a constraint that passes `C` itself to a conditional is circular.
+export type Requirable<C> = [C] extends [infer X]
+  ? unknown extends X
+    ? unknown
+    : [X] extends [AnyVal]
+      ? Validate<X>
+      : true extends Indexed<keyof X>
+        ? [ListedKeys<X>] extends [never]
+          ? {
+              [K in keyof X]-?: unknown extends RecordKey<K>
+                ? RecordValue<Loose<X[K]>>
+                : RecordKey<K>;
+            }
+          : Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">
+        : [Loose<X>] extends [Allowed<Loose<X>, "Payload">]
+          ? unknown
+          : Allowed<Loose<X>, "Payload">
+  : never;
+
+// `true` where a key is `string` or a pattern. The `number` of an array or a `string` does not count.
+type Indexed<K> = K extends string
+  ? Record<never, never> extends Record<K, never>
+    ? true
+    : never
+  : never;
+
+// `T` without the parts a payload cannot declare and a requirement can: `unknown`, an index
+// signature of `unknown`, and an `Impl`. A Val satisfies each, and none hides a value.
+type Loose<T> = unknown extends T
+  ? {}
+  : T extends AnyVal
+    ? T
+    : T extends Primitive
+      ? T extends AnyImpl
+        ? {}
+        : T
+      : T extends readonly unknown[]
+        ? { [I in keyof T]: Loose<T[I]> }
+        : T extends AnyFn | AnyTrait
+          ? T
+          : T extends object
+            ? {
+                [
+                  K in keyof T as unknown extends T[K]
+                    ? Record<never, never> extends Record<K, never>
+                      ? never
+                      : K
+                    : K
+                ]: Loose<T[K]>;
+              }
+            : T;
+
+/**
+ * The type of a plugin, with the type arguments of {@link CompanionPlugin.create}. Write it after
+ * `satisfies`, or as the constraint of a type parameter:
+ *
+ * ```ts
+ * const greets = ((b) =>
+ *   b.impl(() => ({ greet: (self) => `Hi, ${self.name}` }))) satisfies CompanionPlugin<{
+ *   name: string;
+ * }>;
+ * ```
+ *
+ * `.use` rejects a variable annotated with it, because the annotation drops what the plugin adds.
+ */
+type CompanionPlugin<
+  C extends Requirable<C> = unknown,
+  Kind extends ValidKind<C> = InferKind<C>,
+> = <S extends StateFor<C, Kind>>(builder: CompanionBuilder<S>) => Plugged<unknown>;
+
+export { CompanionPlugin };
+
+/**
+ * Creates a plugin, which `.use` applies to a companion:
+ *
+ * ```ts
+ * const greets = CompanionPlugin.create<{ name: string }>()((b) =>
+ *   b.impl(() => ({ greet: (self) => `Hi, ${self.name}` })),
+ * );
+ *
+ * const User = Val.companion<User>().use(greets).build();
+ * ```
+ *
+ * The first type argument is what the Val must be assignable to: a primitive, fields, a record's
+ * entries, an enum, or the `Impl` of a trait. The second defaults from the first: every kind when
+ * omitted, `"enum"` for an enum, `"record"` for a record or index signature, and `"val"` otherwise.
+ */
+// `F` is the function as written, generic over `S`, so what it registers depends on the companion
+// it is applied to.
+export const create =
+  <C extends Requirable<C> = unknown, Kind extends ValidKind<C> = InferKind<C>>() =>
+  <F extends CompanionPlugin<C, Kind>>(plugin: F): F =>
+    plugin;

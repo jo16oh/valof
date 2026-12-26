@@ -1097,6 +1097,34 @@
   - Each variable is declared with one type: `a` is an `Admin`, and `user` a `User`. No code reads one variable as both.
     A Val is immutable, so the object they share cannot change under either
 
+- [ ] **The constraint of a plugin that declares its own type parameter may have an optional key (2026-12-24, §21).**
+
+  ```ts
+  const guard = <
+    S extends Val.CompanionBuilderState & {
+      kind: "val";
+      readPayload: { name: string; nick?: string };
+    },
+  >(
+    b: Val.CompanionBuilder<S>,
+  ) => b.implSeal((v, seal) => (v.nick === "a" ? undefined : seal()));
+  Val.companion<Val<"Name", { name: string }>>().use(guard); // accepted; `v.nick` can hold any value
+  ```
+
+  - `createCompanionPlugin` rejects an optional key in its first type argument. Here the constraint is on the user's own type parameter, and `use`
+    receives the plugin's result, not its constraint
+
+- [ ] **`createCompanionPlugin<C, "record">` accepts entry types that `Val.Record` rejects (2026-12-24, a type hunt).**
+
+  ```ts
+  createCompanionPlugin<{ (): void; [k: string]: number }, "record">(); // accepted; the call signature is dropped
+  createCompanionPlugin<Record<string, number> | Record<string, string>, "record">(); // accepted; read as `number | string`
+  ```
+
+  - Index signatures of different value types are accepted too, and are read as one value type, the union of theirs
+  - `number[]`, `string` and a `number` index signature are accepted, although no record satisfies them. The error is at `.use`
+  - Possible fix, not tried: run the checks of `CheckedRecord` in `Requirable`, except the one that rejects a value type of `unknown`
+
 - [ ] **`Val.Record` accepts an intersection whose value type is `never` (2026-12-24, a type hunt).**
 
   ```ts

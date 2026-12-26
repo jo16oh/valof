@@ -3,11 +3,15 @@
 // exceeds what the compiler serializes (TS7056) or is truncated to `/*elided*/ any`, which
 // `round-trip.ts` rejects.
 import {
+  CompanionPlugin,
   Enum,
   Tag,
   Trait,
   Val,
+  type CompanionBuilder,
+  type CompanionBuilderState,
   type Final,
+  type Impl,
   type Private,
   type Self,
   type Unpatchable,
@@ -74,12 +78,48 @@ export const variantTrait = Enum.companion<Animal>().Dog.implTrait(Plain, () => 
 }));
 export const Animal = variantTrait.build();
 
+export const named = CompanionPlugin.create<{ name: string }>()((b) =>
+  b
+    .implSeal((_value, seal) => ({ sealed: seal() }))
+    .impl(() => ({ upper: (self) => self.name.toUpperCase() })),
+);
+export const greets = CompanionPlugin.create<Impl<Greetable>, "enum">()((b) =>
+  b.implTrait(Greetable, () => ({ greet: (s) => s.name })),
+);
 export type Scores = Val.Record<"Scores", { [key: string]: number }>;
+export const totals = CompanionPlugin.create<Record<string, number>>()((b) =>
+  b.impl(({ values }) => ({ count: (self) => values(self).length })),
+);
+export const scoresUsed = Val.Record.companion<Scores>().use(totals);
+export const Scores = scoresUsed.build();
 export type Pet = Val<"Pet", { name: string }>;
+export const petUsed = Val.companion<Pet>().use(named);
+export const Pet = petUsed.build();
+export const variantUsed = enumStart.Circle.use(named);
+export const enumUsed = variantUsed.use((b) => b.implAssoc(() => ({ two: () => 2 }))).use(greets);
+export const Used = enumUsed.build();
+export const restricted = CompanionPlugin.create<{ name: string }>()((b) =>
+  b.option<Private<"seal"> | Unpatchable<"name">>(),
+);
+export const satisfied = ((b) =>
+  b.impl(() => ({ lower: (self) => self.name.toLowerCase() }))) satisfies CompanionPlugin<{
+  name: string;
+}>;
+export const PetSatisfied = Val.companion<Pet>().use(satisfied).build();
 export const petOption = Val.companion<Pet>().option<Private<"seal"> | Unpatchable<"name">>();
+export const petRestricted = Val.companion<Pet>().use(restricted);
+export const PetRestricted = petRestricted.build();
 export const scoresOption = Val.Record.companion<Scores>().option<Private<"create">>();
 export const variantOption = enumStart.Circle.option<Private<"create"> | Unpatchable<"r">>();
-export const enumOption = variantOption
-  .implTrait(Greetable, () => ({ greet: (s) => s.name }))
-  .option<Private<"seal"> | Unpatchable<"name">>();
+export const enumOption = variantOption.use(greets).option<Private<"seal"> | Unpatchable<"name">>();
 export const Restricted = enumOption.build();
+export const petNoseal = Val.companion<Pet>().use((b) =>
+  b.implCreate.noseal(() => ({ name: "Tama" })),
+);
+export const PetNoseal = petNoseal.build();
+export const withPet = <
+  S extends CompanionBuilderState & { readonly kind: "val"; payload: { name: string } },
+>(
+  b: CompanionBuilder<S>,
+) => b.implAssoc(() => ({ zero: () => 0 }));
+export const PetBoth = petUsed.use(withPet).build();

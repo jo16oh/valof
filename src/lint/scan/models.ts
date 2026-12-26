@@ -11,7 +11,7 @@ import { Bindings } from "./bindings.ts";
 import { stepOf } from "./chains.ts";
 
 /** The types whose arguments Valof checks. */
-const VALOF: ReadonlySet<string> = new Set(["Val", "Enum", "Trait", "Payload"]);
+const VALOF: ReadonlySet<string> = new Set(["Val", "Enum", "Trait", "Payload", "CompanionPlugin"]);
 
 /** Built-in types that declare data. */
 const DATA: ReadonlySet<string> = new Set([
@@ -107,6 +107,13 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       inside.type === "TSArrayType"
     )
       return inside;
+    // The state a plugin requires, `CompanionBuilderState & { val: … }`, which no Val or Trait
+    // can replace.
+    if (
+      inside.type === "TSIntersectionType" &&
+      inside.types.some((one) => isCompanionBuilderState(one, bound))
+    )
+      return undefined;
     const name = nameOf(inside, bound);
     if (name && VALOF.has(name)) return undefined;
     if (name && DATA.has(name)) return inside;
@@ -239,6 +246,9 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
           }
           return;
         }
+        // Valof checks the type arguments, as it does those of `CompanionPlugin`, and the call takes no
+        // arguments.
+        if (createsPlugin(callee, bound)) return;
         break;
       }
       default:
@@ -267,6 +277,47 @@ function nameOf(node: Node, bound: Bindings): string | undefined {
     VALOF.has(right.name)
     ? right.name
     : undefined;
+}
+
+/** Whether a callee is `CompanionPlugin.create`, or `valof.CompanionPlugin.create`. */
+function createsPlugin(callee: Node, bound: Bindings): boolean {
+  if (
+    callee.type !== "MemberExpression" ||
+    callee.property.type !== "Identifier" ||
+    callee.property.name !== "create"
+  )
+    return false;
+  const { object } = callee;
+  if (object.type === "Identifier")
+    return Bindings.originalName(bound, object.name) === "CompanionPlugin";
+
+  return (
+    object.type === "MemberExpression" &&
+    object.object.type === "Identifier" &&
+    Bindings.hasNamespace(bound, object.object.name) &&
+    object.property.type === "Identifier" &&
+    object.property.name === "CompanionPlugin"
+  );
+}
+
+/**
+ * Whether a type is `CompanionBuilderState`, or `valof.CompanionBuilderState` through a namespace
+ * import.
+ */
+function isCompanionBuilderState(node: Node, bound: Bindings): boolean {
+  const inside = unparenthesized(node);
+  if (inside?.type !== "TSTypeReference") return false;
+  const { typeName } = inside;
+  if (typeName.type === "Identifier")
+    return Bindings.originalName(bound, typeName.name) === "CompanionBuilderState";
+
+  return (
+    typeName.type === "TSQualifiedName" &&
+    typeName.left.type === "Identifier" &&
+    Bindings.hasNamespace(bound, typeName.left.name) &&
+    typeName.right.type === "Identifier" &&
+    typeName.right.name === "CompanionBuilderState"
+  );
 }
 
 /** The node itself, with parentheses and `readonly` unwrapped, which add no shape of their own. */

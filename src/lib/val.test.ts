@@ -5,7 +5,7 @@ import type { Payload, PayloadOf, Private, Rec, SeedOf, Unpatchable } from "./in
 import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./index.ts";
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
-import type { CompanionBuilder } from "./val.ts";
+import type { ValBuilder } from "./val.ts";
 // `AnyVal`, `BrandOf`, `Patch` and `Draft` are not published from the entry point.
 import type {
   Patch,
@@ -1505,8 +1505,8 @@ describe("the entry point", () => {
   test("does not export the builder and companion types", () => {
     // @ts-expect-error the entry point does not export Companion
     expectTypeOf<import("./index.ts").Companion<never, never>>();
-    // @ts-expect-error nor CompanionBuilder
-    expectTypeOf<import("./index.ts").CompanionBuilder<never>>();
+    // @ts-expect-error nor ValBuilder
+    expectTypeOf<import("./index.ts").ValBuilder<never>>();
     // @ts-expect-error nor EnumBuilder
     expectTypeOf<import("./index.ts").EnumBuilder<never>>();
     // @ts-expect-error nor EnumCompanion
@@ -2731,8 +2731,8 @@ describe("Val.Record", () => {
     expectTypeOf(Val.companion<Money>()).toHaveProperty("implTrait");
     // It stays where the payload is not known to be a record, as with an unresolved import.
     // oxlint-disable-next-line typescript/no-explicit-any -- the case under test
-    expectTypeOf<CompanionBuilder<any>>().toHaveProperty("implTrait");
-    expectTypeOf<CompanionBuilder<never>>().toHaveProperty("implTrait");
+    expectTypeOf<ValBuilder<any>>().toHaveProperty("implTrait");
+    expectTypeOf<ValBuilder<never>>().toHaveProperty("implTrait");
   });
 
   test("is built by its own companion, and has no `patch`", () => {
@@ -4759,6 +4759,39 @@ describe("building", () => {
       >().toEqualTypeOf<'`Private` cannot hide "patch"; a trait declares it, or the library reserves it'>();
     });
 
+    test("one `Private` hides the seal, `create` and members", () => {
+      const registered = Val.companion<Account>()
+        .implCreate((owner: string) => ({ id: "a1", owner }))
+        .implAssoc(({ create }) => ({ named: (owner: string) => create(owner) }))
+        .impl(() => ({ trimmed: (a) => a.owner.trim() }));
+      const Named = registered
+        .option<Private<"seal" | "create" | "trimmed">>()
+        .impl(({ named, trimmed }) => ({ tidy: (a) => named(trimmed(a)) }))
+        .build();
+
+      expectTypeOf(Named).not.toHaveProperty("seal");
+      expectTypeOf(Named).not.toHaveProperty("create");
+      expectTypeOf(Named).not.toHaveProperty("trimmed");
+      expect(Named.tidy(Named.named(" bob "))).toEqual({ id: "a1", owner: "bob" });
+    });
+
+    test("one `Private` hides the seal and more than 25 members", () => {
+      type Digit = 0 | 1 | 2 | 3 | 4;
+      type Name = `m${Digit}${Digit}` | "last";
+      const members = {} as Record<Name, () => number>;
+
+      const byHand = Val.companion<Account>()
+        .implAssoc(() => members)
+        .option<Private<"seal" | Name>>()
+        .build();
+      const plugged = Val.companion<Account>()
+        .use((b) => b.implAssoc(() => members).option<Private<"seal" | Name>>())
+        .build();
+
+      expectTypeOf(byHand).not.toHaveProperty("seal");
+      expectTypeOf(plugged).not.toHaveProperty("seal");
+    });
+
     test("does not hide a trait's member, which `dyn` still reaches", () => {
       type Greets = Trait<"PrivateGreets", { owner: string }, { greet: (self: Self) => string }>;
       const Greets = Trait.companion<Greets>().build();
@@ -5231,6 +5264,7 @@ describe("building", () => {
           toWire: (c, sep) => `${c.id}${sep}`,
         }));
         expectTypeOf(weighed.impl(() => pattern).build).toExtend<Invalid<string>>();
+        expectTypeOf(start.use((b) => b.impl(() => wide)).build).toExtend<Invalid<string>>();
       });
 
       test("nor does an optional member, whose key is listed", () => {

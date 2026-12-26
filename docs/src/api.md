@@ -2,12 +2,13 @@
 
 ## Functions
 
-| API                       | Description                                         |
-| ------------------------- | --------------------------------------------------- |
-| `equals(a, b)`            | deeply compares two Vals of the same type           |
-| `Val.of<V>(value)`        | applies the default seal, branding the value as `V` |
-| `Val.of.nocopy<V>(value)` | the same, without copying the payload               |
-| `Val.unwrap(value)`       | returns a mutable copy of the payload               |
+| API                                      | Description                                                                                                                                                                             |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `equals(a, b)`                           | deeply compares two Vals of the same type                                                                                                                                               |
+| `Val.of<V>(value)`                       | applies the default seal, branding the value as `V`                                                                                                                                     |
+| `Val.of.nocopy<V>(value)`                | the same, without copying the payload                                                                                                                                                   |
+| `Val.unwrap(value)`                      | returns a mutable copy of the payload                                                                                                                                                   |
+| `CompanionPlugin.create<C?, Kind?>()(f)` | creates a [plugin](plugins.md) from a function over the steps. `C` is what the value must be assignable to. `Kind` is inferred from `C`, and defaults to every kind when `C` is omitted |
 
 ## Val Companion Builder
 
@@ -21,17 +22,19 @@
 | `.impl(f)`                  | adds the members `f` returns                                  |
 | `.implTrait(Tr, f?)`        | implements a trait the type declares                          |
 | `.implAssoc(f)`             | adds the members `f` returns, which do not take the Val first |
+| `.use(plugin)`              | applies a [plugin](plugins.md)                                |
 | `.option<O>()`              | adds the [options](#val-companion-options) `O`                |
 | `.build()`                  | ends the chain, and returns the companion                     |
 
 Write `implSeal` first, then `implCreate`. `impl`, `implTrait` and `implAssoc` come next, in any
 order. `implSeal` and `implCreate` are written once, `implTrait` once per trait, and `impl` and
-`implAssoc` any number of times. `option` can be written anywhere, any number of times.
+`implAssoc` any number of times. `use` can be written anywhere in the chain, as long as the steps
+the plugin calls fit this order. `option` can be written anywhere, any number of times.
 
 The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create`, `patch`, and
-the members that earlier steps registered. It receives them even where `Private` removes them from
-the companion. It receives `create` only where `implCreate` registered one, and `patch` only for a
-Val that holds an object payload.
+the members that earlier steps registered, a plugin's included. It receives them even where
+`Private` removes them from the companion. It receives `create` only where `implCreate` registered
+one, and `patch` only for a Val that holds an object payload.
 
 ## Val Companion Options
 
@@ -105,6 +108,7 @@ that earlier steps registered. `Prices` stands for a `Val.Record`'s companion. I
 | `.impl(f)`                            | adds the members `f` returns, which take the union first                      |
 | `.implTrait(Tr, f?)`                  | implements a trait the enum declares                                          |
 | `.implAssoc(f)`                       | adds the members `f` returns, which do not take the union first               |
+| `.use(plugin)`                        | applies a [plugin](plugins.md) to the enum                                    |
 | `.option<O>()`                        | adds the [options](#enum-companion-options) `O` to the enum and every variant |
 | `.[VariantName].implSeal(f)`          | replaces that variant's seal                                                  |
 | `.[VariantName].implCreate(f)`        | replaces that variant's `create`                                              |
@@ -112,6 +116,7 @@ that earlier steps registered. `Prices` stands for a `Val.Record`'s companion. I
 | `.[VariantName].impl(f)`              | adds the members `f` returns, which take that variant                         |
 | `.[VariantName].implTrait(Tr, f?)`    | implements a trait that variant declares                                      |
 | `.[VariantName].implAssoc(f)`         | adds the members `f` returns, which do not take that variant first            |
+| `.[VariantName].use(plugin)`          | applies a [plugin](plugins.md) to that variant                                |
 | `.[VariantName].option<O>()`          | adds the [options](#enum-companion-options) `O` to that variant               |
 | `.build()`                            | ends the chain, and returns the companion                                     |
 
@@ -196,3 +201,27 @@ variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not `
 | `Self`               | the implementing Val, as a member's first parameter |
 | `Final<F>`           | marks a member no Val may replace                   |
 | `Dyn<Tr>`            | a boxed value, without its concrete type            |
+
+## Plugin Types
+
+| Type                         | Description                                                                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CompanionBuilder<S>`        | the builder a [plugin](plugins.md) receives, with the state `S`. It has no `.build()`                                                               |
+| `CompanionBuilderState`      | the state of the builder at the point where a plugin is applied. The type parameter `S` of a function passed to `CompanionPlugin.create` extends it |
+| `CompanionPlugin<C?, Kind?>` | the type of a plugin, for `satisfies` or the constraint of a type parameter. `C` and `Kind` are those of `CompanionPlugin.create`                   |
+
+`CompanionBuilderState` has these keys:
+
+| Key           | Description                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `val`         | the Val, the enum or the variant                                                                                                        |
+| `payload`     | the payload `seal` takes                                                                                                                |
+| `readPayload` | the payload as the function passed to `implSeal` reads it. A plugin that reads a field in `implSeal` constrains this key, not `payload` |
+| `sealed`      | what `seal` returns                                                                                                                     |
+| `source`      | what the function passed to `implCreate` returns                                                                                        |
+| `create`      | the registered `create`, or a variant's default one. `undefined` where there is neither                                                 |
+| `args`        | the arguments of a variant's default `create`                                                                                           |
+| `key`         | a `Val.Record`'s key                                                                                                                    |
+| `value`       | a `Val.Record`'s value, as `set` takes it                                                                                               |
+| `readValue`   | a `Val.Record`'s value, as `values` and `entries` return it                                                                             |
+| `kind`        | `"val"` for a Val or a variant, `"record"` for a `Val.Record`, `"enum"` for an enum                                                     |
