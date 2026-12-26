@@ -497,6 +497,15 @@ describe("inside a plugin, before the Val is known", () => {
     expectTypeOf([twice, late]).toBeArray();
   });
 
+  test("a plugin's seal registers no `create`, which the plugin cannot call", () => {
+    const makes = <S extends Sealing>(b: Val.CompanionBuilder<S>) =>
+      b
+        .implSeal((_value, seal) => seal())
+        // @ts-expect-error a Val has no `create` by default
+        .implAssoc(({ create }) => ({ make: () => create.nocopy }));
+    expectTypeOf(makes).toBeFunction();
+  });
+
   test("a record has no `seal`, so a plugin for any kind does not receive one", () => {
     const any = <S extends Val.CompanionBuilderState>(b: Val.CompanionBuilder<S>) =>
       // @ts-expect-error `seal` is not there for a record
@@ -1156,15 +1165,22 @@ describe("a plugin is checked as the same steps by hand", () => {
     );
   });
 
-  test("a primitive has no draft", () => {
+  test("a primitive or an array has no `patch`", () => {
     Val.companion<Val<"PluginAt", number>>().use((b) =>
       b.impl(({ patch }) => ({
-        change: (self) =>
-          patch(self, (d) => {
-            // @ts-expect-error there is nothing to patch
-            d.toFixed = () => "";
-          }),
+        // @ts-expect-error there is nothing to patch
+        change: (self) => patch(self, () => {}),
+        // @ts-expect-error the same with the recipe first
+        curried: (self) => patch(() => {})(self),
       })),
+    );
+    Val.companion<Val<"PluginAts", number[]>>().use((b) =>
+      b.use((nested) =>
+        nested.impl(({ patch }) => ({
+          // @ts-expect-error the same for an array, in a nested plugin
+          change: (self) => patch(self, () => {}),
+        })),
+      ),
     );
   });
 
@@ -1423,8 +1439,10 @@ describe("a Val's steps, by hand and in plugins", () => {
     b.use((s) =>
       s
         .implSeal((_value, seal) => seal())
-        // @ts-expect-error a Val has no `create` by default
-        .implAssoc(({ create }) => ({ make: () => create(1) })),
+        .implAssoc(({ create }) => {
+          expectTypeOf(create).toEqualTypeOf<undefined>();
+          return {};
+        }),
     );
     b.implSeal((_value, seal) => ok(seal()))
       .implCreate.noseal(() => ada)
@@ -1646,6 +1664,17 @@ describe("a record's steps in a plugin", () => {
     expect(Scores.make()).toEqual({ ok: true, value: { a: 1 } });
     expect(Scores.raw([["b", 1]])).toBeUndefined();
     expectTypeOf(Scores.put).returns.toEqualTypeOf<Ok<Scores> | undefined>();
+  });
+
+  test("a plugin's seal registers no `create`", () => {
+    Val.Record.companion<Scores>().use((s) =>
+      s
+        .implSeal((_scores, seal) => seal())
+        .implAssoc(({ create }) => {
+          expectTypeOf(create).toEqualTypeOf<undefined>();
+          return {};
+        }),
+    );
   });
 
   test("`has`, `keys`, `entries` and `delete` reach a nested plugin", () => {

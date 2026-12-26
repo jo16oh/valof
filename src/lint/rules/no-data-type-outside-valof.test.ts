@@ -84,6 +84,13 @@ test("spares an intersection with Val.CompanionBuilderState, in a constraint or 
   ]);
 });
 
+test("spares only Valof's own CompanionBuilderState, where another Val is in scope", async () => {
+  expect(await reported({}, "plugin-namespace")).toEqual([
+    `6:51 ${data("Renamed")}`,
+    `7:57 ${data("Foreign")}`,
+  ]);
+});
+
 test("spares the type argument of createCompanionPlugin and CompanionPlugin", async () => {
   expect(
     await reported(
