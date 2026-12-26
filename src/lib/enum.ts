@@ -569,7 +569,7 @@ type CheckedSeal<S extends (...args: never[]) => unknown, A extends readonly unk
   : // See `CheckedSeal` in `val.ts`.
     (
       ...args: Parameters<S>
-    ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
+    ) => Invalid<"a seal is one function taking the read-only payload, and the default seal alone after it">;
 
 /** A list a variant's options sit in. See {@link VariantOptions}. */
 declare class VariantOptionsPhantom<N extends string, L> {
@@ -965,7 +965,7 @@ export type VariantSteps<
       ? unknown
       : {
           /**
-           * Replaces this variant's seal. Its first parameter is the payload with its tag, and
+           * Replaces this variant's seal. Its first parameter is the read-only payload with its tag, and
            * calling the second, `sealed()`, brands that payload and copies it.
            */
           implSeal: "create" extends S

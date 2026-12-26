@@ -916,8 +916,9 @@ type Opened<T> = [T] extends [never]
 /**
  * The payload as constructors, `Val.of` and a custom seal accept it.
  *
- * Deep-readonly to accept more, not to enforce: every constructor except `nocopy` deep-copies its
- * argument. A Val is itself deep-readonly, so a payload taken from an existing value fits.
+ * Deep-readonly, so that a constructor also accepts a payload taken from an existing value. A
+ * constructor takes a mutable payload too, and every one except `nocopy` deep-copies it. In a custom
+ * seal, it prevents the seal from changing the payload.
  */
 export type SeedOf<V extends AnyVal> = DeepReadonly<Declared<V>, true>;
 
@@ -1109,28 +1110,31 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
       (
         value: SeedOf<V>,
         sealed: () => V,
-      ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
+      ) => Invalid<"a seal is one function taking the read-only payload, and the default seal alone after it">;
 
 /**
- * `unknown`, or the message for a seal whose first parameter is not the payload `S`. A wider
- * parameter could read a key the payload lacks, and a variable that fits the payload can hide any
- * value there.
+ * `unknown`, or the message for a seal whose first parameter is not the read-only payload `S`. A
+ * wider parameter could read a key the payload lacks, and a variable that fits the payload can hide
+ * any value there. Through a writable one, the seal could change the caller's object.
  */
 export type OfPayload<A extends readonly unknown[], S> = [A] extends [readonly []]
   ? unknown
-  : [A[0], Undeclared<A[0], S>] extends [S, never]
+  : // A parameter with no annotation is `S` itself, so the walk is skipped for the type cost.
+    Same<A[0], S> extends true
     ? unknown
-    : Invalid<"a seal's parameter is the payload; remove its annotation, or write the payload's type">;
+    : [A[0], Mismatched<A[0], S>] extends [S, never]
+      ? unknown
+      : Invalid<"a seal's parameter is the read-only payload; remove its annotation, or write `SeedOf<V>`">;
 
-// `true` where `P` has a key that `S` lacks, at any depth. Assignability alone accepts
-// `{ a: 1; b?: 2 }` for `{ a: 1 }`. Each member of a union `P` is compared with its counterparts in
-// `S`, because the keys of all of `S` together would accept a key of one member added to another.
-// `any` is accepted.
-type Undeclared<P, S, Seen = never> = 0 extends 1 & P
+// `true` where `P` has a key that `S` lacks or a writable key, at any depth. Assignability alone
+// accepts `{ a: 1; b?: 2 }` for `{ a: 1 }`, and ignores `readonly`. Each member of a union `P` is
+// compared with its counterparts in `S`, because the keys of all of `S` together would accept a key
+// of one member added to another. `any` is accepted.
+type Mismatched<P, S, Seen = never> = 0 extends 1 & P
   ? never
   : P extends Primitive | undefined
     ? never
-    : UndeclaredIn<P, Counterpart<P, S>, Seen>;
+    : MismatchedIn<P, Counterpart<P, S>, Seen>;
 
 // The members of `S` that are assignable to `P`. There is more than one where `P` merges them, as
 // `{ k: "a" | "b" }` does. Where `P` is narrower than a member, as `{ k: "a" }` is narrower than
@@ -1153,19 +1157,29 @@ type FittingIn<S, P> = S extends P ? S : never;
 // identity. The function type is written out twice, because with an alias TypeScript would compare
 // by assignability, and miss an optional key. A Val ends the comparison before the check against
 // `Seen`, which would be expensive for an enum with many fields that hold a Val.
-type UndeclaredIn<P, S, Seen> = [P, KeyOf<P>] extends [S, KeyOf<S>]
+type MismatchedIn<P, S, Seen> = [P, KeyOf<P>] extends [S, KeyOf<S>]
   ? [S] extends [AnyVal]
     ? never
     : (<T>() => T extends [P, S] ? 1 : 2) extends Seen
       ? never
-      : {
-          [K in Entry<S>]: Undeclared<ValueIn<P, K>, ValueIn<S, K>, Seen | Compared<P, S>>;
-        }[Entry<S>]
+      :
+          | Writable<P>
+          | {
+              [K in Entry<S>]: Mismatched<ValueIn<P, K>, ValueIn<S, K>, Seen | Compared<P, S>>;
+            }[Entry<S>]
   : true;
 
 // An array is left out, because TypeScript can treat a deeply nested array as identical to the
 // arrays inside it, as with `A<A<A<A<A<T>>>>>` where `A<T>` is `readonly T[]`.
 type Compared<P, S> = P extends readonly unknown[] ? never : <T>() => T extends [P, S] ? 1 : 2;
+
+// `true` where a member of the union `P` has a writable key. `SealImpl` rejects a writable array.
+// `Homomorphic` keeps a named key beside an index signature, which `keyof` leaves out.
+type Writable<P> = P extends Primitive | readonly unknown[]
+  ? never
+  : Same<Homomorphic<P>, Readonly<P>> extends true
+    ? never
+    : true;
 
 // The keys to compare values under: an object's, a tuple's positions, or `number` for an array.
 type Entry<S> = S extends readonly unknown[]
@@ -1621,7 +1635,7 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
   ? unknown
   : {
       /**
-       * Replaces the seal. Its first parameter is the payload, and calling the second, `sealed()`,
+       * Replaces the seal. Its first parameter is the read-only payload, and calling the second, `sealed()`,
        * brands that payload and copies it. To take any other input, or to change the payload, add an
        * `.implAssoc` member that builds the payload and calls the companion's `seal`.
        */
