@@ -107,7 +107,7 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       inside.type === "TSArrayType"
     )
       return inside;
-    // The state a plugin requires, `Val.CompanionBuilderState & { val: … }`, which no Val or Trait
+    // The state a plugin requires, `CompanionBuilderState & { val: … }`, which no Val or Trait
     // can replace.
     if (
       inside.type === "TSIntersectionType" &&
@@ -279,37 +279,44 @@ function nameOf(node: Node, bound: Bindings): string | undefined {
     : undefined;
 }
 
-/** Whether a callee is `createCompanionPlugin`, or `valof.createCompanionPlugin`. */
+/** Whether a callee is `CompanionPlugin.create`, or `valof.CompanionPlugin.create`. */
 function createsPlugin(callee: Node, bound: Bindings): boolean {
-  if (callee.type === "Identifier")
-    return Bindings.originalName(bound, callee.name) === "createCompanionPlugin";
-  if (callee.type !== "MemberExpression" || callee.object.type !== "Identifier") return false;
+  if (
+    callee.type !== "MemberExpression" ||
+    callee.property.type !== "Identifier" ||
+    callee.property.name !== "create"
+  )
+    return false;
+  const { object } = callee;
+  if (object.type === "Identifier")
+    return Bindings.originalName(bound, object.name) === "CompanionPlugin";
 
   return (
-    Bindings.hasNamespace(bound, callee.object.name) &&
-    callee.property.type === "Identifier" &&
-    callee.property.name === "createCompanionPlugin"
+    object.type === "MemberExpression" &&
+    object.object.type === "Identifier" &&
+    Bindings.hasNamespace(bound, object.object.name) &&
+    object.property.type === "Identifier" &&
+    object.property.name === "CompanionPlugin"
   );
 }
 
 /**
- * Whether a type is `Val.CompanionBuilderState`, or `valof.Val.CompanionBuilderState` through a
- * namespace import.
+ * Whether a type is `CompanionBuilderState`, or `valof.CompanionBuilderState` through a namespace
+ * import.
  */
 function isCompanionBuilderState(node: Node, bound: Bindings): boolean {
   const inside = unparenthesized(node);
-  if (inside?.type !== "TSTypeReference" || inside.typeName.type !== "TSQualifiedName")
-    return false;
-  const { left: val, right } = inside.typeName;
-  if (right.type !== "Identifier" || right.name !== "CompanionBuilderState") return false;
-  if (val.type === "Identifier") return Bindings.originalName(bound, val.name) === "Val";
+  if (inside?.type !== "TSTypeReference") return false;
+  const { typeName } = inside;
+  if (typeName.type === "Identifier")
+    return Bindings.originalName(bound, typeName.name) === "CompanionBuilderState";
 
   return (
-    val.type === "TSQualifiedName" &&
-    val.left.type === "Identifier" &&
-    Bindings.hasNamespace(bound, val.left.name) &&
-    val.right.type === "Identifier" &&
-    val.right.name === "Val"
+    typeName.type === "TSQualifiedName" &&
+    typeName.left.type === "Identifier" &&
+    Bindings.hasNamespace(bound, typeName.left.name) &&
+    typeName.right.type === "Identifier" &&
+    typeName.right.name === "CompanionBuilderState"
   );
 }
 

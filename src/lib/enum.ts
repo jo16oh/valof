@@ -131,6 +131,13 @@ export declare class EnumPhantom<K, V, S, Tr, Tg, VT> {
 export type AnyEnum = AnyVal &
   EnumPhantom<string, Record<string, object>, object, AnyTrait, string, Record<string, AnyTrait>>;
 
+/** Whether `E` is the whole enum rather than a subset of its variants. */
+export type IsWholeEnum<E> = [E] extends [AnyEnum]
+  ? [keyof VariantsOf<E>] extends [E[TagOf<E> & keyof E]]
+    ? true
+    : false
+  : false;
+
 /** The declaration's own keys, which are the variants and nothing else. {@link Fault} rejects a numeric or symbol key. */
 type VariantKeys<D> = Extract<keyof D, string | number>;
 

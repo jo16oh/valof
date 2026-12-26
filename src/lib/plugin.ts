@@ -1,5 +1,7 @@
 import type { Arity, Dual, LooseArity } from "./dual/index.ts";
+import type { IsWholeEnum } from "./enum.ts";
 import type { Added, DraftKey, NoSeal } from "./keys.ts";
+import * as CompanionPlugin from "./namespace/plugin.ts";
 import type {
   AnyImpl,
   AnyTrait,
@@ -15,14 +17,17 @@ import type {
   AnyVal,
   CheckedCreate,
   CheckedReturn,
+  Collection,
   Complete,
   Drafts,
   Grown,
   Invalid,
+  ListedKeys,
   NoOption,
   NonFn,
   Own,
   Passes,
+  Phantom,
   Primitive,
   Prior,
   Private,
@@ -40,7 +45,7 @@ import type {
 /**
  * The state of a companion's builder at the point where a plugin is applied, for an annotation such
  * as `S["sealed"]` in the plugin:
- * `<S extends Val.CompanionBuilderState>(b: Val.CompanionBuilder<S>) => …`.
+ * `<S extends CompanionBuilderState>(b: CompanionBuilder<S>) => …`.
  *
  * To constrain a key, intersect `CompanionBuilderState`. An interface extending it removes the
  * check on what the plugin seals.
@@ -454,6 +459,15 @@ export type Unbranded<C> = C extends string
         ? bigint
         : { [K in keyof C]: C[K] };
 
+// Recursively marks a requirement's fields readonly, preserving Vals and trait `Impl`s.
+type DeepReadonlyRequirement<T> = T extends AnyVal | AnyImpl | Primitive
+  ? T
+  : T extends readonly unknown[]
+    ? { readonly [I in keyof T]: DeepReadonlyRequirement<T[I]> }
+    : T extends object
+      ? { readonly [K in keyof T]: DeepReadonlyRequirement<T[K]> }
+      : T;
+
 // The constraint on `S` in a plugin created for `C`. A Val or an enum is assignable to `C`, and its
 // payload to `C` without the brand. A record's entries fit those of `C`. Only the keys a plugin reads
 // are constrained.
@@ -462,30 +476,58 @@ export type StateFor<C, Kind extends CompanionBuilderState["kind"]> = CompanionB
 } & (unknown extends C
     ? unknown
     : [Kind] extends ["record"]
-      ? { key: keyof C; readValue: C[keyof C] } & (C extends AnyVal ? { val: C } : unknown)
+      ? { key: keyof C; readValue: DeepReadonlyRequirement<C[keyof C]> } & (C extends AnyVal
+          ? { val: C }
+          : unknown)
       : {
-          val: C;
-          readPayload: C extends AnyVal | AnyImpl ? Unbranded<C> : C;
+          val: C extends AnyVal | AnyImpl ? C : DeepReadonlyRequirement<C>;
+          readPayload: DeepReadonlyRequirement<C extends AnyVal | AnyImpl ? Unbranded<C> : C>;
         });
+
+// The default `Kind` inferred from `C`: all kinds when `C` is `unknown`, `"enum"` for an enum,
+// `"record"` for a `Val.Record` or an indexed type, and `"val"` otherwise.
+type InferKind<C> = unknown extends C
+  ? CompanionBuilderState["kind"]
+  : [C] extends [never]
+    ? "val"
+    : IsWholeEnum<C> extends true
+      ? "enum"
+      : [C] extends [Phantom<string, Collection>]
+        ? "record"
+        : true extends Indexed<keyof C>
+          ? "record"
+          : "val";
+
+// The kinds a requirement `C` can apply to. `InferKind<C>` is a member of the union so TypeScript
+// accepts it as the default of `Kind extends ValidKind<C>`.
+type ValidKind<C> =
+  | InferKind<C>
+  | (unknown extends C
+      ? never
+      : [C] extends [AnyVal]
+        ? never
+        : true extends Indexed<keyof C>
+          ? never
+          : "enum");
 
 // The rules of a payload, applied to what a plugin requires. `C` is read through `infer`,
 // because a constraint that passes `C` itself to a conditional is circular.
-export type Requirable<C, Kind> = [C] extends [infer X]
+export type Requirable<C> = [C] extends [infer X]
   ? unknown extends X
     ? unknown
     : [X] extends [AnyVal]
       ? Validate<X>
-      : [Kind] extends ["record"]
-        ? {
-            [K in keyof X]-?: unknown extends RecordKey<K>
-              ? RecordValue<Loose<X[K]>>
-              : RecordKey<K>;
-          }
-        : true extends Indexed<keyof X>
-          ? Invalid<'no Val has an index signature; for a record, pass "record" as the second type argument'>
-          : [Loose<X>] extends [Allowed<Loose<X>, "Payload">]
-            ? unknown
-            : Allowed<Loose<X>, "Payload">
+      : true extends Indexed<keyof X>
+        ? [ListedKeys<X>] extends [never]
+          ? {
+              [K in keyof X]-?: unknown extends RecordKey<K>
+                ? RecordValue<Loose<X[K]>>
+                : RecordKey<K>;
+            }
+          : Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">
+        : [Loose<X>] extends [Allowed<Loose<X>, "Payload">]
+          ? unknown
+          : Allowed<Loose<X>, "Payload">
   : never;
 
 // `true` where a key is `string` or a pattern. The `number` of an array or a `string` does not count.
@@ -522,41 +564,43 @@ type Loose<T> = unknown extends T
             : T;
 
 /**
- * The type of a plugin, with the type arguments of `createCompanionPlugin`. Write it after
+ * The type of a plugin, with the type arguments of {@link CompanionPlugin.create}. Write it after
  * `satisfies`, or as the constraint of a type parameter:
  *
  * ```ts
  * const greets = ((b) =>
  *   b.impl(() => ({ greet: (self) => `Hi, ${self.name}` }))) satisfies CompanionPlugin<{
- *   readonly name: string;
+ *   name: string;
  * }>;
  * ```
  *
  * `.use` rejects a variable annotated with it, because the annotation drops what the plugin adds.
  */
-export type CompanionPlugin<
-  C extends Requirable<C, Kind> = unknown,
-  Kind extends CompanionBuilderState["kind"] = "val",
+type CompanionPlugin<
+  C extends Requirable<C> = unknown,
+  Kind extends ValidKind<C> = InferKind<C>,
 > = <S extends StateFor<C, Kind>>(builder: CompanionBuilder<S>) => Plugged<unknown>;
+
+export { CompanionPlugin };
 
 /**
  * Creates a plugin, which `.use` applies to a companion:
  *
  * ```ts
- * const greets = createCompanionPlugin<{ readonly name: string }>()((b) =>
+ * const greets = CompanionPlugin.create<{ name: string }>()((b) =>
  *   b.impl(() => ({ greet: (self) => `Hi, ${self.name}` })),
  * );
  *
  * const User = Val.companion<User>().use(greets).build();
  * ```
  *
- * The first type argument is what the Val must be assignable to: a primitive, fields, or the `Impl`
- * of a trait. The second is `"val"` (a Val or a variant, the default), `"record"` or `"enum"`. For
- * `"record"`, the first describes the entries, as `Record<string, number>`.
+ * The first type argument is what the Val must be assignable to: a primitive, fields, a record's
+ * entries, an enum, or the `Impl` of a trait. The second defaults from the first: every kind when
+ * omitted, `"enum"` for an enum, `"record"` for a record or index signature, and `"val"` otherwise.
  */
 // `F` is the function as written, generic over `S`, so what it registers depends on the companion
 // it is applied to.
-export const createCompanionPlugin =
-  <C extends Requirable<C, Kind> = unknown, Kind extends CompanionBuilderState["kind"] = "val">() =>
+export const create =
+  <C extends Requirable<C> = unknown, Kind extends ValidKind<C> = InferKind<C>>() =>
   <F extends CompanionPlugin<C, Kind>>(plugin: F): F =>
     plugin;
