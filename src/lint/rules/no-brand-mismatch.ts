@@ -1,5 +1,5 @@
 import { Val } from "../../lib/index.ts";
-import { ImportMap, type Scan } from "../scan/index.ts";
+import type { Scan } from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
 /**
@@ -25,9 +25,8 @@ export const BrandMismatch = Val.companion<BrandMismatch>()
  */
 function findings({ kind }: BrandMismatch, scans: readonly Scan[]): Finding[] {
   const found: Finding[] = [];
-  for (const { file, brands, imported } of scans) {
-    for (const { typeName, brand, alias, at } of brands) {
-      const owner = ImportMap.nameOf(imported, typeName);
+  for (const { file, brands } of scans) {
+    for (const { owner, brand, alias, at } of brands) {
       if (owner !== "Val" && owner !== "Trait" && owner !== "Enum") continue;
       const namespace = brand.slice(0, brand.lastIndexOf("/") + 1);
       if (brand === `${namespace}${alias}`) continue;
