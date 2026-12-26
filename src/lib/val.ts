@@ -1092,7 +1092,7 @@ export type RecordMembers<V> = Partial<Record<RecordNames<V>, never>>;
  */
 type Constructed<V extends AnyVal, F> = F extends (...args: never[]) => infer R ? R : V;
 
-type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: () => V) => unknown;
+type SealImpl<V extends AnyVal> = (value: SeedOf<V>, sealed: () => V) => unknown;
 
 /**
  * The seal must take the payload and return synchronously. {@link OfPayload} rejects a parameter
@@ -1108,7 +1108,7 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
       // a seal whose second parameter has only optional keys.
       (
         value: SeedOf<V>,
-        seal: () => V,
+        sealed: () => V,
       ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
 
 /**
@@ -1621,7 +1621,7 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
   ? unknown
   : {
       /**
-       * Replaces the seal. Its first parameter is the payload, and calling the second, `seal()`,
+       * Replaces the seal. Its first parameter is the payload, and calling the second, `sealed()`,
        * brands that payload and copies it. To take any other input, or to change the payload, add an
        * `.implAssoc` member that builds the payload and calls the companion's `seal`.
        */
@@ -1634,7 +1634,7 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
         ? (
             seal: "write `implSeal` before `implCreate`",
           ) => CompanionBuilder<V, N, F, O, Record<never, never>, D>
-        : <A extends readonly unknown[] = [value: SeedOf<V>, seal: () => V], R = unknown>(
+        : <A extends readonly unknown[] = [value: SeedOf<V>, sealed: () => V], R = unknown>(
             seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
           ) => CompanionBuilder<V, N, (...args: A) => R, O, Record<never, never>, D | "implSeal">;
     }) &
@@ -2033,7 +2033,7 @@ type Implementation = [
 
 /** What a builder's steps registered: a Val's, an enum's, or one of its variants'. */
 export type Registered<P = unknown> = {
-  seal?: (value: P, seal: () => unknown) => unknown;
+  seal?: (value: P, sealed: () => unknown) => unknown;
   create?: AnyFn;
   noseal?: boolean;
   members?: Members;

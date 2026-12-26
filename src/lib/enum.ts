@@ -555,7 +555,7 @@ type Creates<A extends unknown[], R> = ((...args: A) => R) & {
  */
 type VariantSealImpl<E extends AnyEnum, N extends keyof VariantsOf<E>> = (
   value: Tagged<E, N>,
-  seal: () => VariantOf<E, N>,
+  sealed: () => VariantOf<E, N>,
 ) => unknown;
 
 /**
@@ -966,12 +966,12 @@ export type VariantSteps<
       : {
           /**
            * Replaces this variant's seal. Its first parameter is the payload with its tag, and
-           * calling the second, `seal()`, brands that payload and copies it.
+           * calling the second, `sealed()`, brands that payload and copies it.
            */
           implSeal: "create" extends S
             ? (seal: "write `implSeal` before `implCreate`") => EnumBuilder<E, O, VM, M, N>
             : <
-                A extends readonly unknown[] = [value: Tagged<E, N>, seal: () => VariantOf<E, N>],
+                A extends readonly unknown[] = [value: Tagged<E, N>, sealed: () => VariantOf<E, N>],
                 R = unknown,
               >(
                 seal: ((...args: A) => R) & NoInfer<CheckedSeal<VariantSealImpl<E, N>, A, R>>,
