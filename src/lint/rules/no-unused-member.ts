@@ -1,6 +1,15 @@
 import { Val } from "../../lib/index.ts";
 import { Names } from "../scan/bindings.ts";
-import { ImportMap, Exports, KeySets, Keys, type Scan } from "../scan/index.ts";
+import {
+  ImportMap,
+  Exports,
+  KeySets,
+  Keys,
+  type TraitImplementation,
+  type Holder,
+  type Scan,
+  type SymbolRef,
+} from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
 /** A companion member that nothing in the scanned files reads. */
@@ -82,30 +91,46 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
     }
   }
 
-  const implementations = new Map<string, Scan["traitImplementations"][number]>();
+  const keyOf = ({ val, variant }: Pick<Holder, "val" | "variant">, trait: SymbolRef): string =>
+    [Exports.identify(exports, val), variant ?? "", Exports.identify(exports, trait)].join("\0");
+  const implementations = new Map<string, TraitImplementation>();
   for (const scan of scans) {
     for (const implementation of scan.traitImplementations) {
-      implementations.set(
-        `${Exports.identify(exports, implementation.val)}\0${Exports.identify(exports, implementation.trait)}`,
-        implementation,
-      );
+      implementations.set(keyOf(implementation, implementation.trait), implementation);
     }
   }
+  /**
+   * The implementations a box may dispatch to: those of the Vals its first argument references, or
+   * every implementation of the trait when that references none.
+   */
+  const selected = (holders: readonly Holder[], trait: SymbolRef): TraitImplementation[] => {
+    const named = holders.flatMap((holder) => implementations.get(keyOf(holder, trait)) ?? []);
+    if (named.length > 0) return named;
 
-  // A dyn read dispatches through the Val's selected implementation.
+    return [...implementations.values()].filter(
+      (one) => Exports.identify(exports, one.trait) === Exports.identify(exports, trait),
+    );
+  };
+  /** A read off a box counts for the override, or for the trait's default where there is none. */
+  const noteDispatched = (implementation: TraitImplementation, member: string): void => {
+    const overridden = implementation.overrides.some((one) => one.member === member);
+    note(overridden ? ownerOf(implementation) : implementation.trait.name, member);
+  };
+
   for (const scan of scans) {
-    for (const { val, trait, member } of scan.dynReads) {
-      const implementation = implementations.get(
-        `${Exports.identify(exports, val)}\0${Exports.identify(exports, trait)}`,
-      );
-      const overridden = implementation?.overrides.some((one) => one.member === member) === true;
-      note(overridden ? val.name : trait.name, member);
+    for (const { trait, holders, member } of scan.dynReads) {
+      const found = selected(holders, trait);
+      if (found.length === 0) {
+        note(trait.name, member);
+      }
+      for (const implementation of found) {
+        noteDispatched(implementation, member);
+      }
     }
   }
 
   // A box that escaped is read off names the walk does not follow, so a key read anywhere may be
-  // read off it. It holds the Val its first argument references, or any Val implementing the
-  // trait when that references none.
+  // read off it.
   const anywhere = new Set<string>();
   for (const scan of scans) {
     for (const keys of [...KeySets.values(scan.reads), ...KeySets.values(scan.namespaceReads)]) {
@@ -115,17 +140,10 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
     }
   }
   for (const scan of scans) {
-    for (const { trait, val } of scan.escapedDyns) {
-      const implementing = [...implementations.values()].filter(
-        (one) => Exports.identify(exports, one.trait) === Exports.identify(exports, trait),
-      );
-      const named = implementing.filter(
-        (one) => Exports.identify(exports, one.val) === Exports.identify(exports, val),
-      );
-      for (const implementation of named.length > 0 ? named : implementing) {
+    for (const { trait, holders } of scan.escapedDyns) {
+      for (const implementation of selected(holders, trait)) {
         for (const key of anywhere) {
-          const overridden = implementation.overrides.some((one) => one.member === key);
-          note(overridden ? implementation.val.name : trait.name, key);
+          noteDispatched(implementation, key);
         }
       }
     }
@@ -134,18 +152,16 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
   // A Val reads a trait's default unless that Val supplied the same key to implTrait.  Unknown
   // object expressions are intentionally conservative: they might override any key, so they
   // keep every default alive rather than issuing a false positive.
-  for (const scan of scans) {
-    for (const implementation of scan.traitImplementations) {
-      const used = read.get(implementation.val.name);
-      if (!used) continue;
-      const traitReads = read.get(implementation.trait.name) ?? new Set<string>();
-      for (const key of used) {
-        if (!implementation.overrides.some((override) => override.member === key)) {
-          traitReads.add(key);
-        }
+  for (const implementation of scans.flatMap((scan) => scan.traitImplementations)) {
+    const used = read.get(ownerOf(implementation));
+    if (!used) continue;
+    const traitReads = read.get(implementation.trait.name) ?? new Set<string>();
+    for (const key of used) {
+      if (!implementation.overrides.some((override) => override.member === key)) {
+        traitReads.add(key);
       }
-      read.set(implementation.trait.name, traitReads);
     }
+    read.set(implementation.trait.name, traitReads);
   }
 
   /** The variants each enum declared, where its declaration settled them. */
@@ -182,4 +198,9 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
         }),
       );
   });
+}
+
+/** The name a member is declared and read under: `User`, or `Shape.Circle` for a variant's. */
+function ownerOf({ val, variant }: Pick<Holder, "val" | "variant">): string {
+  return variant === null ? val.name : `${val.name}.${variant}`;
 }
