@@ -77,6 +77,30 @@ as the one passed to `.impl`, so its members can build the Val. A member that bu
 constructor. See
 [Define other constructors with `implAssoc`](custom-constructors.md#define-other-constructors-with-implassoc).
 
+## Hide a member
+
+`.option<Private<K>>()` removes the member `K` from the companion. A later step still receives it:
+
+```ts
+import { Val, type Private } from "valof";
+
+type User = Val<"User", { id: string; name: string }>;
+// ---cut---
+const User = Val.companion<User>()
+  .option<Private<"initial">>()
+  .impl(() => ({ initial: (user) => user.name.slice(0, 1) }))
+  .impl(({ initial }) => ({ badge: (user) => `${initial(user)}-${user.id}` }))
+  .build();
+
+User.badge(User.seal({ id: "a", name: "bob" })); // "b-a"
+```
+
+`.option` can come before or after the step that registers the member. If no step registers it,
+`.build()` is a type error. A trait's member cannot be hidden, because [`dyn`](traits.md) still
+calls it. See
+[Restrict the companion with options](custom-constructors.md#restrict-the-companion-with-options)
+for combining options and hiding constructors.
+
 ## Call a member with the value last
 
 Vals are plain data, and their companions are collections of members, so companion members cannot be

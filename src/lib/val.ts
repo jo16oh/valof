@@ -11,8 +11,7 @@ import type {
   PhantomBrand,
   PhantomPayload,
   PhantomTypes,
-  PrivateCreateKey,
-  PrivateSealKey,
+  PrivateNames,
   RecKey,
   RecordKey,
   RefusedKey,
@@ -1100,7 +1099,10 @@ type NonFn = Primitive | undefined | readonly unknown[] | Record<string, unknown
  * derivation with different rules deserves its own name, and can seal inside it. Use `.implSeal` /
  * `.implCreate`.
  */
-export type Wired = "patch" | "seal" | "create" | "dyn";
+export type Wired = "seal" | "create" | Unhidden;
+
+/** The names among {@link Wired} that `Private` cannot hide. */
+export type Unhidden = "patch" | "dyn";
 
 /** The names every `.impl` rejects. */
 type Rejected = Partial<Record<Wired, never>>;
@@ -1373,45 +1375,27 @@ export declare class UnpatchablePhantom<K extends string> {
 }
 
 /**
- * Takes `seal` off the companion. `create` and `patch` still go through it.
+ * Removes `seal`, `create`, or a member registered with `.impl` or `.implAssoc`, from the companion.
+ * A union removes several. A step's function still receives them.
  *
- * For a type whose `create` generates what a caller must not pass, such as an id: with `seal`
- * public, `User.seal({ id: "forged", … })` would make one.
+ * Where `create` generates what a caller must not pass, such as an id, remove `seal`. It accepts an
+ * id the caller chose.
  *
  * ```ts
  * const User = Val.companion<User>()
- *   .option<PrivateSeal>()
+ *   .option<Private<"seal">>()
  *   .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
  *   .build();
  * ```
  */
-// This and `PrivateCreate` are classes, not aliases of one. Declaration emit writes an alias
-// without type arguments as its class, and a consumer's `.d.ts` cannot reference a class the entry
-// does not export.
-export declare class PrivateSeal {
-  private readonly [PrivateSealKey]: true;
+export declare class Private<K extends string> {
+  readonly [PrivateNames]: K;
 }
 
-/**
- * Takes `create` off the companion, whether `.implCreate` registered it or an enum's variant has it
- * by default. `seal` and `patch` stay.
- *
- * For a type built through other functions alone.
- *
- * ```ts
- * const Token = Val.companion<Token>().option<PrivateCreate>().implCreate(generate).build();
- * ```
- */
-export declare class PrivateCreate {
-  private readonly [PrivateCreateKey]: true;
-}
+export type Shown<A, H> = [H] extends [never] ? A : Omit<A, H & string>;
 
 /** The names that an option, or each option in a union, hides. */
-export type HiddenBy<X> = X extends PrivateSeal
-  ? "seal"
-  : X extends PrivateCreate
-    ? "create"
-    : never;
+export type HiddenBy<X> = X extends Private<string> ? X[typeof PrivateNames] : never;
 
 /**
  * Takes keys out of `patch`: the companion's, and the one each later step's function receives.
@@ -1431,32 +1415,60 @@ export type Unpatchable<K extends string> = [K] extends [infer X]
     : UnpatchablePhantom<K>
   : never;
 
-// What `option` takes. A record has no `seal` to hide and no `patch` to restrict.
+// What `option` takes. A record has no `patch` to restrict. `Private` takes any name here:
+// `Hideable` rejects one that no step can register, and `Unregistered` one that no step did.
 // The phantom rather than `Unpatchable`, which is an `Invalid` for a payload with no key.
-type CompanionOption<V extends AnyVal> = [Declared<V>] extends [Collection]
-  ? PrivateCreate
-  : PrivateSeal | PrivateCreate | UnpatchablePhantom<keyof SeedOf<V> & string>;
+type CompanionOption<V extends AnyVal> =
+  | Private<string>
+  | ([Declared<V>] extends [Collection] ? never : UnpatchablePhantom<keyof SeedOf<V> & string>);
+
+// `"create"` where `implCreate` registered one. A Val has no default `create`, as a variant has.
+type Created<N> = [N] extends [undefined] ? never : "create";
+
+// The names `Private` cannot hide. A trait's member is one, because `dyn` calls it.
+type Unhideable<V extends AnyVal> =
+  | Unhidden
+  | Promised<V>
+  | ([Declared<V>] extends [Collection] ? "seal" | RecordNames<V> : never);
 
 // `option`'s parameters: none, or the reason the type argument is rejected. A missing argument is
-// `never`, and `any` satisfies every constraint. `Unpatchable`s joined with `&` would restrict only
-// the keys they share, or nothing.
+// `never`, and `any` satisfies every constraint. Options joined with `&` would hide only the names
+// they share, or nothing.
 export type NoOption<X> = [X] extends [never]
   ? [missing: OneOption]
   : [Joined<X>] extends [never]
     ? []
     : [joined: OneOption];
 
+// A constraint that an option fails where it hides a name in `Kept`, as a wide `string` does. The
+// key is the message, because TypeScript prints the name of a missing key.
+export type Hideable<X, Kept> = {
+  readonly [
+    K in HiddenBy<X> &
+      Kept &
+      string as `\`Private\` cannot hide "${K}"; a trait declares it, or the library reserves it`
+  ]: never;
+};
+
+// Why `build` rejects the chain: one message for each hidden name that no step registered. `At` is
+// `"Circle."` for a name that a variant's `option` hides.
+export type Unregistered<Hidden, Names, At extends string = ""> = Hidden extends Names
+  ? never
+  : `no step registers the member "${At}${Hidden & string}" that \`Private\` hides`;
+
 type OneOption =
-  Invalid<"`option` takes one option, as in `.option<PrivateSeal>()`, or several joined with `|`">;
+  Invalid<'`option` takes one option, as in `.option<Private<"seal">>()`, or several joined with `|`'>;
 
 // The members of the union that are options joined with `&`.
 type Joined<X> =
-  X extends UnpatchablePhantom<string>
-    ? Same<X, UnpatchablePhantom<X[typeof UnpatchableKey]>> extends true
+  X extends Private<string>
+    ? Same<X, Private<X[typeof PrivateNames]>> extends true
       ? never
       : X
-    : true extends Same<X, PrivateSeal> | Same<X, PrivateCreate>
-      ? never
+    : X extends UnpatchablePhantom<string>
+      ? Same<X, UnpatchablePhantom<X[typeof UnpatchableKey]>> extends true
+        ? never
+        : X
       : X;
 
 // The options a builder holds, one entry for each `option`.
@@ -1495,7 +1507,7 @@ export type Companion<
   F = undefined,
   O extends Options = [],
   A = Record<never, never>,
-> = Prior<V, Omit<M, Wired>, A> &
+> = Prior<V, Omit<M, Wired | HiddenBy<O[number]>>, Shown<A, HiddenBy<O[number]>>> &
   ("create" extends HiddenBy<O[number]> ? unknown : CreateMethod<V, N, F>) &
   // A record's companion has no `seal`: a caller could pass an object typed with fewer keys.
   ([Declared<V>] extends [Collection]
@@ -1597,8 +1609,8 @@ export type Passes<Tr extends AnyTrait, G, I, S> =
       : [impl: (supplied: NoInfer<S>) => I & Arity<I> & ThisType<undefined>];
 
 /**
- * What a step's function receives, as `impl` on {@link CompanionBuilder} lists. `PrivateSeal` and
- * `PrivateCreate` remove nothing here.
+ * What a step's function receives, as `impl` on {@link CompanionBuilder} lists. `Private` removes
+ * nothing here.
  */
 // Each step wraps it in `NoInfer` where it uses it. It holds no type parameter to infer, but
 // unwrapped, inference walks all of it anyway and more than doubles the instantiations (notes
@@ -1666,15 +1678,18 @@ export type CompanionBuilder<
    * Closes the chain and returns the companion. The builder holds the steps alone: `seal`,
    * `create`, `patch` and the members are the companion's.
    */
-  build: Build<MissingOf<V, T>, Companion<V, T, N, F, O, A>>;
+  build: Build<
+    MissingOf<V, T> | Unregistered<HiddenBy<O[number]>, "seal" | Created<N> | keyof T | keyof A>,
+    Companion<V, T, N, F, O, A>
+  >;
   /**
-   * Adds `PrivateSeal`, `PrivateCreate` or `Unpatchable`. Write it anywhere in the chain, any
-   * number of times.
+   * Adds `Private` or `Unpatchable`. Write it anywhere in the chain, any number of times.
    *
-   * `Unpatchable` restricts the companion's `patch`, and the `patch` that each later step's
-   * function receives.
+   * `Private` hides `seal`, `create` or a member from the companion. An earlier or a later step
+   * registers the member. `Unpatchable` restricts the companion's `patch`, and the `patch` that
+   * each later step's function receives.
    */
-  option: <X extends CompanionOption<V> = never>(
+  option: <X extends CompanionOption<V> & Hideable<X, Unhideable<V>> = never>(
     ...none: NoOption<X>
   ) => CompanionBuilder<V, N, F, [...O, X], T, D, A>;
 } & ("members" extends D ? unknown : FirstHalf<V, N, F, O, D, A>) & {

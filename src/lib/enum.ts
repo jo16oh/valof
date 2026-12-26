@@ -42,7 +42,9 @@ import {
   type CompanionMembers,
   type Complete,
   type HiddenBy,
+  type Hideable,
   type Own,
+  type Shown,
   type Checked,
   type Code,
   type Fits,
@@ -57,8 +59,7 @@ import {
   type Passes,
   type Prior,
   type PatchFn,
-  type PrivateCreate,
-  type PrivateSeal,
+  type Private,
   type IsRec,
   type Primitive,
   type Registered as Steps,
@@ -67,8 +68,9 @@ import {
   type Takes,
   type UnpatchablePhantom,
   type UnpatchableKeys,
+  type Unregistered,
+  type Unhidden,
   type Unsealed,
-  type Wired,
 } from "./val.ts";
 
 /**
@@ -576,16 +578,29 @@ type AnyKey<E extends AnyEnum> = {
 }[keyof VariantsOf<E>] &
   string;
 
-/** What the enum's `option` takes. */
-type EnumOption<E extends AnyEnum> = PrivateSeal | PrivateCreate | UnpatchablePhantom<AnyKey<E>>;
+/** What the enum's `option` takes. See `CompanionOption` in `val.ts`. */
+type EnumOption<E extends AnyEnum> = Private<string> | UnpatchablePhantom<AnyKey<E>>;
+
+/** The names `Private` cannot hide on the enum. */
+type UnhideableOnEnum<E extends AnyEnum> =
+  | Unhidden
+  | "match"
+  | Exclude<keyof VariantsOf<E>, "seal" | "create">
+  | MemberNames<Declared<E>["traits"]>;
+
+/** What one variant's `option` takes. */
+type OptionOn<E extends AnyEnum, N extends keyof VariantsOf<E>> =
+  | Private<string>
+  | UnpatchablePhantom<keyof SeedFor<E, N> & string>;
 
 /**
- * What one variant's `option` takes. Not {@link PrivateSeal}, because the enum's `seal` builds
+ * The names `Private` cannot hide on one variant. `seal` is one, because the enum's `seal` builds
  * any variant from its tag.
  */
-type OptionOn<E extends AnyEnum, N extends keyof VariantsOf<E>> =
-  | PrivateCreate
-  | UnpatchablePhantom<keyof SeedFor<E, N> & string>;
+type UnhideableOn<E extends AnyEnum, N extends keyof VariantsOf<E>> =
+  | Unhidden
+  | "seal"
+  | Promised<VariantOf<E, N>>;
 
 type OptionsOf<X, N> =
   X extends VariantOption<N & string, unknown> ? X[typeof VariantOptionKey] : never;
@@ -636,9 +651,8 @@ type CreateMethod<E extends AnyEnum, N extends keyof VariantsOf<E>, C, R> = [C] 
  * The seal takes the tag, which `create` writes. `patch` cannot reach it, the way `Unpatchable`
  * excludes a key from `patch`.
  *
- * {@link PrivateSeal} takes `seal` off alone. The default `create` mints the tag and generates
- * nothing else a caller could forge. {@link PrivateCreate} takes `create` off, the default one or
- * one `.implCreate` registered.
+ * {@link Private} removes `seal`, `create` or one of the variant's own members. `create`
+ * may be the default one or one `.implCreate` registered.
  *
  * What the seal produces arrives as `R` rather than being read off `F` at each member: one
  * instantiation for the frame instead of one per signature.
@@ -652,7 +666,7 @@ type Framed<
   T,
   A,
   U = Unpatched<O, N>,
-> = Prior<VariantOf<E, N>, Omit<T, Wired>, A> &
+> = Prior<VariantOf<E, N>, Shown<T, HiddenOn<O, N>>, Shown<A, HiddenOn<O, N>>> &
   ("create" extends HiddenOn<O, N> ? unknown : CreateMethod<E, N, C, R>) &
   ("seal" extends HiddenBy<O[number]> ? unknown : VariantSeal<E, N, R>) &
   VariantPatch<E, N, R, U> &
@@ -722,16 +736,19 @@ export type Frame<
 >;
 
 // Why `build` rejects the chain: a trait that the enum, or a variant on its own, declares and does not
-// implement.
-type EnumMissing<E extends AnyEnum, VM, M> =
+// implement, or a hidden name that neither registered.
+type EnumMissing<E extends AnyEnum, O extends Options, VM, M, A> =
   | MissingOf<E, M, Exclude<TraitsOf<E>, TraitNames<DeclaredTraits<E>>>>
+  | Unregistered<HiddenBy<O[number]>, "seal" | "create" | keyof M | keyof A>
   | {
-      [N in keyof VariantsOf<E> & string]: MissingOf<
-        VariantOf<E, N>,
-        At<VM, N, "members", Record<never, never>>,
-        TraitNames<DeclaredTraits<E>>,
-        `${N}.`
-      >;
+      [N in keyof VariantsOf<E> & string]:
+        | MissingOf<
+            VariantOf<E, N>,
+            At<VM, N, "members", Record<never, never>>,
+            TraitNames<DeclaredTraits<E>>,
+            `${N}.`
+          >
+        | Unregistered<HiddenBy<OptionsOf<O[number], N>>, "create" | VariantNames<VM, N>, `${N}.`>;
     }[keyof VariantsOf<E> & string];
 
 /**
@@ -826,7 +843,7 @@ export type EnumCompanion<
   A = Record<never, never>,
 > = {
   [N in keyof VariantsOf<E>]: Frame<E, O, VM, N & string>;
-} & EnumPrior<E, M, A> &
+} & EnumPrior<E, Shown<M, HiddenBy<O[number]>>, Shown<A, HiddenBy<O[number]>>> &
   ("seal" extends HiddenBy<O[number]> ? unknown : EnumSeal<E, VM>) & {
     /**
      * Dispatches on the tag. Every variant needs a handler, so adding one to the declaration
@@ -972,10 +989,10 @@ export type VariantSteps<
       ThisType<undefined>,
   ) => EnumBuilder<E, O, VM & { [K in `${N}:assoc`]: Own<G, AssocMembers> }, M, N>;
   /**
-   * Adds `PrivateCreate` or `Unpatchable` to this variant alone. The enum's `option` covers every
+   * Adds `Private` or `Unpatchable` to this variant alone. The enum's `option` covers every
    * variant. See `Val`'s `option`.
    */
-  option: <X extends OptionOn<E, N> = never>(
+  option: <X extends OptionOn<E, N> & Hideable<X, UnhideableOn<E, N>> = never>(
     ...none: NoOption<X>
   ) => EnumBuilder<E, [...O, VariantOption<N, X>], VM, M, N>;
 } & ("members" extends S
@@ -1063,14 +1080,15 @@ export type EnumBuilder<
    * Closes the chain and returns the companion. The builder holds the steps alone: the variants'
    * frames, `seal`, `match` and the members are the companion's.
    */
-  build: Build<EnumMissing<E, VM, M>, EnumCompanion<E, O, VM, M, A>>;
+  build: Build<EnumMissing<E, O, VM, M, A>, EnumCompanion<E, O, VM, M, A>>;
   /**
-   * Adds `PrivateSeal`, `PrivateCreate` or `Unpatchable`. Write it anywhere in the chain, any
-   * number of times. See `Val`'s `option`.
+   * Adds `Private` or `Unpatchable`. Write it anywhere in the chain, any number of times. See
+   * `Val`'s `option`.
    *
-   * It also covers every variant. For one variant, write `.Circle.option<…>()`.
+   * It also covers every variant, except that a member's name in `Private` hides the enum's own
+   * member alone. For one variant, write `.Circle.option<…>()`.
    */
-  option: <X extends EnumOption<E> = never>(
+  option: <X extends EnumOption<E> & Hideable<X, UnhideableOnEnum<E>> = never>(
     ...none: NoOption<X>
   ) => EnumBuilder<E, [...O, X], VM, M, L, D, A>;
 } & ([D] extends [never]
