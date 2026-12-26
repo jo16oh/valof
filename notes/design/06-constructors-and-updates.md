@@ -502,7 +502,7 @@ A seal "seals a payload", so **`seal(the payload of v)` must return `v`**. Gener
 
 | step            | constraint                                                                  | adds     |
 | --------------- | --------------------------------------------------------------------------- | -------- |
-| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, seal: () => V) => unknown`)           | `seal`   |
+| `implSeal(f)`   | `f: SealImpl<V>` (`(value: SeedOf<V>, sealed: () => V) => unknown`)         | `seal`   |
 | `implCreate(f)` | `f: (...args: never[]) => SourceOf<V>`. Any parameters, returns the payload | `create` |
 
 1. **The error appears where the mistake is.** A constructor with several parameters is rejected **when `implSeal` registers it**. Before, the error appeared ten lines below, at `Point.patch(...)`. The branch that explained "write your own patch" became unnecessary and was removed
@@ -537,24 +537,26 @@ not touch would lose their identity.
 
 ### The default seal takes no argument, 2026-12-25 (user)
 
-The default seal that `.implSeal` passes used to take a payload. Now `seal()` brands and copies the payload that the custom seal received:
+The default seal that `.implSeal` passes used to take a payload. Now `sealed()` brands and copies the payload that the custom seal received:
 
 ```ts
-.implSeal((text, seal) => (text.includes("@") ? seal() : undefined))
+.implSeal((text, sealed) => (text.includes("@") ? sealed() : undefined))
 ```
 
 - **The reason.** A seal checks what it received and brands it unchanged (above). The default seal has no parameter for another value, so the API follows that convention
+- **The parameter is named `sealed`** (user, 2026-12-26). It takes no argument, while the `seal` of a companion takes one, so one name for both was confusing. `seal(value)` is an action on a value, and `sealed()` is its result.
+  **Rejected:** `brand`, which does not say that the value is immutable (user), and `takeSealed`, which is long and reads as removing the value from somewhere
 - **It closes a hole in every Val.** `seal({ ...user, name: "" })` was accepted, so a seal could brand a value that no check had read
 - **It protects a Val held inside the payload.** TypeScript assigns a `Record<string, V>` to a record keyed by a Val, so a record's seal could brand keys that the key's own seal never received (§3 "Rejected: mark the payload of a record")
 - **Building another record is not the seal's work** (user). An `.implAssoc` member calls `fromEntries`
 - **Only the seal that `.implSeal` receives changes.** The companion's `seal`, and the one that `impl`, `implTrait` and `implAssoc` receive, build a new value, so they take a payload
 - **The development check for a payload changed during the seal compares the received payload alone.** It used to compare the passed one too. It still compares before the copy, so that `nocopy` does not freeze a changed payload, and after it, because a getter can return another value during the copy
-- **Under `.implCreate.noseal`, development no longer compares a passed payload with the one `create` returned.** It throws where the seal does not call `seal()`, or where the payload changes while the seal runs
+- **Under `.implCreate.noseal`, development no longer compares a passed payload with the one `create` returned.** It throws where the seal does not call `sealed()`, or where the payload changes while the seal runs
 
 **The types accept two seals that pass an argument** (user: outside what Valof guarantees, so nothing is done about them):
 
-- `parse(value).map(seal)`. A function with no parameters is assignable to a callback that receives an argument
-- `(text: string, seal: (text: string) => Email) => seal(text)`, where the author annotates `seal` with a parameter
+- `parse(value).map(sealed)`. A function with no parameters is assignable to a callback that receives an argument
+- `(text: string, sealed: (text: string) => Email) => sealed(text)`, where the author annotates `sealed` with a parameter
 
 In both, the default seal brands the payload that the custom seal received, and ignores the argument.
 
@@ -588,7 +590,7 @@ the companion's `seal` takes the payload. So do `seal.nocopy`, an enum's `seal`,
 - **Arrays are not carried** (type-hunt). TypeScript can treat a deeply nested array from a generic alias, such as `List<List<List<List<List<T>>>>>`, as identical to the arrays inside it, so an optional key that the payload's element lacks passed
 - **Rejected: build the comparison as an object type and compare it with a type that references itself.** TypeScript handles the recursion there, but it accepted an undeclared key seven levels deep, and `check-dist --compat` failed
 - **What passes:** no annotation, `SeedOf<V>`, an interface with the same fields, and `any`
-- **A generic helper takes the payload too,** as `<V>(input: O, seal: () => V) => …`. One whose parameter is `Record<string, unknown>` can be called inside the seal
+- **A generic helper takes the payload too,** as `<V>(input: O, sealed: () => V) => …`. One whose parameter is `Record<string, unknown>` can be called inside the seal
 - **The development check for a payload changed during the seal keeps its fallback** for an input it cannot copy. A class instance, a cyclic object whose cycle is under a key the type leaves out, and an object with a getter that throws under such a key all fit the payload's type, and reach the custom seal
 
 **Rejected: accept a wider annotation, with the companion's `seal` taking the payload.** The first version did. A direct call could then hide a value under a key the payload lacks (type-hunt):
@@ -614,7 +616,7 @@ A parameter with `nick?: never` had the same hole. Before the change, the wide t
 
 **What we lost.**
 
-- A seal that narrows, `(s: string, seal) => (isHex(s) ? seal() : undefined)`, and one that reads part of the payload, as `(u: { id: string }) => …`, are rejected. Remove the annotation
+- A seal that narrows, `(s: string, sealed) => (isHex(s) ? sealed() : undefined)`, and one that reads part of the payload, as `(u: { id: string }) => …`, are rejected. Remove the annotation
 - The companion's `seal` no longer takes a `string` or a `Record<string, unknown>`, and `fromEntries` no longer takes untyped entries, which reverses a decision of 2026-11-18 (§3.5). An `.implAssoc` member replaces both
 
 Cost: core 14,369 → 14,532, enum 63,126 → 63,401 instantiations, `index.d.ts` 153.29 → 150.07 kB. The core budget goes from 14,370 to 14,540, and the `index.d.ts` budget from 154 to 151 kB. No bundle changes.
@@ -751,7 +753,7 @@ This helper seals the schema's output. Since 2026-12-24 its parameter has to be 
 parameter list `A` and the return `R` are type arguments of their own, so TypeScript infers `V` at the call:
 
 ```ts
-implSeal: <A extends readonly unknown[] = [value: SeedOf<V>, seal: () => V], R = unknown>(
+implSeal: <A extends readonly unknown[] = [value: SeedOf<V>, sealed: () => V], R = unknown>(
   seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
 ) => CompanionBuilder<V, N, (...args: A) => R, …>;
 ```
@@ -788,14 +790,14 @@ check misses `(x: unknown, seal) => …`.
 `NoInfer` is for the type cost. Without it, inference gives the same types, and enum grows to 72,720 instantiations.
 
 **`Phantom`, `RecordOf`, `TraitPhantom` and `EnumPhantom` are exported from `valof/internal/*`** (type-hunt). For a helper generic in the Val on its outer call,
-`<V, O>() => (input: O, seal: () => V) => …`, TypeScript infers `V` without its alias. Before the export, a user's `.d.ts`
+`<V, O>() => (input: O, sealed: () => V) => …`, TypeScript infers `V` without its alias. Before the export, a user's `.d.ts`
 wrote the Val as `any`. `RecordOf` is the same case for a `Val.Record`, `TraitPhantom` for a Val with a trait, and `EnumPhantom` for a variant. The compat fixture
 `declarations.ts` has this helper for all four.
 
 **What we lost** (type-hunt):
 
 - A union of two seals with unrelated returns, `implSeal(strict ? f : g)`, is rejected, because `R` is inferred from one of
-  them. `(u, seal) => (strict ? f : g)(u, seal)` passes
+  them. `(u, sealed) => (strict ? f : g)(u, sealed)` passes
 - In such a union, where one seal's return is typed `object`, an async seal beside it is accepted
 - Where the seal is written as a type guard, the companion's `seal` returns `boolean`, not the type predicate
 
@@ -980,7 +982,7 @@ Deep patch (§6.2) makes this finer-grained. Only the nodes on the path the patc
 Creating a value inside a custom seal used to require writing `Val.of<Age>(n)` with its type argument. Passing the default seal (brand + copy, which is `Val.of` bound to the type and, since 2026-12-25, to the payload) as the second argument removes it.
 
 ```ts
-.implSeal((n, seal) => (n >= 0 ? ok(seal()) : err("negative")))
+.implSeal((n, sealed) => (n >= 0 ? ok(sealed()) : err("negative")))
 ```
 
 This mirrors how `equals` passes `deepEquals`. What it receives is **the default** seal, not itself, so there is no recursion. A seal written with one parameter is registered as is. The public `seal` takes the payload alone (§6.7, 2026-12-24).

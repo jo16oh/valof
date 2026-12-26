@@ -22,14 +22,16 @@ declare function err(message: string): Result<never>;
 type Age = Val<"Age", number>;
 
 const Age = Val.companion<Age>()
-  .implSeal((value, seal): Result<Age> =>
-    value >= 0 && Number.isInteger(value) ? ok(seal()) : err("age must be a non-negative integer"),
+  .implSeal((value, sealed): Result<Age> =>
+    value >= 0 && Number.isInteger(value)
+      ? ok(sealed())
+      : err("age must be a non-negative integer"),
   )
   .build();
 ```
 
-The custom seal receives the default seal as its second argument. `seal()` brands and copies the
-payload that the custom seal received.
+The custom seal receives the default seal as its second argument, `sealed`. `sealed()` brands and
+copies the payload that the custom seal received.
 
 `Age.seal.nocopy(value)` runs the same validation as `Age.seal`, but does not copy the payload. It
 carries the caller contract described in [Immutability](immutability.md#avoid-a-copy-with-nocopy).
@@ -47,10 +49,10 @@ import { Val } from "valof";
 const UserSchema = type({ name: "string", age: "number.integer >= 0" });
 type User = Val<"User", typeof UserSchema.infer>;
 const User = Val.companion<User>()
-  .implSeal((user, seal) => {
+  .implSeal((user, sealed) => {
     const result = UserSchema["~standard"].validate(user);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ?? seal();
+    return result.issues ?? sealed();
   })
   .build();
 
@@ -107,7 +109,7 @@ declare const input: string;
 type SessionId = Val<"SessionId", string>;
 
 const SessionId = Val.companion<SessionId>()
-  .implSeal((text, seal): SessionId | undefined => (UUID.test(text) ? seal() : undefined))
+  .implSeal((text, sealed): SessionId | undefined => (UUID.test(text) ? sealed() : undefined))
   .implCreate.noseal(() => crypto.randomUUID())
   .build();
 
@@ -137,8 +139,10 @@ declare const yens: readonly Yen[];
 type Yen = Val<"Yen", number>;
 
 const Yen = Val.companion<Yen>()
-  .implSeal((yen, seal): Result<Yen> =>
-    Number.isSafeInteger(yen) && yen >= 0 ? ok(seal()) : err("must be a non-negative safe integer"),
+  .implSeal((yen, sealed): Result<Yen> =>
+    Number.isSafeInteger(yen) && yen >= 0
+      ? ok(sealed())
+      : err("must be a non-negative safe integer"),
   )
   .implAssoc(({ seal }) => ({
     parse: (text: string): Result<Yen> =>
@@ -174,8 +178,8 @@ type Email = Val<"Email", string>;
 const normalize = (text: string) => text.trim().toLowerCase();
 
 const Email = Val.companion<Email>()
-  .implSeal((value, seal): Result<Email> =>
-    value === normalize(value) ? ok(seal()) : err("email must be trimmed and lowercase"),
+  .implSeal((value, sealed): Result<Email> =>
+    value === normalize(value) ? ok(sealed()) : err("email must be trimmed and lowercase"),
   )
   .implAssoc(({ seal }) => ({
     fromText: (text: string): Result<Email> => seal(normalize(text)),
@@ -262,8 +266,8 @@ declare const interval: Interval;
 type Interval = Val<"Interval", { min: number; max: number }>;
 
 const Interval = Val.companion<Interval>()
-  .implSeal((interval, seal): Result<Interval> =>
-    interval.min <= interval.max ? ok(seal()) : err("min must not exceed max"),
+  .implSeal((interval, sealed): Result<Interval> =>
+    interval.min <= interval.max ? ok(sealed()) : err("min must not exceed max"),
   )
   .implCreate((size: number) => ({ min: 0, max: size }))
   .implAssoc(({ seal }) => ({

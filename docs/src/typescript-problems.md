@@ -115,7 +115,7 @@ import { Val } from "valof";
 // ---cut---
 type Age = Val<"Age", number>;
 const Age = Val.companion<Age>()
-  .implSeal((value, seal) => (value >= 0 ? seal() : new Error("age must not be negative")))
+  .implSeal((value, sealed) => (value >= 0 ? sealed() : new Error("age must not be negative")))
   .build();
 
 const age = Age.seal(30); // Age | Error

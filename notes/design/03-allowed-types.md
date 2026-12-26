@@ -93,7 +93,7 @@ a field, in an enum's variants and shared fields, and in a trait's shape, with "
 - **A key every object has is not a tag.** `string & Object` and `string & { constructor: Function }` fit a plain `string`
 - **`string & {}` is a `string`.** It holds no key beyond those of `string`, and it keeps an editor offering the literals of
   `"a" | (string & {})`. At the root, `Allowed` checked the methods of such a type as fields. It now accepts any primitive that `Validate` accepts
-- **A validator that reads tags from a type, as typia does, checks the tagged type in the seal.** The payload holds the plain type: `.implSeal((user, seal) => (typia.is<UserInput>(user) ? seal() : undefined))`
+- **A validator that reads tags from a type, as typia does, checks the tagged type in the seal.** The payload holds the plain type: `.implSeal((user, sealed) => (typia.is<UserInput>(user) ? sealed() : undefined))`
 - **Rejected: export a type that strips the tags** (user, 2026-12-22). Only typia's users need it, and each can write it
 - **The check runs only where the type includes a primitive.** Run on every value, it added 157 instantiations to core, not 23
 - **`Tagged` splits its two checks into separate aliases.** In the branch of `T extends object`, a check of `T` against a primitive reads `string & object`, which is `never`

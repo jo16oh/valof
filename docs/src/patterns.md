@@ -66,10 +66,10 @@ declare function ok<T>(value: T): Result<T, never>;
 declare function err<E>(error: E): Result<never, E>;
 // ---cut---
 function bySchema(schema: StandardSchemaV1) {
-  return <T, V>(payload: T, seal: () => V): Result<V, readonly StandardSchemaV1.Issue[]> => {
+  return <T, V>(payload: T, sealed: () => V): Result<V, readonly StandardSchemaV1.Issue[]> => {
     const result = schema["~standard"].validate(payload);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(seal());
+    return result.issues ? err(result.issues) : ok(sealed());
   };
 }
 
@@ -211,7 +211,7 @@ import { Val } from "valof";
 
 type Email = Val<"Email", string>;
 const Email = Val.companion<Email>()
-  .implSeal((text, seal) => (text.includes("@") ? seal() : undefined))
+  .implSeal((text, sealed) => (text.includes("@") ? sealed() : undefined))
   .build();
 // ---cut---
 type Scores = Val.Record<"Scores", Email, number>;
