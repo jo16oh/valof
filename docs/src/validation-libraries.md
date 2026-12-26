@@ -78,7 +78,7 @@ const MoneySchema = type({ yen: "number" }).pipe(
 );
 const ItemSchema = type({ name: "string", price: MoneySchema });
 
-type Item = Val<"Item", { name: string; price: Money }>;
+type Item = Val<"Item", typeof ItemSchema.infer>;
 const Item = Val.companion<Item>().use(schema(ItemSchema)).build();
 
 Item.fromRaw({ name: "apple", price: { yen: 120 } }); // { value: … }
@@ -98,7 +98,6 @@ type Email = Val<"Email", string>;
 const Email = Val.companion<Email>()
   .implSeal((text, sealed) => (text.includes("@") ? sealed() : undefined))
   .build();
-type Scores = Val.Record<"Scores", { [email: Email]: number }>;
 // ---cut---
 const ScoresSchema = type("Record<string, number>").pipe((scores, ctx) => {
   const sealed: Record<Email, number> = {};
@@ -109,6 +108,7 @@ const ScoresSchema = type("Record<string, number>").pipe((scores, ctx) => {
   }
   return sealed;
 });
+type Scores = Val.Record<"Scores", typeof ScoresSchema.infer>;
 const Scores = Val.Record.companion<Scores>().use(schema(ScoresSchema)).build();
 
 Scores.fromRaw({ "alice@example.com": 1 }); // { value: … }

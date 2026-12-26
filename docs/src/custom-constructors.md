@@ -183,8 +183,8 @@ Email.seal(" Alice@Example.com "); // Err("email must be trimmed and lowercase")
 Equivalent inputs then give the same payload, so structural [`equals`](utilities.md#equals) matches
 what equality means in your domain.
 
-Where a schema normalizes, the [`schema`](validation-libraries.md) plugin's `fromRaw` takes the
-schema's input and brands its output without passing it to the seal again.
+The [`schema`](validation-libraries.md) plugin adds `fromRaw`, which takes the schema's input and
+brands its output without passing it to the seal again.
 
 ## Restrict the companion with options
 
