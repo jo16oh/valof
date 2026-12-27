@@ -27,12 +27,12 @@
 | `.option<O>()`              | adds the [options](#val-companion-options) `O`                |
 | `.build()`                  | ends the chain, and returns the companion                     |
 
-Write `option` first, then `implSeal`, then `implCreate`. `impl`, `implTrait` and `implAssoc` come
-next, in any order. `implSeal` and `implCreate` are written once, `implTrait` once per trait, and
-`option`, `impl` and `implAssoc` any number of times. `use` can be written anywhere in the chain, as
-long as the steps the plugin calls, other than `option`, fit this order. `option` cannot follow a
-plugin that calls one of the other steps. A plugin that adds `Unpatchable` comes before `impl`,
-`implTrait` and `implAssoc`.
+`option` comes first, then `implSeal`, then `implCreate`. `impl`, `implTrait` and `implAssoc` come
+next, in any order. `option`, `implSeal` and `implCreate` are written at most once, `implTrait` once
+per trait, and `impl` and `implAssoc` any number of times. `use` can be written anywhere in the
+chain, as long as the steps the plugin calls, other than `option`, fit this order. `option` cannot
+follow a plugin that calls one of the other steps. A plugin that adds `Unpatchable` comes before
+`impl`, `implTrait` and `implAssoc`.
 
 The function passed to `impl`, `implTrait` and `implAssoc` receives `seal`, `create`, `patch`, and
 the members that earlier steps registered, a plugin's included. It receives them even where

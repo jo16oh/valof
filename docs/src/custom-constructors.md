@@ -222,7 +222,7 @@ through `seal` or other functions, not `create`. It protects no field, because c
 pass every field to `seal`. `Private` can also hide a member registered with `.impl` or
 `.implAssoc`. See [Hide a member](adding-functions.md#hide-a-member).
 
-Write `.option` before `.implSeal` and every other step. It can be written any number of times.
+Write `.option` once, before `.implSeal` and every other step.
 
 The function passed to `.impl`, [`.implTrait`](traits.md#implement-it-on-a-val) and `.implAssoc`
 receives `seal` and `create` even where `Private` removes them, so the companion's own members can
