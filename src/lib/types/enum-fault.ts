@@ -8,31 +8,29 @@ import type {
   VariantKeys,
 } from "../enum.ts";
 import type { AnyTrait, FieldsOf } from "../trait.ts";
-import type { AnyVal, Code, IsOneLiteral, IsRec, IsUnion, Primitive } from "../val.ts";
+import type { Code, IsOneLiteral, IsUnion, Primitive } from "../val.ts";
 import type { kindOf } from "./kind.ts";
 
 // Why an enum's third type argument cannot stand, or `never`. `X` is the argument, `S` the fields
 // every variant holds, `Tr` the enum's traits and `Tg` the tag's name.
-export type SharedFault<X, S, Tr extends AnyTrait, Tg extends string> =
-  Loose<X> extends true
-    ? "the third type argument cannot be `any` or `never`; two `Tag`s intersect to `never`"
-    : isPlain<X> extends true
-      ? SharedRecordFaults<X, S, Tr, Tg>
-      : // A type can be of two kinds at once, and this order picks the message. A Val holding a
-        // primitive extends the primitive too. An enum is a union of Vals, so it extends `AnyVal`.
-        [X] extends [AnyVal]
-        ? "the shared fields cannot be a Val or an enum; write its fields"
-        : [X] extends [Primitive | ReadonlyArray<unknown>]
-          ? "the shared fields must be a record of fields"
-          : IsRec<X> extends true
-            ? "the shared fields cannot be a `Rec`; write its fields"
-            : Contradicting<X> extends true
-              ? Contradiction
-              : SharedRecordFaults<X, S, Tr, Tg>;
+export type SharedFault<X, S, Tr extends AnyTrait, Tg extends string> = [
+  KindFault<X, SharedMessages>,
+] extends [never]
+  ? Contradicting<X> extends true
+    ? Contradiction
+    : SharedRecordFaults<X, S, Tr, Tg>
+  : KindFault<X, SharedMessages>;
 
-// This type and `VariantsFault`, with the fault types it calls, can stay unresolved, as for a union
-// of an object and `` `x${string}` & {} ``. An error then prints their names, so the names are in
-// PascalCase.
+type SharedMessages = {
+  loose: "the third type argument cannot be `any` or `never`; two `Tag`s intersect to `never`";
+  union: "the shared fields cannot be a union";
+  val: "the shared fields cannot be a Val or an enum; write its fields";
+  rec: "the shared fields cannot be a `Rec`; write its fields";
+  notRecord: "the shared fields must be a record of fields";
+};
+
+// The types here are in PascalCase, because an error can print their names. They stay unresolved
+// where the declaration contains a type parameter.
 type SharedRecordFaults<X, S, Tr extends AnyTrait, Tg extends string> =
   | (IsUnion<X> extends true ? "the shared fields cannot be a union" : never)
   | (IsOneLiteral<Tg> extends false ? "the tag's name must be one string literal" : never)
@@ -70,48 +68,63 @@ type VariantsFault<D, Tr extends AnyTrait, Tg extends string, Held extends Prope
       ? never
       : "a trait member cannot take a variant's name");
 
-type PayloadFault<P, Tr extends AnyTrait, Tg extends string, Held extends PropertyKey> =
-  isPlain<P> extends true
-    ? FieldsFault<P, Tr, Tg, Held>
-    : // A type can be of two kinds at once, and this order picks the message.
-      [P] extends [AnyVal]
-      ? "a variant's payload cannot be a Val; write its fields"
-      : IsRec<P> extends true
-        ? "a variant's payload cannot be a `Rec`; write its fields"
-        : Contradicting<P> extends true
-          ? Contradiction
-          : // `string & {}` extends `object` too.
-            [P] extends [Primitive]
-            ? NotRecord
-            : [P] extends [ReadonlyArray<unknown>]
-              ? NotRecord
-              : [P] extends [object]
-                ? FieldsFault<P, Tr, Tg, Held>
-                : NotRecord;
+type PayloadFault<P, Tr extends AnyTrait, Tg extends string, Held extends PropertyKey> = [
+  KindFault<P, PayloadMessages>,
+] extends [never]
+  ? FieldsFault<P, Tr, Tg, Held>
+  : KindFault<P, PayloadMessages>;
 
-type NotRecord = "a variant's payload must be a record of fields";
+type PayloadMessages = {
+  loose: "a variant's payload cannot be `any` or `never`; write its fields";
+  union: "a variant's payload must be a record of fields";
+  val: "a variant's payload cannot be a Val; write its fields";
+  rec: "a variant's payload cannot be a `Rec`; write its fields";
+  notRecord: "a variant's payload must be a record of fields";
+};
 
-type FieldsFault<
-  P,
-  Tr extends AnyTrait,
-  Tg extends string,
-  Held extends PropertyKey,
-> = string extends keyof P
-  ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
-  : IsOneLiteral<Tg> extends true
-    ? Tg extends keyof FieldsIn<P>
-      ? "the tag cannot take the name of a field the payload holds"
-      : SharedRedeclared<P, Tr, Held>
-    : SharedRedeclared<P, Tr, Held>;
+// The message in `M` for a `T` that is not a record of fields, or `never`. An enum is a union of
+// Vals, so it has one kind, `"val"`.
+type KindFault<T, M extends Messages> =
+  IsUnion<kindOf<T>> extends true ? M["union"] : ByKind<T, M>[kindOf<T>];
 
-// `true` for an object that declares no trait. `kindOf` compares a trait with `AnyTrait`, which
-// computes the trait's verdict, so `TraitsIn` looks for a trait first. Without that, a declaration
-// whose trait is already circular gets different errors.
-type isPlain<P> = [TraitsIn<P>] extends [never]
-  ? [kindOf<P>] extends ["object"]
-    ? true
-    : false
-  : false;
+type Messages = Record<"loose" | "union" | "val" | "rec" | "notRecord", string>;
+
+type ByKind<T, M extends Messages> = {
+  any: M["loose"];
+  never: M["loose"];
+  val: M["val"];
+  rec: M["rec"];
+  primitive: M["notRecord"];
+  tagged: M["notRecord"];
+  array: M["notRecord"];
+  unknown: M["notRecord"];
+  other: M["notRecord"];
+  object: never;
+  // The payload rules miss the `string` in `string & Named`, and the array in
+  // `string[] & RecordOf<string, number>`.
+  trait: PrimitiveOrArray<T, M>;
+  collection: PrimitiveOrArray<T, M>;
+  // The payload rules report these.
+  impl: never;
+  function: never;
+  invalid: never;
+  refused: never;
+};
+
+type PrimitiveOrArray<T, M extends Messages> = [T] extends [Primitive | ReadonlyArray<unknown>]
+  ? M["notRecord"]
+  : never;
+
+type FieldsFault<P, Tr extends AnyTrait, Tg extends string, Held extends PropertyKey> =
+  Contradicting<P> extends true
+    ? Contradiction
+    : string extends keyof P
+      ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
+      : IsOneLiteral<Tg> extends true
+        ? Tg extends keyof FieldsIn<P>
+          ? "the tag cannot take the name of a field the payload holds"
+          : SharedRedeclared<P, Tr, Held>
+        : SharedRedeclared<P, Tr, Held>;
 
 type Contradiction = "the traits' shapes contradict each other; no payload holds them all";
 
