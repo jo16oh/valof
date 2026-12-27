@@ -67,3 +67,13 @@ export const read = [
   Shape.Circle.diameter,
   Shape.Square.perimeter,
 ];
+
+type Twice = Val<"Twice", string>;
+export const Twice = Val.companion<Twice>()
+  .impl(() => ({ first: (t) => t }))
+  .impl(() => {
+    const suffix = "!";
+    return { second: (t) => t + suffix };
+  })
+  .build();
+export const readTwice = [Twice.first, Twice.second];

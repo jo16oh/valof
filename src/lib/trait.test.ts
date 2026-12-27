@@ -1202,9 +1202,18 @@ describe("building", () => {
       Trait.companion<Named>().impl(() => part);
     });
 
-    test("is written once", () => {
-      const once = Trait.companion<Greetable>().impl(() => ({ greet: (g) => `Hi, ${g.name}` }));
-      expectTypeOf(once).not.toHaveProperty("impl");
+    test("is written any number of times, each member once", () => {
+      const greets = Trait.companion<Greetable>().impl(() => ({ greet: (g) => `Hi, ${g.name}` }));
+      const Both = greets.impl(() => ({ shout: (g) => g.name.toUpperCase() })).build();
+      type Plain = Val<"TwiceImplemented", Record<never, never>, Greetable>;
+      const Plain = Val.companion<Plain>()
+        .implTrait(Both, () => ({ toWire: (p, sep) => `plain${sep}${p.name}` }))
+        .build();
+      const plain = Plain.seal({ name: "alice" });
+
+      expect([Plain.greet(plain), Plain.shout(plain)]).toEqual(["Hi, alice", "ALICE"]);
+      // @ts-expect-error this name is already taken
+      greets.impl(() => ({ greet: (g: Impl<Greetable>) => g.name }));
     });
 
     test("a member calling a final names the companion and annotates its return", () => {

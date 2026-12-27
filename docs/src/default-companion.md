@@ -5,7 +5,7 @@
 
 The steps between `Val.companion` and `.build()` replace `seal` or add functions to the companion.
 Write `.implSeal` first, then `.implCreate`. `.impl`, `.implTrait` and `.implAssoc` come next, in
-any order. `.impl` may appear only once.
+any order.
 
 - [Adding Functions to the Companion](adding-functions.md) covers `.impl` and `.implAssoc`.
 - [Custom Constructors and Invariants](custom-constructors.md) covers `.implSeal` and `.implCreate`.
