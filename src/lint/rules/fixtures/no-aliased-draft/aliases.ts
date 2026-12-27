@@ -23,3 +23,22 @@ Order.patch(order, function (d) {
 Order.patch((d) => {
   audit(d);
 })(order);
+Order.patch(order, (d) => {
+  function log(n: number) {
+    audit({ n, d });
+  }
+  log(1);
+});
+Order.patch(order, (d) => {
+  function log({ d: n } = { d: 1 }, o: object = d) {
+    audit({ n, o, d });
+  }
+  log();
+});
+Order.patch(order, (d) => {
+  {
+    function d() {}
+    d();
+  }
+  audit(d);
+});
