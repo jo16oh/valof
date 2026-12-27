@@ -1187,22 +1187,33 @@
   - Done: `mismatched`, `ShapeFault` (a trait's shape), and `SharedFault` and `VariantFault` (an enum's shared fields and variants). Next: `DeepReadonly`, `Opened` and `Erased`, with
     `Thawed` from `schema.ts` and `DeepReadonlyRequirement` from `plugin.ts`
   - **`DeclarableShape`, `DeclarableVariants` and `DeclarableShared` stay beside `Trait` and `Enum`,** because each serves one signature
-  - **A type in `enum-fault.ts` or `shape-fault.ts` that an error can print has a PascalCase name,** as `VariantsFault` and `ShapeFault` do. Such a type stays unresolved for some unions (see the item on
-    `` `x${string}` & {} `` below) and where the declaration contains a type parameter, and TypeScript prints its name
+  - **A type in `enum-fault.ts` or `shape-fault.ts` that an error can print has a PascalCase name,** as `VariantsFault` and `ShapeFault` do. Such a type stays unresolved
+    where the declaration contains a type parameter, and TypeScript prints its name
 
 - [ ] **`kindOf` in the declaration checks (2026-12-27).** `ShapeFault` returns the message for a trait's shape. `DeclarableShape` and the trait's verdict both
       read it, so each message is written once. `SharedFault` and `VariantFault` return the messages for an enum's shared fields and variants
-  - **`kindOf` accepts an object, and in a trait's shape a primitive too. The conditionals that were there before check every other type, in the same order.** A type can be of two kinds at once, and the order picks the
-    message. A Val that declares a trait extends the trait's `Impl` too, so as a shape it is reported as an `Impl`. `kindOf` gives only one kind, `"val"`
-  - **Rejected: one message per kind.** `Money & Named`, `Rec<Money> & Money` and `string[] | List`, with `List` a Val holding an array, would get a different message
-  - **In an enum, `kindOf` is only a shortcut. Open: whether to keep it.** Without it, every type gets the same message. The enum fixture takes 8 more instantiations,
-    and `index.d.ts` is 0.26 kB smaller. In `ShapeFault`, `kindOf` also detects `any` and `never`
-  - **An enum's check looks for a trait before it reads `kindOf`.** `kindOf` compares a type with `AnyTrait`, which computes the trait's verdict. `TraitsIn`
-    compares with `LooseTrait`, which does not. With `kindOf` first, declarations that already failed with TS2615 got different errors
+  - **In an enum, the kind decides the message, through one table, `ByKind` (user).** A kind that the table lacks is a type error. The shared fields and the
+    variants pass their own messages to it. A union of several kinds gets one message, "the shared fields cannot be a union" or "a variant's payload must be a record of fields"
+    - **Withdrawn: `kindOf` as a shortcut for a plain object, with the conditionals that were there before for every other type.** It kept every message, but the
+      conditionals alone gave the same result, so `kindOf` decided nothing
+    - **For a trait and a collection, the table also tests for a primitive or an array.** `string & Named` is a `"trait"`. Without the test, it passed the enum's own check as the shared fields, and `string[] & RecordOf<string, number>` was accepted as a variant's payload (a test audit)
+    - **`kindOf` computes a trait's verdict here,** because it compares the trait with `AnyTrait`. Declarations that already fail with TS2615 get different errors, and no
+      other declaration was found to fail
+  - **In a trait's shape, `kindOf` accepts an object or a primitive, and detects `any` and `never`. The conditionals that were there before check every other type, in the same order.**
+    A Val that declares a trait extends the trait's `Impl` too, so as a shape it is reported as an `Impl`. `kindOf` gives only one kind, `"val"`. Open: whether the kind decides the message here too
+  - **Messages that changed in an enum**
+    - `Rec<Money> & Money` was reported as a Val, and `Rec<string> & string` as the shared fields as not a record of fields. Both are now reported as a `Rec`
+    - Shared fields that are a union of a primitive and an array, as `string | string[]`, got "the shared fields must be a record of fields", and now get "the shared fields cannot be a union"
+    - A variant's payload that is a primitive intersected with contradicting traits was reported for the traits, and now gets "a variant's payload must be a record of fields"
+    - An `Impl` of a trait whose shape is a primitive was reported as not a record of fields, and now gets only the payload rules' message for an `Impl`
+    - A variant's payload that is `any` or `never` was reported as a Val, and now has a message of its own
+    - A union of an object and `` `x${string}` & {} `` was rejected with an unresolved type, and now gets the message for a union
+    - Shared fields that are `unknown` or `undefined` get "the shared fields must be a record of fields"
+    - A union of a trait or an object with another kind, as a variant's payload, gets "a variant's payload must be a record of fields" beside the payload rule's message, or in place of a message about its traits
   - **How it was checked.** The same declarations were compiled against the old and the new library: 1,760 types, each as a trait's shape, a variant's payload and the shared fields.
-    The 23,466 errors have the same lines and codes on TypeScript 5.9, 6.0 and 7.0. The text differs only where TypeScript prints an unresolved type. Another 640
-    declarations that reference themselves, and chains of up to 20 Vals or enums, each holding the next, gave the same errors, apart from the text of unresolved types
-  - **Cost.** core 14,325 unchanged, trait 28,380 → 28,388, enum 65,358 → 65,305, plugin 69,193 → 69,162 instantiations, `index.d.ts` 154.02 → 154.17 kB
+    Both accept and reject the same ones on TypeScript 5.9, 6.0 and 7.0. On TypeScript 7.0, they also agree on 2,456 more declarations that reference
+    themselves, and on about 42,000 combinations of three types. The emitted `.d.ts` files are identical
+  - **Cost.** core 14,325 unchanged, trait 28,380 → 28,388, enum 65,358 → 65,481, plugin 69,193 → 69,237 instantiations, `index.d.ts` 154.02 → 154.83 kB
 
 - [ ] **An enum cannot hold a trait whose member takes an `Impl` of the same trait, where the trait's shape references the enum (2026-12-27, §15.1).**
 
@@ -1220,18 +1231,14 @@
 - [ ] **A `Tag` anywhere but an enum's third type argument is ignored (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: { n: 1 }; B: Tag<"kind"> & { m: 1 } }>`
       is accepted, and the tag of `B` stays `_tag`. `Trait<"T", Tag<"kind">>` and `Val<"V", Tag<"kind"> & { a: 1 }>` are accepted too
 
+- [ ] **A bare `RecordOf<string, number>` is accepted as a variant's payload (2026-12-27, a test audit, §15.2).** So is one intersected with an `Impl`. `valof` does not
+      export `RecordOf`, and `PayloadOf` and `SeedOf` of a `Val.Record` give a plain record, which is rejected
+
 - [ ] **A function type intersected with a trait is ignored in an enum (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: Named & (() => void) }>`, with `Named` a trait, is
       accepted, and so is `Named & (() => void)` as the third type argument. Without the trait, a function type is rejected with "functions are not allowed"
 
 - [ ] **An optional variant is rejected with the wrong message (2026-12-27, type hunt, §15.2).** `Enum<"E", { A?: { n: 1 }; B: { m: 1 } }>` gets "a variant's payload must be a
       record of fields", but the fault is the `?`
-
-- [ ] **A union of an object and `` `x${string}` & {} `` in an enum is rejected with an unresolved type, not a message (2026-12-27, §15.2).** It happens for a
-      variant's payload and for the shared fields. `keyof` of the union stays unresolved, so the checks of the keys do too. With `string & {}` in its place, the
-      message is "not a plain value"
-
-- [ ] **A variant's payload that is `any` or `never` is rejected with "a variant's payload cannot be a Val" (2026-12-27, §15.2).** Both are outside the guarantees
-      (§1), but the message is wrong
 
 - [ ] **`implSeal` rejects every seal with a parameter where a field holds two Vals of one brand, one assignable to the other
       (2026-12-27, a test audit).**
