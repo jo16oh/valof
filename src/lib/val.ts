@@ -1497,8 +1497,9 @@ type PatchMethod<V extends AnyVal, F, O extends Options> = [Patch<SeedOf<V>>] ex
   : {
       /**
        * Runs a recipe on a draft and seals the result, so it returns whatever the seal returns:
-       * `patch` cannot bypass a smart constructor. Returns the value itself where the recipe
-       * changed nothing. The recipe assigns to a {@link Draft} of the payload.
+       * `patch` cannot bypass a smart constructor. Where the recipe changed nothing, it keeps the
+       * original value without copying (still passing it through a custom seal). The recipe assigns
+       * to a {@link Draft} of the payload.
        */
       patch: PatchFn<V, Constructed<V, F>, SeedOf<V>, UnpatchableKeys<O[number]> & keyof SeedOf<V>>;
     };
@@ -1538,9 +1539,15 @@ type FromEntriesMethod<V extends AnyVal, F> = {
 type CollectionMethods<V extends AnyVal, F> =
   Declared<V> extends RecordOf<infer K, infer E>
     ? FromEntriesMethod<V, F> & {
-        /** Sets the value under a key. Returns the record itself where it already holds that value. */
+        /**
+         * Sets the value under a key and seals the result, so it returns whatever the seal returns.
+         * Keeps the original record without copying where it already holds that value.
+         */
         set: Dual<(record: V, key: K, value: DeepReadonly<E, "field">) => Constructed<V, F>, V>;
-        /** Removes a key. Returns the record itself where it lacks the key. */
+        /**
+         * Removes a key and seals the result, so it returns whatever the seal returns. Keeps the
+         * original record without copying where it lacks the key.
+         */
         delete: Dual<(record: V, key: K) => Constructed<V, F>, V>;
         /**
          * Whether the record holds a key. To check a string from outside, call
@@ -1816,8 +1823,9 @@ export type ValBuilder<
     ? {
         /**
          * Implements a trait the type declares. A function passed as the second argument returns the
-         * members the trait leaves open, with their first parameter fixed to the Val as everywhere
-         * else; a trait that leaves none takes no second argument.
+         * members the trait leaves open, and any override of its non-{@link Final} defaults, with
+         * their first parameter fixed to the Val as everywhere else. A trait that leaves no member
+         * open needs no second argument.
          *
          * A member the trait declared {@link Final} is not returned here. It arrives unchanged, and
          * nothing can override it.
@@ -1867,7 +1875,10 @@ type FirstHalf<
   ("implCreate" extends D
     ? unknown
     : {
-        /** Registers a function that creates a payload, as `create`. Any arguments, a payload out. */
+        /**
+         * Registers a function that creates a payload (or entries for a {@link ValRecord}), as
+         * `create`. Any arguments in, a payload or entries out.
+         */
         // The first signature infers the whole function. Its `never[]` parameters let an unannotated
         // parameter take the type of its default. The second is for a function whose type is a type
         // parameter, as in `<F extends (id: string) => SeedOf<User>>(f: F) => ….implCreate(f)`.
