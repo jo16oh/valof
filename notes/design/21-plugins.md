@@ -121,7 +121,7 @@ The types of `create` and `patch` depend on what the plugin is applied to (2026-
 
 ## At run time
 
-A variant's step returns the enum's builder, so a plugin given the variant's builder would continue on the enum. `use` passes a separate builder whose `build` returns what its steps registered, and registers that.
+A variant's step returns the enum's builder, so a plugin given the variant's builder would continue on the enum. `use` passes a separate builder with no `build` method. The builder stores what its steps record under a module-private symbol (2026-12-27; previously a `build` method returned the recorded state), and `use` registers the recorded state.
 
 ## A generic plugin cannot write a field
 
@@ -201,5 +201,5 @@ valof-lint reads a chain as syntax, and does not read what a plugin's steps regi
 ## Cost
 
 - `index.d.ts`: +15 kB for `use`, so its budget went from 132 to 144 kB. The comments on the types a user never writes are `//`, which the declaration drops
-- `Val.companion`: +23 B gzipped, within the budget. A plugin's builder is the companion's own `builder` with another `build`
+- `Val.companion`: +23 B gzipped, within the budget. A plugin's builder was the companion's own `builder` with another `build` (replaced with a module-private symbol on 2026-12-27)
 - `createCompanionPlugin`: +0.6 kB of `index.d.ts` after shorter JSDoc on `use`, `CompanionBuilderState` and `CompanionBuilder`, so its budget went from 152 to 153 kB. `Val.companion`'s bundle does not change

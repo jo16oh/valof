@@ -2449,6 +2449,8 @@ export const register = (
   }
 };
 
+const recorded = Symbol();
+
 /**
  * The steps on a builder, each handing what it registers to `grow`. `registered` is what the steps
  * before it registered. The order of the steps is the type's to enforce.
@@ -2465,8 +2467,8 @@ export const steps = <P>(
     }),
     impl: (fns: Members) => add({ fns }),
     // A variant's step returns the enum's builder, so a plugin takes a builder that only records.
-    use: (plugin: (steps: object) => { build: () => Registered<P> }) =>
-      grow(plugin(builder({ ...registered } as Registered, (all) => all)).build()),
+    use: (plugin: (steps: object) => Record<typeof recorded, Registered<P>>) =>
+      grow(plugin(builder({ ...registered } as Registered, true))[recorded]),
     implTrait: (trait: TraitSide, fns?: Members) => add({ trait, ...(fns && { fns }) }),
     implAssoc: (fns: Members) => add({ fns, loose: true }),
     // An option exists only in the types.
@@ -2475,14 +2477,12 @@ export const steps = <P>(
 };
 
 /**
- * One builder state: what the steps registered so far. A plugin's builder returns it from `build`.
+ * One builder state: what the steps registered so far. Inside a plugin, `record` replaces `build`
+ * with an internal key so a plugin cannot build the companion.
  */
-const builder = (
-  registered: Registered,
-  close: (registered: Registered) => object = attach,
-): object => ({
-  ...steps(registered, (change) => builder({ ...registered, ...change }, close)),
-  build: () => close(registered),
+const builder = (registered: Registered, record?: boolean): Record<PropertyKey, unknown> => ({
+  ...steps(registered, (change) => builder({ ...registered, ...change }, record)),
+  ...(record ? { [recorded]: registered } : { build: () => attach(registered) }),
 });
 
 /**
