@@ -229,16 +229,11 @@ describe("schema's fromRaw", () => {
   test("is hidden by `Private` apart from `seal`", () => {
     const Raw = Val.companion<User>().option<Private<"seal">>().use(schema(Name)).build();
     const Sealed = Val.companion<User>().option<Private<"fromRaw">>().use(schema(Name)).build();
-    const Neither = Val.companion<User>()
-      .use(schema(Name))
-      .option<Private<"seal" | "fromRaw">>()
-      .build();
 
     expectTypeOf(Raw).not.toHaveProperty("seal");
     expect(Raw.fromRaw(PADDED)).toEqual({ value: INPUT });
     expectTypeOf(Sealed).not.toHaveProperty("fromRaw");
     expect(Sealed.seal(INPUT)).toEqual({ value: INPUT });
-    expectTypeOf(Neither).not.toHaveProperty("fromRaw");
   });
 
   test("reaches a later step, inside a plugin and where `Private` hides it", () => {
@@ -579,6 +574,7 @@ describe("schema on a variant", () => {
   });
 
   test("is hidden by `Private`, on the enum or on the variant", () => {
+    const Square = type({ _tag: "'Square'", side: "number" });
     const input = { _tag: "Circle" as const, label: "a" };
     const Raw = Enum.companion<Shape>()
       .option<Private<"seal">>()
@@ -589,19 +585,29 @@ describe("schema on a variant", () => {
       .Circle.use(schema(Circle))
       .build();
     const One = Enum.companion<Shape>()
-      .Circle.use(schema(Circle))
       .Circle.option<Private<"fromRaw">>()
+      .Circle.use(schema(Circle))
       .build();
     const Other = Enum.companion<Shape>()
       .Square.option<Private<"fromRaw">>()
+      .Square.use(schema(Square))
       .Circle.use(schema(Circle))
       .build();
+    const unregistered = Enum.companion<Shape>()
+      .Square.option<Private<"fromRaw">>()
+      .Circle.use(schema(Circle));
+    const unregisteredOnEnum = Enum.companion<Shape>().option<Private<"fromRaw">>();
 
     expect(Raw.Circle.fromRaw(input)).toEqual({ value: input });
     expectTypeOf(Whole.Circle).not.toHaveProperty("fromRaw");
     expectTypeOf(One.Circle).not.toHaveProperty("fromRaw");
+    expectTypeOf(Other.Square).not.toHaveProperty("fromRaw");
     expect(One.Circle.seal(input)).toEqual({ value: input });
     expect(Other.Circle.fromRaw(input)).toEqual({ value: input });
+    // @ts-expect-error `Square` has no `fromRaw`
+    unregistered.build();
+    // @ts-expect-error neither the enum nor any variant has `fromRaw`
+    unregisteredOnEnum.build();
   });
 
   test("cannot be taken by a variant's member", () => {

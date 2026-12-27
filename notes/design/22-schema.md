@@ -47,16 +47,14 @@ The payload must fit the schema's input as it is, because `seal` passes it to th
 - Each member of a union input is checked by itself. Otherwise ``Record<`y-${string}`, number> | Record<`x-${string}`, string>`` would take a record with `` `x-${string}` `` keys and `number` values, with the keys from one member and the values from the other
 - A schema can declare an output type its values do not have. `type({ "[string]": "number" }).pipe((r): Record<Email, number> => r)` needs no `as`, because TypeScript assigns a `Record<string, number>` to a `Record<Email, number>`. `fromRaw` then brands keys that `Email.seal` never checked. Accepted (user, 2026-12-24), because the schema is responsible for its output
 
-## `fromRaw` is registered apart from `implAssoc`'s members
+## `fromRaw` is registered in `assoc`, leaving `implCreate` open
 
-The `raw` key of `Additions` (`src/lib/plugin.ts`) holds the type of `fromRaw`, apart from `assoc`, for two reasons:
+2026-12-27. `SchemaPlugin` puts `FromRaw<I, R>` in `Additions["assoc"]` while setting `steps` to `"implSeal"`, so `implCreate` stays available after `schema`.
 
-- `implAssoc` ends the first half of the chain, and `implCreate` must stay available after `schema`
-- `Private<"fromRaw">` removes `fromRaw`. `fromRaw` builds the Val from outside, so a caller could use it to pass an id of their own. `PrivateSeal` removed it together with `seal` until `Private` replaced it (§6.12, 2026-12-24)
-
-`Pluggable` still checks the name `fromRaw` along with the names of the plugin's members, so on a Val that declares a trait with a member named `fromRaw`, `.use(schema(…))` is a type error.
-
-At run time `fromRaw` is assigned to the companion, because a member that `implAssoc` returns is bound, and loses `nocopy`.
+- **No separate `raw` key in `Additions` (2026-12-27).** Earlier, `Additions` held a `raw` key apart from `assoc`, because `Enum`'s `VariantStep` derived `"members"` from the presence of `${N}:assoc`, and `Private` hardcoded `"fromRaw"`. Tracking `"members"` on a variant through `${N}:closed` lets `Additions["assoc"]` hold `fromRaw` like any other associated member
+- **At run time, `schema` returns `fromRaw` from `.implAssoc(() => ({ fromRaw }))` (2026-12-27).** `createMembers` copies enumerable own properties from each member function onto the wrapped or bound function with `Object.assign`, so `fromRaw.nocopy` is preserved without assigning directly to the companion. Own properties on any `impl` or `implAssoc` member function are copied without inspection, matching `Dual` and `Loose`
+- `Pluggable` checks the name `fromRaw` along with the names of the plugin's members, so on a Val that declares a trait with a member named `fromRaw`, `.use(schema(…))` is a type error
+- `Private<"fromRaw">` removes `fromRaw` like any other registered member. `fromRaw` builds the Val from outside, so a caller could use it to pass an id of their own. `PrivateSeal` removed it together with `seal` until `Private` replaced it (§6.12, 2026-12-24)
 
 ## An enum takes no schema
 
@@ -64,6 +62,6 @@ At run time `fromRaw` is assigned to the companion, because a member that `implA
 
 ## Cost
 
-- `schema` adds 336 B to `Val.companion`, so its budget is 352 B. `equals` is 167 B of it. The first version was 378 B
+- `schema` adds 330 B to `Val.companion` (down from 336 B after removing the direct assignment to the companion, 2026-12-27), so its budget is 352 B. `equals` is 167 B of it. The first version was 378 B. `Object.assign` in `createMembers` took `Val` from 1.28 to 1.29 kB gzipped (budget 1.30 kB)
 - `equals` went from 200 to 167 B. It returns the same results
 - **Rejected: a budget of 256 B.** With the shortest message, and the schema's own result passed to `to`, it is still 327 B

@@ -160,8 +160,8 @@ discriminator.
 ## Build the companion
 
 You build the companion in one chain. [`.tag`](#rename-the-tag) comes first if the enum has a custom
-tag key. Each variant's steps come next, under the variant's name, as in `.Circle.impl(…)`. The
-enum's own steps come after them, and `.build()` ends the chain.
+tag key, and the enum's `.option` comes next. Each variant's steps follow, under the variant's name,
+as in `.Circle.impl(…)`. The enum's other steps come after them, and `.build()` ends the chain.
 
 ```ts
 import { Enum } from "valof";
@@ -188,19 +188,21 @@ Shape.Circle.diameter(Shape.Circle.create({ r: 2 })); // 4
 A variant with no steps keeps the default companion. The builder enforces this order:
 
 1. `.tag` first, if the enum has a custom tag key.
-2. Each variant's steps, grouped per variant and in the
+2. The enum's [`.option`](#restrict-the-companion-with-options).
+3. Each variant's steps, grouped per variant and in the
    [same order as in `Val.companion`](default-companion.md). Once another variant's step follows,
    the chain no longer offers the earlier variant.
-3. The enum's own steps: `.impl`, `.implTrait`, `.implAssoc` and [`.use`](plugins.md), in any order.
-   After the first enum step, the chain no longer offers any variant's steps.
-4. `.build()` at the end.
+4. The enum's own steps: `.impl`, `.implTrait` and `.implAssoc`, in any order. After the first of
+   these, the chain no longer offers any variant's steps.
+5. `.build()` at the end.
+
+[`.use`](plugins.md) can be written anywhere after `.tag`, as long as the plugin's steps fit this
+order. A plugin that only adds `Private` can appear anywhere after `.tag`, while one that adds
+`Unpatchable` to the enum comes before every member, a variant's included.
 
 The function passed to an enum's `.impl`, `.implTrait` or `.implAssoc` receives `seal` and the
 members that earlier enum steps registered. Because it does not receive `match` or the variants, use
 them through the companion and annotate the member's return type.
-
-The enum's [`.option`](#restrict-the-companion-with-options) can be written anywhere after `.tag`,
-and removes no step.
 
 ## Check the payload
 
@@ -302,9 +304,9 @@ On a variant, `Private` removes `create`, `fromRaw` or one of the variant's own 
 its tag.
 
 On the enum, `Private<"seal">` removes `Order.seal` and every variant's `seal`, and
-`Private<"fromRaw">` removes every variant's `fromRaw`. `Private<"create">` removes every variant's
-`create`, including the default ones. On the enum, `Private` with a member's name removes the enum's
-own member, and not a variant's member of the same name.
+`Private<"create">` removes every variant's `create`, including the default ones. `Private` with any
+other name, including `"fromRaw"`, removes that member from the enum and from every variant that
+registers it, except a variant's trait member.
 
 Each variant's default `create` takes every field except the tag, `id` included, so
 `Private<"seal">` alone does not stop callers from choosing an `id`. Remove `create` too, with

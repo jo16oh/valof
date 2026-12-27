@@ -109,14 +109,42 @@ User.patch(user, (u) => {
 });
 ```
 
-In a plugin, `Private` takes `"seal"`, `"create"`, `"fromRaw"` and the members that the plugin
-registered. `.use` rejects a type that lacks a key listed in `Unpatchable`.
+In a plugin, `Private` takes any name the companion can hide, including members registered by the
+chain or another plugin. `.use` rejects a plugin whose `Unpatchable` lists a key the type lacks, or
+whose `Private` lists a name the companion cannot hide. `.build` rejects a name in `Private` that no
+step registered.
+
+Write `.option` before the plugin's other steps. Only the plugin's own steps count for this order,
+so a plugin can add options after another plugin registered the seal:
+
+```ts
+import { CompanionPlugin, Val, type Private } from "valof";
+
+type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
+declare function ok<T>(value: T): Result<T, never>;
+type User = Val<"User", { id: string; name: string }>;
+// ---cut---
+const succeeds = CompanionPlugin.create()((b) => b.implSeal((_value, sealed) => ok(sealed())));
+const hidesSeal = CompanionPlugin.create()((b) => b.option<Private<"seal">>());
+
+const User = Val.companion<User>()
+  .use(succeeds)
+  .use(hidesSeal)
+  .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
+  .build();
+```
+
+A plugin that adds `Unpatchable` comes before the members, because `Unpatchable` cannot restrict the
+`patch` that an earlier step received. `.use` rejects such a plugin after `.impl`, `.implTrait` or
+`.implAssoc`, and after a plugin that calls one of them. On an enum, it also comes before the
+members of every variant.
 
 ## Order the plugins
 
-A plugin's steps follow [the order of the chain](api.md#val-companion-builder). A plugin that calls
-`.implSeal` comes before `.implCreate` and before every member. A companion has one seal. Within a
-plugin, `.use` applies another plugin.
+Apart from `.option`, a plugin's steps follow
+[the order of the chain](api.md#val-companion-builder). A plugin that calls `.implSeal` comes before
+`.implCreate` and before every member. A companion has one seal. Within a plugin, `.use` applies
+another plugin.
 
 ## Choose what the plugin applies to
 
