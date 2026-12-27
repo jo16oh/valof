@@ -1860,7 +1860,7 @@ type FirstHalf<
         ? (
             seal: "write `implSeal` before `implCreate`",
           ) => ValBuilder<V, N, F, O, Record<never, never>, D>
-        : <A extends readonly unknown[] = [value: SeedOf<V>, seal: () => V], R = unknown>(
+        : <A extends readonly unknown[] = [value: SeedOf<V>, sealed: () => V], R = unknown>(
             seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
           ) => ValBuilder<V, N, (...args: A) => R, O, Record<never, never>, D | "implSeal">;
     }) &

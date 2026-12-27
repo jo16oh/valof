@@ -280,13 +280,13 @@ describe("use with a schema that does not fit", () => {
     // @ts-expect-error -- a seal is synchronous
     Val.companion<User>().use(schema(Name, async (result) => result));
     Val.companion<User>()
-      .implSeal((_payload, seal) => seal())
+      .implSeal((_payload, sealed) => sealed())
       // @ts-expect-error -- the seal is taken
       .use(schema(Name));
     Val.companion<User>()
       .use(schema(Name))
       // @ts-expect-error -- the seal is taken
-      .implSeal((_payload, seal) => seal());
+      .implSeal((_payload, sealed) => sealed());
     Val.companion<User>()
       .implCreate(() => INPUT)
       // @ts-expect-error -- `use` goes before `implCreate`
@@ -540,7 +540,7 @@ describe("schema on a variant", () => {
 
   test("rejects `use` once the variant's seal or `create` is registered", () => {
     Enum.companion<Shape>()
-      .Circle.implSeal((_payload, seal) => seal())
+      .Circle.implSeal((_payload, sealed) => sealed())
       // @ts-expect-error -- the seal is taken
       .Circle.use(schema(Circle));
     Enum.companion<Shape>()

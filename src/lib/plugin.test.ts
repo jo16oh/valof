@@ -30,7 +30,7 @@ type Scores = Val.Record<"PluginScores", { [key: string]: number }>;
 
 /** Registers a seal that returns a result. */
 const result = <S extends CompanionBuilderState>(b: CompanionBuilder<S>) =>
-  b.implSeal((_value, seal): Ok<S["sealed"]> => ok(seal()));
+  b.implSeal((_value, sealed): Ok<S["sealed"]> => ok(sealed()));
 
 /** Adds one member that takes the Val, and one that calls the seal. */
 const named = <
@@ -68,7 +68,7 @@ describe("a Val's `use`", () => {
 
   test("a plugin receives what the steps before it registered", () => {
     const User = Val.companion<User>()
-      .implSeal((value, seal) => (value.name === "" ? undefined : ok(seal())))
+      .implSeal((value, sealed) => (value.name === "" ? undefined : ok(sealed())))
       .implCreate((name: string) => ({ id: "new", name }))
       .use((b) =>
         b.implAssoc(({ seal, create }) => ({
@@ -274,7 +274,7 @@ describe("a plugin's `option`", () => {
     const tidied = CompanionPlugin.create<{ readonly name: string }>()((b) =>
       b
         .option<Private<"seal" | "initial">>()
-        .implSeal((_value, seal) => ok(seal()))
+        .implSeal((_value, sealed) => ok(sealed()))
         .impl(() => ({ initial: (self) => self.name.slice(0, 1) }))
         .impl(({ initial }) => ({ badge: (self) => `${initial(self)}.` })),
     );
@@ -363,12 +363,12 @@ describe("a plugin's `option`", () => {
 
     u.use(hidesVal)
       .option<Unpatchable<"id">>()
-      .implSeal((_u, seal) => seal());
+      .implSeal((_u, sealed) => sealed());
     expectTypeOf(u.use(hidesVal).option<Unpatchable<"id">>().option).toEqualTypeOf<Late>();
 
     b.use(hidesEnum)
       .option<Unpatchable<"r">>()
-      .Circle.implSeal((_c, seal) => seal());
+      .Circle.implSeal((_c, sealed) => sealed());
     expectTypeOf(b.use(hidesEnum).option<Unpatchable<"r">>().option).toEqualTypeOf<Late>();
     expectTypeOf(
       b.Circle.impl(() => ({ size: (c) => c.r })).use(hidesEnum).option,
@@ -427,7 +427,7 @@ describe("a plugin's `option`", () => {
       s.implAssoc(() => ({ one: () => 1 })).use(fixed),
     );
 
-    b.implSeal((_user, seal) => seal())
+    b.implSeal((_user, sealed) => sealed())
       .implCreate(() => ada)
       .use(fixed);
     // `Private` alone changes no `patch`.
@@ -450,7 +450,7 @@ describe("a plugin's `option`", () => {
     b.implAssoc(() => ({ one: () => 1 })).use((s) => s.option<Unpatchable<"r">>());
 
     b.Square.impl(() => ({ size: (s) => s.side })).Circle.use(fixed);
-    b.Circle.implSeal((_c, seal) => seal()).use((s) => s.option<Unpatchable<"r">>());
+    b.Circle.implSeal((_c, sealed) => sealed()).use((s) => s.option<Unpatchable<"r">>());
   });
 
   test("hides `fromRaw`, before and after the plugin that registers it", () => {
@@ -601,7 +601,7 @@ describe("a plugin's `option`", () => {
 describe("a plugin the builder rejects", () => {
   test("a seal after a step that depends on it", () => {
     const builder = Val.companion<User>();
-    const sealed = builder.implSeal((_value, seal) => seal());
+    const sealed = builder.implSeal((_value, sealed) => sealed());
     // @ts-expect-error the seal is registered already
     sealed.use(result);
     const creating = builder.implCreate(() => ada);
@@ -611,7 +611,7 @@ describe("a plugin the builder rejects", () => {
     // @ts-expect-error the members received the default seal
     withMembers.use(result);
     // @ts-expect-error the same, by hand
-    withMembers.implSeal((_value, seal) => seal());
+    withMembers.implSeal((_value, sealed) => sealed());
   });
 
   test("a `create` after the members", () => {
@@ -637,12 +637,12 @@ describe("a plugin the builder rejects", () => {
   test("a seal `implSeal` would reject", () => {
     const builder = Val.companion<User>();
     // @ts-expect-error a seal is synchronous
-    builder.use((b) => b.implSeal(async (_value, seal) => seal()));
+    builder.use((b) => b.implSeal(async (_value, sealed) => sealed()));
     // @ts-expect-error a seal takes the whole payload
-    builder.use((b) => b.implSeal((_value: { other: 1 }, seal) => seal()));
+    builder.use((b) => b.implSeal((_value: { other: 1 }, sealed) => sealed()));
     // @ts-expect-error a variable could hide any value under `note`
-    builder.use((b) => b.implSeal((_value: typeof ada & { note?: string }, seal) => seal()));
-    builder.use((b) => b.implSeal((_value: Readonly<typeof ada>, seal) => seal()));
+    builder.use((b) => b.implSeal((_value: typeof ada & { note?: string }, sealed) => sealed()));
+    builder.use((b) => b.implSeal((_value: Readonly<typeof ada>, sealed) => sealed()));
   });
 
   test("a member `impl` would reject", () => {
@@ -666,7 +666,7 @@ describe("inside a plugin, before the Val is known", () => {
       }));
     const customSeal = <S extends Sealing>(b: CompanionBuilder<S>) =>
       // @ts-expect-error the default seal takes no argument
-      b.implSeal((_value, seal) => seal({}));
+      b.implSeal((_value, sealed) => sealed({}));
     const creates = <S extends Sealing>(b: CompanionBuilder<S>) =>
       // @ts-expect-error `create` returns the payload
       b.implCreate(() => ({}));
@@ -706,7 +706,7 @@ describe("inside a plugin, before the Val is known", () => {
   test("a plugin's seal registers no `create`, which the plugin cannot call", () => {
     const makes = <S extends Sealing>(b: CompanionBuilder<S>) =>
       b
-        .implSeal((_value, seal) => seal())
+        .implSeal((_value, sealed) => sealed())
         // @ts-expect-error a Val has no `create` by default
         .implAssoc(({ create }) => ({ make: () => create.nocopy }));
     expectTypeOf(makes).toBeFunction();
@@ -726,10 +726,10 @@ describe("`CompanionPlugin.create`", () => {
   type Pet = Val<"PluginCreatedPet", { age: number }, Greet>;
   type Being = Enum<"PluginCreatedBeing", { Dog: { age: number }; Cat: { lives: number } }, Greet>;
 
-  const sealing = CompanionPlugin.create()((b) => b.implSeal((_value, seal) => ok(seal())));
+  const sealing = CompanionPlugin.create()((b) => b.implSeal((_value, sealed) => ok(sealed())));
   const nonEmpty = CompanionPlugin.create<{ readonly name: string }>()((b) =>
     b
-      .implSeal((value, seal) => (value.name === "" ? undefined : seal()))
+      .implSeal((value, sealed) => (value.name === "" ? undefined : sealed()))
       .impl(() => ({ initial: (self) => self.name.charAt(0) })),
   );
 
@@ -771,7 +771,7 @@ describe("`CompanionPlugin.create`", () => {
 
   test("requires a primitive", () => {
     const filled = CompanionPlugin.create<string>()((b) =>
-      b.implSeal((value, seal) => (value === "" ? undefined : seal())),
+      b.implSeal((value, sealed) => (value === "" ? undefined : sealed())),
     );
     const Title = Val.companion<Val<"PluginTitle", string>>().use(filled).build();
 
@@ -783,7 +783,7 @@ describe("`CompanionPlugin.create`", () => {
   test("requires a trait, and reads its fields", () => {
     const greets = CompanionPlugin.create<Impl<Greet>>()((b) =>
       b
-        .implSeal((value, seal) => (value.name === "" ? undefined : seal()))
+        .implSeal((value, sealed) => (value.name === "" ? undefined : sealed()))
         .implTrait(Greet, () => ({ greet: (self) => `I am ${self.name}` })),
     );
     const Pet = Val.companion<Pet>().use(greets).build();
@@ -795,7 +795,7 @@ describe("`CompanionPlugin.create`", () => {
 
     type Size = Trait<"PluginSize", string, { size: (self: Self) => number }>;
     const sized = CompanionPlugin.create<Impl<Size>>()((b) =>
-      b.implSeal((value, seal) => (value === "" ? undefined : seal())),
+      b.implSeal((value, sealed) => (value === "" ? undefined : sealed())),
     );
     Val.companion<Val<"PluginWord", string, Size>>().use(sized);
   });
@@ -805,13 +805,13 @@ describe("`CompanionPlugin.create`", () => {
     type Flag = Val<"PluginFlag", boolean>;
     type Big = Val<"PluginBig", bigint>;
     const count = CompanionPlugin.create<Count>()((b) =>
-      b.implSeal((value, seal) => (value > 1 ? undefined : seal())),
+      b.implSeal((value, sealed) => (value > 1 ? undefined : sealed())),
     );
     const flag = CompanionPlugin.create<Flag>()((b) =>
-      b.implSeal((value, seal) => (value === true ? undefined : seal())),
+      b.implSeal((value, sealed) => (value === true ? undefined : sealed())),
     );
     const big = CompanionPlugin.create<Big>()((b) =>
-      b.implSeal((value, seal) => (value === 0n ? undefined : seal())),
+      b.implSeal((value, sealed) => (value === 0n ? undefined : sealed())),
     );
 
     expect(Val.companion<Count>().use(count).build().seal(2)).toBeUndefined();
@@ -830,7 +830,7 @@ describe("`CompanionPlugin.create`", () => {
 
     // Its seal reads the payload's fields, and it applies a plugin that requires one of them.
     const checked = CompanionPlugin.create<User>()((b) =>
-      b.implSeal((value, seal) => (value.id === "" ? undefined : seal())),
+      b.implSeal((value, sealed) => (value.id === "" ? undefined : sealed())),
     );
     CompanionPlugin.create<User>()((b) => b.use(nonEmpty));
     expect(Val.companion<User>().use(checked).build().seal({ id: "", name: "" })).toBeUndefined();
@@ -908,7 +908,7 @@ describe("`CompanionPlugin.create`", () => {
   });
 
   test("applies to every kind by default, and accepts explicit overrides", () => {
-    const every = CompanionPlugin.create()((b) => b.implSeal((_value, seal) => ok(seal())));
+    const every = CompanionPlugin.create()((b) => b.implSeal((_value, sealed) => ok(sealed())));
     const one = CompanionPlugin.create()((b) => b.implAssoc(() => ({ one: () => 1 })));
 
     expectTypeOf(Val.companion<User>().use(every).build().seal).returns.toEqualTypeOf<Ok<User>>();
@@ -1032,10 +1032,10 @@ describe("`CompanionPlugin.create`", () => {
   test("takes an annotation, a parameter around it, and other plugins", () => {
     const annotated = CompanionPlugin.create()(
       <S extends CompanionBuilderState>(b: CompanionBuilder<S>) =>
-        b.implSeal((_value, seal): Ok<S["sealed"]> => ok(seal())),
+        b.implSeal((_value, sealed): Ok<S["sealed"]> => ok(sealed())),
     );
     const converted = <R>(to: (value: unknown) => R) =>
-      CompanionPlugin.create()((b) => b.implSeal((_value, seal) => to(seal())));
+      CompanionPlugin.create()((b) => b.implSeal((_value, sealed) => to(sealed())));
     const both = CompanionPlugin.create<{ readonly name: string }>()((b) =>
       b.use(annotated).use(named),
     );
@@ -1074,7 +1074,7 @@ describe("`CompanionPlugin.create`", () => {
 
   test("two plugins that register the seal do not combine", () => {
     // Returns the Val, because a seal that returns a result fails the check on the seal's return too.
-    const reseal = CompanionPlugin.create()((b) => b.implSeal((_value, seal) => seal()));
+    const reseal = CompanionPlugin.create()((b) => b.implSeal((_value, sealed) => sealed()));
     const standard: Parameters<typeof schema<never, typeof ada, typeof ada>>[0] = {
       "~standard": { version: 1, vendor: "test", validate: (value) => ({ value }) },
     };
@@ -1098,7 +1098,7 @@ describe("`CompanionPlugin.create`", () => {
   test("the function returns the steps", () => {
     // @ts-expect-error it returns nothing
     CompanionPlugin.create()((b) => {
-      b.implSeal((_value, seal) => seal());
+      b.implSeal((_value, sealed) => sealed());
     });
   });
 });
@@ -1134,7 +1134,7 @@ describe("a plugin that writes a field", () => {
     );
     CompanionPlugin.create<Named>()((b) =>
       // @ts-expect-error the default seal takes no argument
-      b.implSeal((value, seal) => seal({ ...value, name: "" })),
+      b.implSeal((value, sealed) => sealed({ ...value, name: "" })),
     );
   });
 
@@ -1190,14 +1190,14 @@ describe("a plugin that writes a field", () => {
 
     CompanionPlugin.create<Deep>()((b) =>
       b
-        .implSeal((value, seal) => {
+        .implSeal((value, sealed) => {
           // @ts-expect-error readPayload is deeply readonly
           value.name = "";
           // @ts-expect-error nested arrays in readPayload are readonly
           value.nested.items.push({ label: "x" });
           // @ts-expect-error array elements in readPayload are deeply readonly
           value.nested.items[0]!.label = "";
-          return seal();
+          return sealed();
         })
         .impl(() => ({
           read: (self, other: Impl<Greet>): [string, Dollar] => {
@@ -1246,7 +1246,7 @@ describe("`CompanionPlugin`", () => {
   test("types a plugin written with `satisfies`", () => {
     const initial = ((b) =>
       b
-        .implSeal((value, seal) => (value.name === "" ? undefined : seal()))
+        .implSeal((value, sealed) => (value.name === "" ? undefined : sealed()))
         .impl(() => ({
           initial: (self) => self.name.charAt(0),
         }))) satisfies CompanionPlugin<{ readonly name: string }>;
@@ -1346,7 +1346,7 @@ describe("an enum's `use`", () => {
     b: CompanionBuilder<S>,
   ) =>
     b
-      .implSeal((_value, seal): Ok<S["sealed"]> => ok(seal()))
+      .implSeal((_value, sealed): Ok<S["sealed"]> => ok(sealed()))
       .impl(() => ({ area: (self) => self.r * self.r * 3 }));
 
   test("on a variant, registers the plugin's steps on that variant alone", () => {
@@ -1373,18 +1373,18 @@ describe("an enum's `use`", () => {
     const builder = Enum.companion<Shape>().Circle.use(sized);
     const sealed = Enum.companion<Shape>().Circle.use(result);
     // @ts-expect-error the plugin registered the seal
-    sealed.Circle.implSeal((_value, seal) => seal());
+    sealed.Circle.implSeal((_value, sealed) => sealed());
     // @ts-expect-error `area` is taken
     builder.Circle.impl(() => ({ area: (circle) => circle.r }));
     // @ts-expect-error a Square has no `r`
     builder.Square.use(sized);
     // @ts-expect-error a seal is synchronous
-    builder.Square.use((b) => b.implSeal(async (_value, seal) => seal()));
+    builder.Square.use((b) => b.implSeal(async (_value, sealed) => sealed()));
   });
 
   test("on the enum, registers members of the union, which receive the enum's `seal`", () => {
     const Shape = Enum.companion<Shape>()
-      .Circle.implSeal((value, seal) => (value.r > 0 ? seal() : undefined))
+      .Circle.implSeal((value, sealed) => (value.r > 0 ? sealed() : undefined))
       .use((b) =>
         b.implAssoc(({ seal }) => ({ round: (r: number) => seal({ _tag: "Circle", r }) })),
       )
@@ -1402,7 +1402,7 @@ describe("an enum's `use`", () => {
   test("on the enum, rejects a plugin that registers a seal or `create`", () => {
     const builder = Enum.companion<Shape>();
     // @ts-expect-error an enum has no seal of its own
-    builder.use((b) => b.implSeal((_value, seal) => seal()));
+    builder.use((b) => b.implSeal((_value, sealed) => sealed()));
     // @ts-expect-error nor a `create`
     builder.use((b) => b.implCreate((r: number) => ({ _tag: "Circle" as const, r })));
     // @ts-expect-error nor one that bypasses the seal
@@ -1486,7 +1486,7 @@ describe("a plugin is checked as the same steps by hand", () => {
 
   test("a variant's `implCreate` follows a plugin that registers its seal", () => {
     const Shape = Enum.companion<Shape>()
-      .Circle.use((b) => b.implSeal((_value, seal) => seal()))
+      .Circle.use((b) => b.implSeal((_value, sealed) => sealed()))
       .Circle.implCreate(() => ({ r: 1 }))
       .build();
 
@@ -1649,15 +1649,15 @@ describe("a Val's steps, by hand and in plugins", () => {
     // @ts-expect-error and before the members
     b.use((s) => s.implAssoc(() => ({ one: () => 1 })).implCreate(() => ada));
     // @ts-expect-error the seal by hand is still there behind a nested plugin
-    b.implSeal((_value, seal) => seal()).use((s) =>
-      s.implSeal((_value, seal) => seal()).use((t) => t.implAssoc(() => ({ one: () => 1 }))),
+    b.implSeal((_value, sealed) => sealed()).use((s) =>
+      s.implSeal((_value, sealed) => sealed()).use((t) => t.implAssoc(() => ({ one: () => 1 }))),
     );
   });
 
   test("a step the plugin took is not offered by the chain", () => {
     const b = Val.companion<User>();
     // @ts-expect-error the plugin registered the seal
-    b.use(result).implSeal((_value, seal) => seal());
+    b.use(result).implSeal((_value, sealed) => sealed());
     // @ts-expect-error the plugin registered `create`
     b.use((s) => s.implCreate(() => ada)).implCreate(() => ada);
     // @ts-expect-error `create` comes before the plugin's members
@@ -1720,7 +1720,7 @@ describe("a Val's steps, by hand and in plugins", () => {
     );
     b.use((s) =>
       s
-        .implSeal((_value, seal) => ok(seal()))
+        .implSeal((_value, sealed) => ok(sealed()))
         .implCreate(() => ada)
         .implAssoc(({ create }) => {
           expectTypeOf(create()).toEqualTypeOf<Ok<User>>();
@@ -1738,13 +1738,13 @@ describe("a Val's steps, by hand and in plugins", () => {
     );
     b.use((s) =>
       s
-        .implSeal((_value, seal) => seal())
+        .implSeal((_value, sealed) => sealed())
         .implAssoc(({ create }) => {
           expectTypeOf(create).toEqualTypeOf<undefined>();
           return {};
         }),
     );
-    b.implSeal((_value, seal) => ok(seal()))
+    b.implSeal((_value, sealed) => ok(sealed()))
       .implCreate.noseal(() => ada)
       .use((s) =>
         s.implAssoc(({ create }) => {
@@ -1947,7 +1947,7 @@ describe("a record's steps in a plugin", () => {
 
   test("a plugin receives the seal and `create` registered by hand", () => {
     const Scores = Val.Record.companion<Scores>()
-      .implSeal((scores, seal) => ("a" in scores ? ok(seal()) : undefined))
+      .implSeal((scores, sealed) => ("a" in scores ? ok(sealed()) : undefined))
       .implCreate((n: number) => [["a", n]] as const)
       .use((s) =>
         s.implAssoc(({ create, fromEntries, set }) => {
@@ -1969,7 +1969,7 @@ describe("a record's steps in a plugin", () => {
   test("a plugin's seal registers no `create`", () => {
     Val.Record.companion<Scores>().use((s) =>
       s
-        .implSeal((_scores, seal) => seal())
+        .implSeal((_scores, sealed) => sealed())
         .implAssoc(({ create }) => {
           expectTypeOf(create).toEqualTypeOf<undefined>();
           return {};
@@ -2009,7 +2009,7 @@ describe("a variant's steps in a plugin", () => {
   test("the order, the names and the payload are checked", () => {
     const { Circle } = Enum.companion<Shape>();
     // @ts-expect-error the seal is registered by hand
-    Circle.implSeal((_value, seal) => seal()).Circle.use(result);
+    Circle.implSeal((_value, sealed) => sealed()).Circle.use(result);
     const created = Circle.implCreate(() => ({ r: 1 }));
     // @ts-expect-error `create` is registered by hand
     created.Circle.use((s) => s.implCreate(() => ({ r: 1 })));
@@ -2046,7 +2046,7 @@ describe("a variant's steps in a plugin", () => {
       .Circle.use((s) =>
         s.use((t) =>
           t
-            .implSeal((_value, seal) => ok(seal()))
+            .implSeal((_value, sealed) => ok(sealed()))
             .implAssoc(({ create }) => ({ unit: () => create({ r: 1 }) })),
         ),
       )
@@ -2090,7 +2090,7 @@ describe("a variant's steps in a plugin", () => {
 
   test("two plugins' members, and a seal by hand", () => {
     const Shape = Enum.companion<Shape>()
-      .Circle.implSeal((circle, seal) => (circle.r > 0 ? ok(seal()) : undefined))
+      .Circle.implSeal((circle, sealed) => (circle.r > 0 ? ok(sealed()) : undefined))
       .Circle.use((s) =>
         s
           .impl(() => ({ a: (c) => c.r }))
@@ -2120,7 +2120,7 @@ describe("an enum's own steps in a plugin", () => {
 
   test("a plugin receives the enum's `seal`, and no `create`", () => {
     const Shape = Enum.companion<Shape>()
-      .Circle.implSeal((circle, seal) => (circle.r > 0 ? ok(seal()) : undefined))
+      .Circle.implSeal((circle, sealed) => (circle.r > 0 ? ok(sealed()) : undefined))
       .use((s) =>
         s.implAssoc(({ seal, create }) => {
           expectTypeOf(create).toEqualTypeOf<undefined>();
@@ -2139,7 +2139,7 @@ describe("an enum's own steps in a plugin", () => {
 
   test("a variant's own seal shows in what `seal` returns", () => {
     Enum.companion<Shape>()
-      .Circle.implSeal((_value, seal) => ok(seal()))
+      .Circle.implSeal((_value, sealed) => ok(sealed()))
       .use((s) =>
         s.implAssoc(({ seal }) => ({
           // @ts-expect-error the seal of `Circle` returns a result
@@ -2175,7 +2175,7 @@ test("inside a generic plugin, a function takes only what the Val's own keys des
     }));
   const afterSeal = <S extends OfVal>(b: CompanionBuilder<S>) =>
     b
-      .implSeal((_value, seal) => seal())
+      .implSeal((_value, sealed) => sealed())
       .implAssoc(({ create }) => ({
         // @ts-expect-error `1` is not known to be the argument
         a: () => create(1),

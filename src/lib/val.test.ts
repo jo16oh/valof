@@ -4602,7 +4602,7 @@ describe("building", () => {
       let created = 0;
       return Val.companion<Account>()
         .option<Unpatchable<"id">>()
-        .implSeal((a, seal) => (a.owner ? seal() : undefined))
+        .implSeal((a, sealed) => (a.owner ? sealed() : undefined))
         .implCreate((f: Fields): SeedOf<Account> => {
           created += 1;
           return { id: `id-${created}`, ...f };
@@ -4702,7 +4702,7 @@ describe("building", () => {
       type Late = Invalid<"write `.option` once, before the steps it restricts">;
 
       expectTypeOf(b.option<Unpatchable<"id">>().option).toEqualTypeOf<Late>();
-      expectTypeOf(b.implSeal((_a, seal) => seal()).option).toEqualTypeOf<Late>();
+      expectTypeOf(b.implSeal((_a, sealed) => sealed()).option).toEqualTypeOf<Late>();
       expectTypeOf(
         b.implCreate(() => ({ id: "", owner: "", note: "" })).option,
       ).toEqualTypeOf<Late>();
@@ -4752,7 +4752,7 @@ describe("building", () => {
     type Account = Val<"SealedAccount", { id: string; owner: string }>;
     const Account = Val.companion<Account>()
       .option<Private<"seal">>()
-      .implSeal((a, seal) => (a.owner ? seal() : undefined))
+      .implSeal((a, sealed) => (a.owner ? sealed() : undefined))
       .implCreate((owner: string) => ({ id: "a1", owner }))
       .build();
 
@@ -4910,7 +4910,7 @@ describe("building", () => {
     test("a step's function still receives a private `seal` and `create`", () => {
       const Held = Val.companion<Account>()
         .option<Private<"seal" | "create">>()
-        .implSeal((a, seal) => (a.owner ? seal() : undefined))
+        .implSeal((a, sealed) => (a.owner ? sealed() : undefined))
         .implCreate((owner: string) => ({ id: "a1", owner }))
         .impl(({ seal, create }) => ({
           reowned: (a, owner: string) => seal({ id: a.id, owner }),

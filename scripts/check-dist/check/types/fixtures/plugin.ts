@@ -13,7 +13,9 @@ import {
 type User = Val<"User", { id: string; name: string; at: number }>;
 type Shape = Enum<"Shape", { Circle: { name: string; r: number }; Rect: { w: number } }>;
 
-const checked = CompanionPlugin.create()((b) => b.implSeal((_value, seal) => ({ value: seal() })));
+const checked = CompanionPlugin.create()((b) =>
+  b.implSeal((_value, sealed) => ({ value: sealed() })),
+);
 
 const named = CompanionPlugin.create<{ name: string }>()(
   <S extends CompanionBuilderState & { val: { readonly name: string }; readonly kind: "val" }>(
