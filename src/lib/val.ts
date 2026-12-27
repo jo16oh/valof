@@ -1684,13 +1684,13 @@ export type PluginSeal<V extends AnyVal, F> = [F] extends [(...args: infer A) =>
 export type Prior<V, M, A> = Duals<M, V> & Looses<A>;
 
 /** The steps a companion has taken. `"members"` stands for every step of the chain's second half. */
-type Taken = "implSeal" | "implCreate" | "members";
+type Taken = "option" | "implSeal" | "implCreate" | "members";
 
-// `option`, or why it is rejected once the steps `D` are taken. Where it could follow a step whose
-// function received `patch`, `Unpatchable` would not restrict that `patch`.
+// `option`, or why it is rejected once the steps `D` are taken, `option` included. Where it could
+// follow a step whose function received `patch`, `Unpatchable` would not restrict that `patch`.
 export type First<D, Step> = [D] extends [never]
   ? Step
-  : Invalid<"write `.option` before the steps it restricts">;
+  : Invalid<"write `.option` once, before the steps it restricts">;
 
 /**
  * What a builder holds where the companion holds its library's names: `.build()` is missing.
@@ -1734,8 +1734,8 @@ export type ValBuilder<
     Companion<V, T, N, F, O, A>
   >;
   /**
-   * Adds `Private` or `Unpatchable`. Write it first, before `implSeal` and before a plugin that
-   * registers something, any number of times.
+   * Adds `Private` or `Unpatchable`. Write it once, first, before `implSeal` and before a plugin
+   * that registers something. Join several options with `|`.
    *
    * `Private` hides `seal`, `create`, `fromRaw` or a member from the companion. `Unpatchable`
    * restricts the companion's `patch`, and the `patch` that a step's function receives.
@@ -1744,7 +1744,7 @@ export type ValBuilder<
     D,
     <X extends CompanionOption<V> = never>(
       ...none: NoOption<X, Unhideable<V>>
-    ) => ValBuilder<V, N, F, [...O, X], T, D, A>
+    ) => ValBuilder<V, N, F, [...O, X], T, D | "option", A>
   >;
 } & ("members" extends D ? unknown : FirstHalf<V, N, F, O, D, A>) & {
     /**
@@ -1807,7 +1807,8 @@ export type ValBuilder<
       Or<B["seal"], F>,
       [...O, B["options"]],
       T & B["members"],
-      D | Extract<B["steps"], Taken>,
+      // A plugin's `option` leaves the chain's own `option` open.
+      D | Extract<B["steps"], Exclude<Taken, "option">>,
       A & B["assoc"] & B["raw"]
     >;
   } & (CanDeclareTrait<V> extends true

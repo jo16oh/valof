@@ -908,7 +908,7 @@ type EnumSupplied<E extends AnyEnum, VM, M, A> = EnumSeal<E, VM> & EnumPrior<E, 
 type EnumPrior<E extends AnyEnum, M, A> = Prior<E, Omit<M, "match" | keyof VariantsOf<E>>, A>;
 
 /** The steps the enum's own part of the chain has taken. */
-type EnumTaken = "members";
+type EnumTaken = "option" | "members";
 
 /** The steps one variant has taken, read off the builder's state. */
 type VariantTaken<VM, N extends string> = {
@@ -920,6 +920,7 @@ export type VariantsTaken<VM, N> = N extends string ? VariantTaken<VM, N> : neve
 
 /** Each step, under the name the builder's state records it by. */
 interface VariantStep {
+  option: "option";
   seal: "implSeal";
   create: "implCreate";
   members: "members";
@@ -1078,14 +1079,14 @@ export type VariantSteps<
       >,
   ) => EnumBuilder<E, [...O, VariantOption<N, B["options"]>], VM & VariantAdded<N, B>, M, N>;
   /**
-   * Adds `Private` or `Unpatchable` to this variant alone. Write it first among the variant's steps.
-   * The enum's `option` covers every variant. See `Val`'s `option`.
+   * Adds `Private` or `Unpatchable` to this variant alone. Write it once, first among the variant's
+   * steps. The enum's `option` covers every variant. See `Val`'s `option`.
    */
   option: First<
     S,
     <X extends OptionOn<E, N> = never>(
       ...none: NoOption<X, UnhideableOn<E, N>>
-    ) => EnumBuilder<E, [...O, VariantOption<N, X>], VM, M, N>
+    ) => EnumBuilder<E, [...O, VariantOption<N, X>], VM & { [K in `${N}:option`]: true }, M, N>
   >;
 } & ("members" extends S
   ? unknown
@@ -1174,8 +1175,8 @@ export type EnumBuilder<
    */
   build: Build<EnumMissing<E, O, VM, M, A>, EnumCompanion<E, O, VM, M, A>>;
   /**
-   * Adds `Private` or `Unpatchable`. Write it before the variants' steps, any number of times. See
-   * `Val`'s `option`.
+   * Adds `Private` or `Unpatchable`. Write it once, before the variants' steps. See `Val`'s
+   * `option`.
    *
    * It also covers every variant, except that a member's name in `Private` hides the enum's own
    * member alone. For one variant, write `.Circle.option<…>()`.
@@ -1184,9 +1185,9 @@ export type EnumBuilder<
     L | D,
     <X extends EnumOption<E> = never>(
       ...none: NoOption<X, UnhideableOnEnum<E>>
-    ) => EnumBuilder<E, [...O, X], VM, M, L, D, A>
+    ) => EnumBuilder<E, [...O, X], VM, M, L, D | "option", A>
   >;
-} & ([D] extends [never]
+} & ([Exclude<D, "option">] extends [never]
   ? {
       readonly [
         N in keyof VariantsOf<E> as [N] extends [L]
@@ -1255,7 +1256,8 @@ export type EnumBuilder<
       VM,
       M & B["members"],
       L,
-      D | Extract<B["steps"], EnumTaken>,
+      // A plugin's `option` leaves the enum's own `option` open.
+      D | Extract<B["steps"], "members">,
       A & B["assoc"]
     >;
     /**

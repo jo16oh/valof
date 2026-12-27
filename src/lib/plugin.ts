@@ -144,7 +144,7 @@ export interface Additions {
   assoc: unknown;
   raw: unknown;
   traits: unknown;
-  // `"implSeal"`, `"implCreate"`, and `"members"` for every other step.
+  // `"option"`, `"implSeal"`, `"implCreate"`, and `"members"` for every other step.
   steps: unknown;
   // A union of the options, each as `option` took it.
   options: unknown;
@@ -271,7 +271,7 @@ export interface CompanionBuilder<
 > {
   readonly [Added]: A;
   /** Replaces the seal. It comes first. */
-  implSeal: [A["steps"]] extends [never]
+  implSeal: [Exclude<A["steps"], "option">] extends [never]
     ? <
         P extends readonly unknown[] = [value: S["readPayload"], seal: () => S["sealed"]],
         R = unknown,
@@ -287,13 +287,13 @@ export interface CompanionBuilder<
               ? undefined
               : Creates<(...args: S["args"]) => R>[S["kind"]];
             seal: (...args: P) => R;
-            steps: "implSeal";
+            steps: A["steps"] | "implSeal";
           }
         >
       >
     : Invalid<"`implSeal` is the first step, and comes once">;
   /** Registers a function that creates a payload, as `create`. */
-  implCreate: [Exclude<A["steps"], "implSeal">] extends [never]
+  implCreate: [Exclude<A["steps"], "option" | "implSeal">] extends [never]
     ? {
         // Two signatures, for the reason given at `Val`'s `implCreate`.
         <G extends (...args: never[]) => S["source"]>(
@@ -389,7 +389,7 @@ export interface CompanionBuilder<
     >
   >;
   /**
-   * Adds `Private` or `Unpatchable` to the companion. Write it first in the plugin. Only the
+   * Adds `Private` or `Unpatchable` to the companion. Write it once, first in the plugin. Only the
    * plugin's own steps count for this order. `Private` takes `"seal"`, `"create"`, `"fromRaw"`, or
    * the name of a member that the plugin registers. `use` checks the names, and the keys of
    * `Unpatchable`.
@@ -398,7 +398,7 @@ export interface CompanionBuilder<
     A["steps"],
     <X extends PluginOption<string> = never>(
       ...none: NoOption<X, Unhidden>
-    ) => CompanionBuilder<S, Put<A, { options: A["options"] | X }>>
+    ) => CompanionBuilder<S, Put<A, { options: A["options"] | X; steps: A["steps"] | "option" }>>
   >;
   /** Applies another plugin. One that adds `Unpatchable` comes before the members. */
   use: <B extends Additions>(
@@ -431,7 +431,8 @@ export interface CompanionBuilder<
       assoc: A["assoc"] & B["assoc"];
       raw: A["raw"] & B["raw"];
       traits: A["traits"] | B["traits"];
-      steps: A["steps"] | B["steps"];
+      // The other plugin's `option` leaves this plugin's own `option` open.
+      steps: A["steps"] | Exclude<B["steps"], "option">;
       options: A["options"] | B["options"];
     }
   >;
@@ -465,8 +466,10 @@ export type Pluggable<
   Reached = Before,
 > = unknown extends B["steps"]
   ? unknown
-  : ["implSeal" extends B["steps"] ? Before : never] extends [never]
-    ? ["implCreate" extends B["steps"] ? Exclude<Before, "implSeal"> : never] extends [never]
+  : ["implSeal" extends B["steps"] ? Exclude<Before, "option"> : never] extends [never]
+    ? ["implCreate" extends B["steps"] ? Exclude<Before, "option" | "implSeal"> : never] extends [
+        never,
+      ]
       ? [Clashing<NamesIn<B>, Names>] extends [never]
         ? [B["traits"]] extends [Declared]
           ? [B["options"]] extends [Option]
