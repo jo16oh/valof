@@ -3,12 +3,13 @@ import type {
   KeysOf,
   Loose,
   MemberNames,
+  TagPhantom,
   TraitNames,
   TraitsIn,
   VariantKeys,
 } from "../enum.ts";
 import type { AnyTrait, FieldsOf } from "../trait.ts";
-import type { Code, IsOneLiteral, IsUnion, Primitive } from "../val.ts";
+import type { Code, IsOneLiteral, IsUnion, MisplacedTag, Primitive } from "../val.ts";
 import type { kindOf } from "./kind.ts";
 
 // Why an enum's third type argument cannot stand, or `never`. `X` is the argument, `S` the fields
@@ -26,6 +27,7 @@ type SharedMessages = {
   union: "the shared fields cannot be a union";
   val: "the shared fields cannot be a Val or an enum; write its fields";
   rec: "the shared fields cannot be a `Rec`; write its fields";
+  tag: never;
   notRecord: "the shared fields must be a record of fields";
 };
 
@@ -51,7 +53,9 @@ type SharedRecordFaults<X, S, Tr extends AnyTrait, Tg extends string> =
 export type VariantFault<D, Tr extends AnyTrait, Tg extends string, Held extends PropertyKey> =
   Loose<D> extends true
     ? "an enum's variants cannot be `any` or `never`"
-    : VariantsFault<D, Tr, Tg, Held>;
+    : [D] extends [TagPhantom<string>]
+      ? MisplacedTag
+      : VariantsFault<D, Tr, Tg, Held>;
 
 type VariantsFault<D, Tr extends AnyTrait, Tg extends string, Held extends PropertyKey> =
   | ([VariantKeys<D>] extends [never] ? "an enum needs a variant" : never)
@@ -79,6 +83,7 @@ type PayloadMessages = {
   union: "a variant's payload must be a record of fields";
   val: "a variant's payload cannot be a Val; write its fields";
   rec: "a variant's payload cannot be a `Rec`; write its fields";
+  tag: MisplacedTag;
   notRecord: "a variant's payload must be a record of fields";
 };
 
@@ -87,7 +92,7 @@ type PayloadMessages = {
 type KindFault<T, M extends Messages> =
   IsUnion<kindOf<T>> extends true ? M["union"] : ByKind<T, M>[kindOf<T>];
 
-type Messages = Record<"loose" | "union" | "val" | "rec" | "notRecord", string>;
+type Messages = Record<"loose" | "union" | "val" | "rec" | "tag" | "notRecord", string>;
 
 type ByKind<T, M extends Messages> = {
   any: M["loose"];
@@ -100,9 +105,10 @@ type ByKind<T, M extends Messages> = {
   unknown: M["notRecord"];
   other: M["notRecord"];
   object: never;
+  tag: M["tag"];
   // The payload rules miss the `string` in `string & Named`, and the array in
   // `string[] & RecordOf<string, number>`.
-  trait: PrimitiveOrArray<T, M>;
+  trait: PrimitiveOrArray<T, M> | (T extends TagPhantom<string> ? M["tag"] : never);
   collection: PrimitiveOrArray<T, M>;
   // The payload rules report these.
   impl: never;

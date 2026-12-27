@@ -31,6 +31,7 @@ type ByKind<S> = {
   primitive: never;
   // The payload rules report these.
   tagged: never;
+  tag: never;
   unknown: never;
   function: never;
   invalid: never;

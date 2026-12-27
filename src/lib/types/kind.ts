@@ -1,3 +1,4 @@
+import type { TagPhantom } from "../enum.ts";
 import type { AnyImpl, AnyTrait } from "../trait.ts";
 import type { AnyVal, Collection, Invalid, IsRec, Primitive, Refused, Tagged } from "../val.ts";
 
@@ -37,6 +38,8 @@ export type kindOf<T> = 0 extends 1 & T
                             T extends Function
                             ? "function"
                             : T extends object
-                              ? "object"
+                              ? T extends TagPhantom<string>
+                                ? "tag"
+                                : "object"
                               : "other"
         : never;

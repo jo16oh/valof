@@ -28,6 +28,7 @@ import type {
   Unbound,
 } from "./trait.ts";
 import type { SharedFault, VariantFault } from "./types/enum-fault.ts";
+import type { kindOf } from "./types/kind.ts";
 import {
   assertVariantPayload,
   attach,
@@ -94,7 +95,7 @@ export const Tag: unique symbol = Symbol();
 export const Otherwise: unique symbol = Symbol();
 
 /** Type-only carrier for the tag name. Private and protected members stay out of `keyof`. */
-declare class TagPhantom<T extends string> {
+export declare class TagPhantom<T extends string> {
   private readonly [TagKey]: T;
   /** Declaration emit erases private field types; protected keeps the name recoverable. */
   protected readonly [TagTypes]: T;
@@ -231,7 +232,7 @@ export type DeclarableVariants<D, X> = [D] extends [infer V]
 export type DeclarableShared<X> = [X] extends [infer Y]
   ? [SharedFault<Y, SharedIn<Y>, TraitsIn<Y>, TagIn<Y>>] extends [infer F]
     ? [F] extends [never]
-      ? object & Checked<Written<Y>>
+      ? object & Checked<[kindOf<Y>] extends ["tag"] ? SharedWritten<Y> : Written<Y>>
       : Invalid<F & string>
     : never
   : object;
