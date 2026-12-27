@@ -134,10 +134,10 @@ and the first of the enum's other steps removes every variant's. `use` can be wr
 `.tag`, as long as the steps the plugin calls, other than `option`, fit this order. A plugin that
 adds `Unpatchable` to the enum comes before every member, a variant's included.
 
-The function passed to the enum's `impl`, `implTrait` and `implAssoc` receives `E.seal`, and the
-members that the enum's earlier steps registered. The function passed to a variant's `impl`,
-`implTrait` and `implAssoc` receives that variant's `seal`, `create` and `patch`, and the members
-that the variant's earlier steps registered.
+The function passed to the enum's `impl`, `implTrait` and `implAssoc` receives `seal`, `match`,
+`[Tag]` and the members that the enum's earlier steps registered. The function passed to a variant's
+`impl`, `implTrait` and `implAssoc` receives that variant's `seal`, `create` and `patch`, and the
+members that the variant's earlier steps registered.
 
 ## Enum Companion Options
 
@@ -241,4 +241,6 @@ and every variant. A variant's `option` accepts `Unpatchable<K>`, and `Private<K
 | `key`         | a `Val.Record`'s key                                                                                                                    |
 | `value`       | a `Val.Record`'s value, as `set` takes it                                                                                               |
 | `readValue`   | a `Val.Record`'s value, as `values` and `entries` return it                                                                             |
+| `match`       | an enum's `match`                                                                                                                       |
+| `[Tag]`       | an enum's `[Tag]`, holding `match` on a tag string and `key`                                                                            |
 | `kind`        | `"val"` for a Val or a variant, `"record"` for a `Val.Record`, `"enum"` for an enum                                                     |
