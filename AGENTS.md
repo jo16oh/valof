@@ -35,6 +35,14 @@ Name a companion member with side effects by what it does (`read`, `build`, `wri
 or `parse*`, which read as a pure conversion. A companion is bundled whole, so a Val shared with the
 browser has no member that imports `node:*`.
 
+Hide `seal` with `.option<Private<"seal">>()` when callers build the type only through `create` or
+an `.implAssoc` member. When that member delegates to a helper `function`, call `seal` on the
+helper's result at the `.implAssoc` step, or pass `seal` to the helper.
+
+Put a helper used only inside the companion in a `function` at the end of the file rather than
+hiding a member with `Private`. Split `.impl` or `.implAssoc` steps only where a member calls
+another exposed member.
+
 A class is a container that encapsulates state, not data. Use a class for a cache or a connection,
 so `new` at the call site shows where state lives. Do not use `extends`, except to extend
 `ErrorFactory`. Keep state in `#private` fields, and write plain methods rather than arrow-function
