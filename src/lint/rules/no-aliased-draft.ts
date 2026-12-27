@@ -1,10 +1,11 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Scan } from "../scan/index.ts";
 import { Finding, Kind, Rule } from "./rule.ts";
 
 /** A recipe's draft used as a value rather than to reach a field. */
 export type AliasedDraft = Val<"AliasedDraft", Record<never, never>, Rule>;
 export const AliasedDraft = Val.companion<AliasedDraft>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-aliased-draft"),
     description:

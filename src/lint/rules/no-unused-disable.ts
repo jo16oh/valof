@@ -1,4 +1,4 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Scan } from "../scan/index.ts";
 import { Kind, Finding, KindSet, Rule, type Context } from "./rule.ts";
 
@@ -9,6 +9,7 @@ import { Kind, Finding, KindSet, Rule, type Context } from "./rule.ts";
  */
 export type UnusedDisable = Val<"UnusedDisable", Record<never, never>, Rule>;
 export const UnusedDisable = Val.companion<UnusedDisable>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-unused-disable"),
     description: "a disable comment naming a rule that reports nothing there",

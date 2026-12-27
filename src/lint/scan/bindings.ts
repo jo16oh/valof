@@ -1,6 +1,6 @@
 import { dirname, extname, normalize, resolve } from "node:path";
 
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Node } from "../parse/ast.ts";
 import type { FilePath } from "../shared/files.ts";
 
@@ -37,6 +37,7 @@ export type SymbolRef = Val<
   }
 >;
 export const SymbolRef = Val.companion<SymbolRef>()
+  .option<Private<"seal">>()
   .implAssoc(({ seal }) => ({
     /** A name exported by a known module. */
     fromExport: (module: string, name: string): SymbolRef =>
@@ -63,6 +64,7 @@ export type Bindings = Val<
   }
 >;
 export const Bindings = Val.companion<Bindings>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     imported: ImportMap.fromEntries([]),
     namespaces: Names.fromEntries([]),
@@ -121,6 +123,7 @@ export const Bindings = Val.companion<Bindings>()
 /** The files in this lint run, which a relative module specifier resolves against. */
 export type Modules = Val<"Modules", { known: KnownFiles }>;
 export const Modules = Val.companion<Modules>()
+  .option<Private<"seal">>()
   .implCreate((files: readonly string[]) => ({
     known: KnownFiles.fromEntries(files.map((file) => [normalize(resolve(file)), true] as const)),
   }))

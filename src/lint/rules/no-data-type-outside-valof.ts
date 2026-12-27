@@ -1,4 +1,4 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Position } from "../parse/ast.ts";
 import type { Scan, Shape } from "../scan/index.ts";
 import type { FilePath } from "../shared/files.ts";
@@ -59,6 +59,7 @@ export type DataTypeOutsideValof = Val<
   Rule
 >;
 export const DataTypeOutsideValof = Val.companion<DataTypeOutsideValof>()
+  .option<Private<"seal">>()
   .implCreate(({ classes, constraints, extraction }: DataTypeSettings) => ({
     kind: Kind.seal("no-data-type-outside-valof"),
     description: "a data type declared outside Valof, off by default",

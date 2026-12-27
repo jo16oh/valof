@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import { KindSet, type Kind } from "../rules/rule.ts";
 
 /** What `no-data-type-outside-valof` reports beyond what it always reports. */
@@ -16,6 +16,7 @@ export type DataTypeSettings = Val<
   }
 >;
 export const DataTypeSettings = Val.companion<DataTypeSettings>()
+  .option<Private<"seal">>()
   .implCreate(
     ({
       classes = false,
@@ -35,6 +36,7 @@ export type Enabled = Val<
   { "no-data-type-outside-valof": DataTypeSettings | undefined }
 >;
 export const Enabled = Val.companion<Enabled>()
+  .option<Private<"seal">>()
   .implCreate(
     ({
       "no-data-type-outside-valof": model,
@@ -74,6 +76,7 @@ export type Options = Val<
   }
 >;
 export const Options = Val.companion<Options>()
+  .option<Private<"seal">>()
   .implCreate(
     ({
       enable = {},

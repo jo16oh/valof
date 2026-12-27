@@ -1,4 +1,4 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import { Names } from "../scan/bindings.ts";
 import {
   ImportMap,
@@ -16,6 +16,7 @@ import { Kind, Finding, Rule } from "./rule.ts";
 /** A companion member that nothing in the scanned files reads. */
 export type UnusedMember = Val<"UnusedMember", Record<never, never>, Rule>;
 export const UnusedMember = Val.companion<UnusedMember>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-unused-member"),
     description: "members registered with `.impl`, `.implTrait` or `.implAssoc` that nothing reads",

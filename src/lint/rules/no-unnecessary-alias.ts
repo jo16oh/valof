@@ -1,10 +1,11 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import { Exports, type Scan } from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
 /** A type alias which is only another spelling for a Val, a Trait or an Enum. */
 export type UnnecessaryAlias = Val<"UnnecessaryAlias", Record<never, never>, Rule>;
 export const UnnecessaryAlias = Val.companion<UnnecessaryAlias>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-unnecessary-alias"),
     description: "a type alias that is a second name for a Val, a Trait or an Enum",

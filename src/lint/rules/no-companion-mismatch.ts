@@ -1,4 +1,4 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import { Exports, type Scan } from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
@@ -8,6 +8,7 @@ import { Kind, Finding, Rule } from "./rule.ts";
  */
 export type CompanionMismatch = Val<"CompanionMismatch", Record<never, never>, Rule>;
 export const CompanionMismatch = Val.companion<CompanionMismatch>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-companion-mismatch"),
     description: "a companion bound to a name other than the type it is for",

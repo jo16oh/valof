@@ -1,4 +1,4 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Scan } from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
@@ -9,6 +9,7 @@ import { Kind, Finding, Rule } from "./rule.ts";
  */
 export type DuplicateBrand = Val<"DuplicateBrand", Record<never, never>, Rule>;
 export const DuplicateBrand = Val.companion<DuplicateBrand>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-duplicate-brand"),
     description: "a brand string claimed by more than one type alias",

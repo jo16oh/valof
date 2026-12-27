@@ -1,10 +1,11 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Scan } from "../scan/index.ts";
 import { Finding, Kind, Rule } from "./rule.ts";
 
 /** An import from `valof/internal/*`, which the package exports for declaration output alone. */
 export type InternalImport = Val<"InternalImport", Record<never, never>, Rule>;
 export const InternalImport = Val.companion<InternalImport>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-internal-import"),
     description: "an import or a re-export from `valof/internal/*`",

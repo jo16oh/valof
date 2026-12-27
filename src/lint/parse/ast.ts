@@ -1,4 +1,4 @@
-import { Enum, Tag, Val, type Rec, type VariantOf } from "../../lib/index.ts";
+import { Enum, Tag, Val, type Private, type Rec, type VariantOf } from "../../lib/index.ts";
 
 export type Identifier = VariantOf<Node, "Identifier">;
 
@@ -94,6 +94,7 @@ export const Position = Val.companion<Position>().build();
 /** Where each line of one file starts, so an offset finds its {@link Position}. */
 export type Lines = Val<"Lines", { starts: number[] }>;
 export const Lines = Val.companion<Lines>()
+  .option<Private<"seal">>()
   .implAssoc(({ seal }) => ({
     /** Scans the source once for line breaks. */
     from: (source: string): Lines => {

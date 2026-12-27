@@ -1,4 +1,4 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { ReadonlyWritten, Scan } from "../scan/index.ts";
 import { Finding, Kind, Rule } from "./rule.ts";
 
@@ -16,6 +16,7 @@ const FIXES: Readonly<Record<ReadonlyWritten["spelling"], string>> = {
  */
 export type ReadonlyPayload = Val<"ReadonlyPayload", Record<never, never>, Rule>;
 export const ReadonlyPayload = Val.companion<ReadonlyPayload>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-readonly-payload"),
     description:

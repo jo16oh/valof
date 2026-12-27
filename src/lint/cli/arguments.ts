@@ -1,6 +1,6 @@
 import { Result as R } from "@praha/byethrow";
 
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import { ALL_KINDS, KindSet, KINDS, type Kind } from "../rules/index.ts";
 import { Path } from "../shared/files.ts";
 import { Enabled, DataTypeSettings } from "../shared/options.ts";
@@ -47,6 +47,7 @@ export type Arguments = Val<
   }
 >;
 export const Arguments = Val.companion<Arguments>()
+  .option<Private<"seal">>()
   .implAssoc(({ seal }) => ({
     /**
      * Reads the command line. A path joins the list it was written for. One that starts with `!` is
