@@ -222,6 +222,21 @@ describe("a Val's `use`", () => {
     expectTypeOf(User).not.toHaveProperty("seal");
     expectTypeOf(User).not.toHaveProperty("create");
   });
+
+  test("the builder inside a plugin has no `build`", () => {
+    const User = Val.companion<User>()
+      .use((b) => {
+        // @ts-expect-error a plugin returns the builder, not a built companion
+        expect(b.build).toBeUndefined();
+        expect("build" in b).toBe(false);
+        const stepped = b.implAssoc(() => ({ one: () => 1 }));
+        expect("build" in stepped).toBe(false);
+        return stepped;
+      })
+      .build();
+
+    expect(User.one()).toBe(1);
+  });
 });
 
 describe("a plugin's `option`", () => {
