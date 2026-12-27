@@ -213,6 +213,15 @@ What the field requires:
 - **Val production gzip: 958 B → 1017 B,** within the 1.00 kB budget once this change trimmed the rest of the ownership code: `map` takes `copy` itself, and the index walk stops at marked nodes
 - **A check that finds no mark is slower than the WeakSet's.** The paths that check most (`copy`, `adopt`) also mark, and the mark dominates
 
+### A payload that `nocopy` rejects is left as it was, 2026-12-24
+
+Before, `adopt` marked and froze each node as soon as it had checked that node. When a later node held an accessor or a cycle, `nocopy` threw,
+and the nodes checked before it stayed frozen and marked as owned. The caller could no longer write to them, and a later `seal`
+shared them instead of copying them.
+
+Development now checks the whole graph first, then marks and freezes the nodes it visited. Production checks nothing, so it
+is unchanged.
+
 ### The copy clones each level with a spread, 2026-11-11
 
 `copy` built each object key by key. It now clones the whole level with `{ ...source }`, then copies each child that is an object. V8 clones the spread's source, an object of a known shape, in one step (`CloneObjectIC`), which key-by-key assignment does not get.

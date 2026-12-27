@@ -549,7 +549,7 @@
   - Reconsider when a user builds large graphs with `nocopy` and measures what adding them to `adopted` costs
   - **2026-11-11: the mark is a private field now (§4.1).** Marking costs 5.9 ns instead of 89.5 ns, and the AST of `src/val.ts` converts in 2.2–2.6 ms. Skipping the record would now save little of what it promised
 
-- [ ] **Partial freeze when a development `.nocopy` fails.** If traversing the graph fails on a later node's accessor or on a cycle, only the children checked before that point stay registered as owned and frozen. To undo the side effects on failure, switch to two phases: register and freeze only after checking the whole graph
+- [x] ~~Partial freeze when a development `.nocopy` fails~~ → fixed on 2026-12-24 (§4.1). `adopt` marks and freezes only after it has checked the whole graph
 - [x] ~~Allow `null` as a top-level payload?~~ No. `null & { __brand: K }` is
       `never`, so a value that stays `null` cannot be told apart by brand. Putting the brand on a union lets a bare `null`
       in, and a wrapper loses plain data and falsiness. `null` inside objects and arrays is still allowed
