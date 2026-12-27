@@ -598,7 +598,7 @@ Cost of comparing each member of a union and each Val (review): `index.d.ts` 124
 ### A seal's parameter is the payload, 2026-12-24 (user)
 
 Until this change, a custom seal's parameter could be wider than the payload, and the companion's `seal` took that wider type. Now the parameter has to be the payload's type, and
-the companion's `seal` takes the payload. So do `seal.nocopy`, an enum's `seal`, a record's `fromEntries` (the record's entries), and the `seal` a step receives.
+the companion's `seal` takes the payload. So do `seal.nocopy`, an enum's `seal`, a record's `fromEntries` (the record's entries), and the `seal` a step or a plugin receives.
 
 - **The reason.** A seal checks its input and brands it unchanged (above), so what it receives has to be the payload (user). The wider parameter existed so that a schema library could validate data from outside.
   An `.implAssoc` member does that now
@@ -618,7 +618,7 @@ the companion's `seal` takes the payload. So do `seal.nocopy`, an enum's `seal`,
 - **Rejected: carry the parameter's types alone** (type-hunt). For the payload `{ v: 1; z: number | undefined; next: { v: 1 } | null }`, the parameter `interface Mark { v: 1; z: number | undefined; next: Mark | { v: 1 } | null }` passed. `Mark` was compared at the root, so its `z` was not compared with the payload's `next`
 - **Arrays are not carried** (type-hunt). TypeScript can treat a deeply nested array from a generic alias, such as `List<List<List<List<List<T>>>>>`, as identical to the arrays inside it, so an optional key that the payload's element lacks passed
 - **Rejected: build the comparison as an object type and compare it with a type that references itself.** TypeScript handles the recursion there, but it accepted an undeclared key seven levels deep, and `check-dist --compat` failed
-- **What passes:** no annotation, `SeedOf<V>`, an interface with the same fields (read-only since 2026-12-26), and `any`
+- **What passes:** no annotation, `SeedOf<V>`, an interface with the same fields (read-only since 2026-12-26), a plugin's `S["payload"]`, and `any`
 - **A generic helper takes the payload too,** as `<V>(input: O, sealed: () => V) => …`, where `O` is read-only since 2026-12-26. One whose parameter is `Record<string, unknown>` can be called inside the seal
 - **The development check for a payload changed during the seal keeps its fallback** for an input it cannot copy. A class instance, a cyclic object whose cycle is under a key the type leaves out, and an object with a getter that throws under such a key all fit the payload's type, and reach the custom seal
 
@@ -646,8 +646,9 @@ A parameter with `nick?: never` had the same hole. Before the change, the wide t
 
 - A seal that narrows, `(s: string, sealed) => (isHex(s) ? sealed() : undefined)`, and one that reads part of the payload, as `(u: { id: string }) => …`, are rejected. Remove the annotation
 - The companion's `seal` no longer takes a `string` or a `Record<string, unknown>`, and `fromEntries` no longer takes untyped entries, which reverses a decision of 2026-11-18 (§3.5). An `.implAssoc` member replaces both
+- `Val.CompanionBuilderState` no longer has `input`
 
-Cost: core 14,369 → 14,532, enum 63,126 → 63,401 instantiations, `index.d.ts` 153.29 → 150.07 kB. The core budget goes from 14,370 to 14,540, and the `index.d.ts` budget from 154 to 151 kB. No bundle changes.
+Cost: core 14,369 → 14,532, enum 63,126 → 63,401, plugin 64,554 → 65,888 instantiations, `index.d.ts` 153.29 → 150.07 kB. The core budget goes from 14,370 to 14,540, and the `index.d.ts` budget from 154 to 151 kB. No bundle changes.
 
 ### Upper bound on the seal's argument: it must not accept `string`. Withdrawn 2026-12-24
 
@@ -709,12 +710,13 @@ tagged.implSeal((v: { tags: Iterable<{ q?: string | undefined }> }) => v.tags);
 - **A Val intersected with an optional key.** The walk stops at a Val. Walking into Vals adds about 1,000 instantiations to core
 - **A generic seal.** TypeScript infers `T` as the payload, so the check does not read the constraint of `T`
 - **A key reached only through a method's return.** The walk does not read what a function returns
+- **The constraint of a plugin that declares its own type parameter.** §9 has the example. `createCompanionPlugin` rejects an optional key in its first type argument (§21)
 
 **Rejected: collect the optional keys through a mapped type indexed by its keys.** With an index signature, the lookup returns the signature's type and loses the named keys, so `{ name?: string; [key: string]: unknown }` would pass. On an interface that references itself, the mapped type is circular (TS2615), and `HidesKey` is not.
 
 **Rejected: check the top level alone.** It leaves the nested hole open, and saved only 61 instantiations.
 
-Cost: core 14,035 → 14,270, enum 64,665 → 65,383 instantiations, `index.d.ts` 152.18 → 152.78 kB. The core budget goes from 14,100 to 14,300. Skipping the check where the parameter is the payload itself was tried to save instantiations, and raised the count.
+Cost: core 14,035 → 14,270, enum 64,665 → 65,383, plugin 65,146 → 65,646 instantiations, `index.d.ts` 152.18 → 152.78 kB. The core budget goes from 14,100 to 14,300. Skipping the check where the parameter is the payload itself was tried to save instantiations, and raised the count.
 
 A Val whose payload is itself a `string` (`Val<"Email", string>`) is exempt. The types have no way to tell the payload from the wire format.
 
@@ -786,7 +788,7 @@ parameter list `A` and the return `R` are type arguments of their own, so TypeSc
 ```ts
 implSeal: <A extends readonly unknown[] = [value: SeedOf<V>, sealed: () => V], R = unknown>(
   seal: ((...args: A) => R) & NoInfer<CheckedSeal<V, A, R>>,
-) => CompanionBuilder<V, N, (...args: A) => R, …>;
+) => ValBuilder<V, N, (...args: A) => R, …>;
 ```
 
 - `CheckedSeal` resolves to `unknown` for a valid seal, and otherwise to an `Invalid<…>`, or to a function returning one
@@ -858,10 +860,10 @@ type CheckedCreate<S, G extends AnyFn> = G extends unknown
   : never;
 
 implCreate: {
-  <G extends (...args: never[]) => SourceOf<V>>(create: CheckedCreate<SourceOf<V>, G>): CompanionBuilder<V, G, …>;
+  <G extends (...args: never[]) => SourceOf<V>>(create: CheckedCreate<SourceOf<V>, G>): ValBuilder<V, G, …>;
   <A extends readonly unknown[], R>(
     create: ((...args: A) => R) & ((...args: A) => SourceOf<V>) & CheckedReturn<SourceOf<V>, R>,
-  ): CompanionBuilder<V, (...args: A) => unknown, …>;
+  ): ValBuilder<V, (...args: A) => unknown, …>;
 };
 ```
 

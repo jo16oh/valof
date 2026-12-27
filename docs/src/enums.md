@@ -191,8 +191,8 @@ A variant with no steps keeps the default companion. The builder enforces this o
 2. Each variant's steps, grouped per variant and in the
    [same order as in `Val.companion`](default-companion.md). Once another variant's step follows,
    the chain no longer offers the earlier variant.
-3. The enum's own steps: `.impl`, `.implTrait` and `.implAssoc`, in any order. After the first enum
-   step, the chain no longer offers any variant's steps.
+3. The enum's own steps: `.impl`, `.implTrait`, `.implAssoc` and [`.use`](plugins.md), in any order.
+   After the first enum step, the chain no longer offers any variant's steps.
 4. `.build()` at the end.
 
 The function passed to an enum's `.impl`, `.implTrait` or `.implAssoc` receives `seal` and the

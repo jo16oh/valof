@@ -75,6 +75,44 @@ test("reports classes, constraints and types taken out of values, each only when
   ]);
 });
 
+test("spares an intersection with CompanionBuilderState, in a constraint or a named type", async () => {
+  expect(await reported({ constraints: true }, "plugin")).toEqual([
+    "14:33 this constraint declares a data shape; write a Trait or an Enum",
+    `20:13 ${data("Pair")}`,
+    `23:53 ${data("Foreign")}`,
+    `27:74 ${data("Tallies")}`,
+    `28:71 ${data("BadQualified")}`,
+  ]);
+});
+
+test("spares only Valof's own CompanionBuilderState, where another is in scope", async () => {
+  expect(await reported({}, "plugin-namespace")).toEqual([
+    `8:47 ${data("Renamed")}`,
+    `9:53 ${data("Foreign")}`,
+  ]);
+});
+
+test("spares the type argument of CompanionPlugin.create and CompanionPlugin", async () => {
+  expect(
+    await reported(
+      { classes: true, constraints: true, extraction: true },
+      "create-companion-plugin",
+    ),
+  ).toEqual([]);
+});
+
+test("spares a payload type in a plugin's type arguments, and not in another call's", async () => {
+  const outside =
+    "Named is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate";
+  expect(await reported({}, "plugin-payload")).toEqual([
+    `13:28 ${outside}`,
+    `15:56 ${outside}`,
+    `19:38 ${outside}`,
+    `20:64 ${outside}`,
+    `22:34 ${outside}`,
+  ]);
+});
+
 test("reads a nested object in a variant, beside an intersected base, in an array and in a mapped type", async () => {
   const nests = (name: string): string =>
     `${name} nests an object that is not a Val; nest a Val instead`;

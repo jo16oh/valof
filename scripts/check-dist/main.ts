@@ -112,6 +112,7 @@ const TYPES_BUDGETS = TypesBudgets.seal({
     TypesFixture.seal({ name: "core", budget: 15_400 }),
     TypesFixture.seal({ name: "trait", budget: 29_300 }),
     TypesFixture.seal({ name: "enum", budget: 90_000 }),
+    TypesFixture.seal({ name: "plugin", budget: 90_000 }),
   ],
   /** Declaration files, in bytes. An alarm too, not a ratchet. */
   declarations: [
@@ -120,7 +121,7 @@ const TYPES_BUDGETS = TypesBudgets.seal({
       name: "index.d.ts",
       path: "dist/index.d.ts",
       description: "the published declarations, in bytes. what every consumer parses.",
-      budget: 130 * 1024,
+      budget: 147 * 1024,
     }),
     /** The plugin's declarations, which a config file in TypeScript loads. */
     TypesDeclaration.seal({

@@ -327,6 +327,17 @@ describe("Trait members", () => {
     expect(await messages("variant-escaped-dyn")).toEqual(["Shape.Square.shout is never read"]);
   });
 
+  test("reads the default of a trait a plugin implements", async () => {
+    expect(await messages("plugin-trait")).toEqual(["Loud.mute is never read"]);
+  });
+
+  test.each(["plugin-trait-spelling", "plugin-trait-grouped-alias"])(
+    "reads the traits a type declares in %s",
+    async (fixture) => {
+      expect(await messages(fixture)).toEqual(["Loud.mute is never read"]);
+    },
+  );
+
   test("reports a default that the enum and the variant read both override", async () => {
     expect(await messages("variant-overrides-enum-trait")).toEqual(["Loud.shout is never read"]);
   });
