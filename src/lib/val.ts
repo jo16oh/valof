@@ -20,7 +20,7 @@ import type {
   VerdictKey,
 } from "./keys.ts";
 import * as Val from "./namespace/val.ts";
-import type { Additions, CreatedBy, NamesIn, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
+import type { Additions, CreatedBy, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
 import type {
   AnyImpl,
   AnyTrait,
@@ -1454,10 +1454,10 @@ export type NoOption<X, Kept> = [X] extends [never]
       : [kept: Invalid<"`Private` cannot hide a trait's member, or a name the companion keeps">]
     : [joined: OneOption];
 
-// The options a plugin that registers `Names` may add to `V`.
-type AllowedPluginOption<V extends AnyVal, Names> =
-  | Private<Exclude<"seal" | "create" | "fromRaw" | (Names & string), Unhideable<V>>>
-  | ([Declared<V>] extends [Collection] ? never : UnpatchablePhantom<keyof SeedOf<V> & string>);
+// The keys `Unpatchable` may list on `V`. A record has no `patch` to restrict.
+type PatchableKeys<V extends AnyVal> = [Declared<V>] extends [Collection]
+  ? never
+  : keyof SeedOf<V> & string;
 
 // Why `build` rejects the chain: one message for each hidden name that no step registered. `At` is
 // `"Circle."` for a name that a variant's `option` hides.
@@ -1798,7 +1798,8 @@ export type ValBuilder<
             keyof T | keyof A | Wired | RecordNames<V> | Promised<V, B["traits"]>,
             TraitsOf<V>,
             PluginSeal<V, B["seal"]>,
-            AllowedPluginOption<V, NamesIn<B>>
+            PatchableKeys<V>,
+            Unhideable<V>
           >
         >,
     ) => ValBuilder<
@@ -1809,7 +1810,7 @@ export type ValBuilder<
       T & B["members"],
       // A plugin's `option` leaves the chain's own `option` open.
       D | Extract<B["steps"], Exclude<Taken, "option">>,
-      A & B["assoc"] & B["raw"]
+      A & B["assoc"]
     >;
   } & (CanDeclareTrait<V> extends true
     ? {

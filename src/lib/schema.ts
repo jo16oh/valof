@@ -2,7 +2,6 @@ import { development } from "./env.ts";
 import type {
   CompanionBuilderState,
   Creates,
-  FromRaw,
   Nothing,
   Plugged,
   Put,
@@ -104,6 +103,18 @@ export type KeysOf<O> = O extends unknown
 /** A numeric key as the string it is at run time. */
 type Named<K> = K extends number ? `${K}` : K;
 
+// The `fromRaw` that `schema` registers.
+export interface FromRaw<I, R> {
+  /**
+   * Runs the schema and brands its output, without checking the output again. Returns what the seal
+   * returns.
+   */
+  fromRaw: ((input: I) => R) & {
+    /** The same, without copying the schema's output. */
+    nocopy: (input: I) => R;
+  };
+}
+
 export type SchemaPlugin<S extends CompanionBuilderState, I, O, R> = (
   builder: CompanionBuilder<S> & Fitting<S["payload"], S["val"], I, O, S["key"], S["value"]>,
 ) => Plugged<
@@ -115,7 +126,7 @@ export type SchemaPlugin<S extends CompanionBuilderState, I, O, R> = (
       // Without the payload, which `Fitting` checks. TypeScript would write a record's payload into
       // the user's `.d.ts`, where a key that is a Val compares different from the source's.
       seal: () => R;
-      raw: FromRaw<I, R>;
+      assoc: FromRaw<I, R>;
       steps: "implSeal";
     }
   >
@@ -168,7 +179,5 @@ export function schema(
   return (builder: CompanionBuilder<CompanionBuilderState & { readonly kind: "val" }>) =>
     builder
       .implSeal((input, seal) => run(seal as never, true)(input))
-      // Assigned to the companion, because a member `implAssoc` returns is bound and loses
-      // `nocopy`.
-      .implAssoc((companion) => (Object.assign(companion, { fromRaw }), {}));
+      .implAssoc(() => ({ fromRaw }));
 }

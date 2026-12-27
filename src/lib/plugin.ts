@@ -22,6 +22,7 @@ import type {
   Drafts,
   First,
   Grown,
+  HiddenBy,
   Invalid,
   ListedKeys,
   NoOption,
@@ -142,24 +143,11 @@ export interface Additions {
   creator: unknown;
   members: unknown;
   assoc: unknown;
-  raw: unknown;
   traits: unknown;
   // `"option"`, `"implSeal"`, `"implCreate"`, and `"members"` for every other step.
   steps: unknown;
   // A union of the options, each as `option` took it.
   options: unknown;
-}
-
-// The `fromRaw` that `schema` registers.
-export interface FromRaw<I, R> {
-  /**
-   * Runs the schema and brands its output, without checking the output again. Returns what the seal
-   * returns.
-   */
-  fromRaw: ((input: I) => R) & {
-    /** The same, without copying the schema's output. */
-    nocopy: (input: I) => R;
-  };
 }
 
 // The `Additions` before the first step.
@@ -170,16 +158,13 @@ export interface Nothing<S extends CompanionBuilderState> {
   creator: undefined;
   members: None;
   assoc: None;
-  // Apart from `assoc`, because `fromRaw` leaves the first half of the chain open, and
-  // `Private<"fromRaw">` removes it.
-  raw: None;
   traits: never;
   steps: never;
   options: never;
 }
 
 // The names a plugin's steps took.
-export type NamesIn<A extends Additions> = keyof A["members"] | keyof A["assoc"] | keyof A["raw"];
+export type NamesIn<A extends Additions> = keyof A["members"] | keyof A["assoc"];
 
 export type Put<A extends Additions, Change> = {
   [K in keyof Additions]: K extends keyof Change ? Change[K] : A[K];
@@ -252,8 +237,7 @@ export type Supplied<S extends CompanionBuilderState, A extends Additions> = Gat
   S,
   A["sealed"],
   UnpatchableKeys<A["options"]>
->[S["kind"]] & { create: A["create"] } & Prior<S["val"], A["members"], A["assoc"]> &
-  A["raw"];
+>[S["kind"]] & { create: A["create"] } & Prior<S["val"], A["members"], A["assoc"]>;
 
 /** `CompanionMembers`, for a value whose type is not known yet. */
 // oxlint-disable-next-line no-explicit-any -- as in `CompanionMembers`
@@ -390,13 +374,12 @@ export interface CompanionBuilder<
   >;
   /**
    * Adds `Private` or `Unpatchable` to the companion. Write it once, first in the plugin. Only the
-   * plugin's own steps count for this order. `Private` takes `"seal"`, `"create"`, `"fromRaw"`, or
-   * the name of a member that the plugin registers. `use` checks the names, and the keys of
-   * `Unpatchable`.
+   * plugin's own steps count for this order. `use` checks the keys of `Unpatchable` and rejects
+   * names the companion cannot hide; `build` checks that each hidden name is registered.
    */
   option: First<
     A["steps"],
-    <X extends PluginOption<string> = never>(
+    <X extends PluginOption = never>(
       ...none: NoOption<X, Unhidden>
     ) => CompanionBuilder<S, Put<A, { options: A["options"] | X; steps: A["steps"] | "option" }>>
   >;
@@ -419,7 +402,7 @@ export interface CompanionBuilder<
       >,
       B
     > &
-      NoInfer<Pluggable<B, A["steps"], NamesIn<A>, unknown, unknown, PluginOption<NamesIn<B>>>>,
+      NoInfer<Pluggable<B, A["steps"], NamesIn<A>, unknown, unknown, string, Unhidden>>,
   ) => CompanionBuilder<
     S,
     {
@@ -429,7 +412,6 @@ export interface CompanionBuilder<
       creator: Or<B["creator"], A["creator"]>;
       members: A["members"] & B["members"];
       assoc: A["assoc"] & B["assoc"];
-      raw: A["raw"] & B["raw"];
       traits: A["traits"] | B["traits"];
       // The other plugin's `option` leaves this plugin's own `option` open.
       steps: A["steps"] | Exclude<B["steps"], "option">;
@@ -444,16 +426,14 @@ export type Clashing<Added, Names> = string extends Added ? never : Added & Name
 // What the plugin registered, or what was there before it.
 export type Or<New, Old> = [New] extends [undefined] ? Old : New;
 
-// The options a plugin that registers `Names` adds.
-export type PluginOption<Names> =
-  | Private<"seal" | "create" | "fromRaw" | (Names & string)>
-  | UnpatchablePhantom<string>;
+// The options a plugin adds.
+export type PluginOption = Private<string> | UnpatchablePhantom<string>;
 
 // Whether a builder accepts a plugin, as `unknown` or the reason it does not. `Before` holds the
 // steps already taken, `Names` the names a member cannot take, `Declared` the traits the type
-// declares, `Seal` the result of the builder's own check on the plugin's seal, and `Option` the
-// options the builder takes. `Reached` holds the steps whose `patch` the plugin's `Unpatchable`
-// would have to restrict.
+// declares, `Seal` the result of the builder's own check on the plugin's seal, `Keys` the keys
+// `Unpatchable` may list, and `Kept` the names `Private` cannot hide. `Reached` holds the steps
+// whose `patch` the plugin's `Unpatchable` would have to restrict.
 // `steps` is `unknown` until `B` is inferred. Any other result at that point keeps TypeScript from
 // inferring the type parameter of a generic plugin.
 export type Pluggable<
@@ -462,7 +442,8 @@ export type Pluggable<
   Names,
   Declared,
   Seal,
-  Option,
+  Keys,
+  Kept,
   Reached = Before,
 > = unknown extends B["steps"]
   ? unknown
@@ -472,9 +453,9 @@ export type Pluggable<
       ]
       ? [Clashing<NamesIn<B>, Names>] extends [never]
         ? [B["traits"]] extends [Declared]
-          ? [B["options"]] extends [Option]
+          ? [UnpatchableKeys<B["options"]>, HiddenBy<B["options"]> & Kept] extends [Keys, never]
             ? Seal & Unreached<B, Reached>
-            : Invalid<"an option this plugin adds lists a key the type does not have, or a name that the plugin does not register or cannot hide">
+            : Invalid<"an option this plugin adds lists a key the type does not have, or a name that the companion cannot hide">
           : Invalid<"the type does not declare a trait this plugin implements">
         : Invalid<"a name this plugin adds is taken, or reserved by the library">
       : Invalid<"a plugin that registers `create` comes before the members, and `create` comes once">

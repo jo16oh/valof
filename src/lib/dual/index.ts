@@ -97,7 +97,10 @@ export function createMembers(
         throw new TypeError("A member must have the value as its first parameter.");
       }
     }
-    out[key] = typeof f !== "function" ? f : f.length > 1 ? dual(f as AnyFn) : f.bind(undefined);
+    out[key] =
+      typeof f !== "function"
+        ? f
+        : Object.assign(f.length > 1 ? dual(f as AnyFn) : f.bind(undefined), f);
   }
   return out;
 }
