@@ -1,8 +1,9 @@
 import type { AnyImpl, AnyTrait } from "../trait.ts";
 import type { AnyVal, Collection, Invalid, IsRec, Primitive, Refused, Tagged } from "../val.ts";
 
-// The kind of each member of `T`, which the payload rules branch on. `UserId | null` gives
-// `"val" | "primitive"`: a Val holding a primitive extends `Primitive` too, and is a `"val"`.
+// The kind of each member of `T`, which the payload rules and the declaration checks branch on.
+// `UserId | null` gives `"val" | "primitive"`: a Val holding a primitive extends `Primitive` too,
+// and is a `"val"`.
 // `kindOf<T>` in the constraint of `T` itself is circular (TS2313). Read `T` through `infer` first.
 export type kindOf<T> = 0 extends 1 & T
   ? "any"
