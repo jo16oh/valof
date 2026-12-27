@@ -22,9 +22,7 @@ function under(fixture: string): string {
 test("prints a finding's location and kind, and exits 1 with a summary", () => {
   const { status, stdout, stderr } = cli(under("*.ts"), under("finding.ts"));
   expect(stdout).toMatch(
-    new RegExp(
-      `^src/lint/integration-tests/command/fixtures/finding\\.ts:4:3  ${UnusedMember.value.kind}  `,
-    ),
+    new RegExp(`^src/lint/integration-tests/command/fixtures/finding\\.ts:4:3  ${UnusedMember}  `),
   );
   expect(status).toBe(1);
   expect(stderr).toBe("valof-lint: 1 finding(s) in 1 file(s)");
@@ -39,7 +37,7 @@ test("exits 0 with a summary when it does not", () => {
 test("does not need TypeScript in the project it lints", () => {
   const { status, stdout } = cliWithoutTypeScript(under("*.ts"), under("finding.ts"));
   expect(status).toBe(1);
-  expect(stdout).toContain(`${UnusedMember.value.kind}  Id.shout is never read`);
+  expect(stdout).toContain(`${UnusedMember}  Id.shout is never read`);
 });
 
 test("exits 2 when nothing matches the glob", () => {
@@ -82,7 +80,7 @@ test("keeps its scans under node_modules/.cache, and reports the same findings w
     const first = cliKeepingIn(dir, "*.ts");
     expect(existsSync(join(dir, "node_modules", ".cache", "valof-lint", "scans.json"))).toBe(true);
     expect(cliKeepingIn(dir, "*.ts")).toEqual(first);
-    expect(first.stdout).toContain(`${UnusedMember.value.kind}  Id.shout is never read`);
+    expect(first.stdout).toContain(`${UnusedMember}  Id.shout is never read`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

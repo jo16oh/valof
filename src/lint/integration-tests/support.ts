@@ -5,26 +5,22 @@ import { fileURLToPath } from "node:url";
 import { Result as R } from "@praha/byethrow";
 
 import * as Rules from "../rules/index.ts";
-import { RULES, type Finding } from "../rules/index.ts";
+import { KINDS, RULES, type Finding, type Kind } from "../rules/index.ts";
 import { run } from "../run/index.ts";
 import { Options as LintOptions } from "../shared/options.ts";
 
 export { RULES };
 
-/** One of the rules in the registry. */
-type Registered = (typeof RULES)[number];
-
-/** The rule in the registry that a companion creates. */
-function registered(companion: { create: (settings: never) => { kind: string } }): Registered {
+/** The kind of the rule that a companion creates. Throws when the registry has no such rule. */
+function registered(companion: { create: (settings: never) => { kind: Kind } }): Kind {
   // An opt-in rule's create takes its settings, and none of them changes the kind.
   const { kind } = companion.create({} as never);
-  const rule = RULES.find((one) => one.value.kind === kind);
-  if (!rule) throw new Error(`no rule reports ${kind}`);
-  return rule;
+  if (!KINDS.includes(kind)) throw new Error(`no rule reports ${kind}`);
+  return kind;
 }
 
-// Named rather than spelled as a kind: a test that names a rule reads the same object the
-// registry does, so renaming a kind is one edit and no test string follows it.
+// A test uses these constants instead of the kind's string, so renaming a kind is one edit and
+// changes no test.
 export const AliasedDraft = registered(Rules.AliasedDraft);
 export const HiddenSharedStateInImpl = registered(Rules.HiddenSharedStateInImpl);
 export const DataTypeOutsideValof = registered(Rules.DataTypeOutsideValof);
@@ -45,19 +41,14 @@ export const UnusedMember = registered(Rules.UnusedMember);
 export const ReadonlyPayload = registered(Rules.ReadonlyPayload);
 
 /**
- * A finding as a test names it: which rule reported it, and where.
+ * A finding as a test expects it: the kind of the rule that reported it, and the location.
  *
- * The rule is the object, not its kind. The location keeps the fixture-relative path so an
- * expectation still says which file it came from. What it said is {@link fixtures}' `messages`,
- * asked for by the tests whose subject is the wording.
+ * `rule` holds the kind, not the `Dyn` in `RULES`. A `Dyn` has no keys of its own, so `toEqual`
+ * finds any two of them equal. The location keeps the fixture-relative path so an expectation still
+ * says which file it came from. The message comes from `messages` in {@link fixtures}, for the tests
+ * whose subject is the wording.
  */
-export type Reported = { rule: Registered; at: string };
-
-function reporting(kind: string): Registered {
-  const rule = RULES.find((one) => one.value.kind === kind);
-  if (!rule) throw new Error(`no rule reports ${kind}`);
-  return rule;
-}
+export type Reported = { rule: Kind; at: string };
 
 /** The package root, which is where the command runs. */
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -71,7 +62,7 @@ export async function lint(
 }
 
 type Options = {
-  skip?: readonly Registered[];
+  skip?: readonly Kind[];
   overlay?: Map<string, string>;
   enable?: NonNullable<Parameters<typeof LintOptions.create>[0]>["enable"];
 };
@@ -101,7 +92,7 @@ export function fixtures(url: string): {
       files(fixture),
       LintOptions.create({
         overlay: overlay ?? [],
-        skip: skip.map(({ value: { kind } }) => kind),
+        skip,
         ...(enable ? { enable } : {}),
       }),
     );
@@ -111,7 +102,7 @@ export function fixtures(url: string): {
     files,
     lint: async (fixture, options) =>
       (await found(fixture, options)).map(({ file, at: { line, column }, kind }) => ({
-        rule: reporting(kind),
+        rule: kind,
         at: `${file.replace(directory, "")}:${line}:${column}`,
       })),
     messages: async (fixture, options) =>
