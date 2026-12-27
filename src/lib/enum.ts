@@ -56,11 +56,11 @@ import {
   type Unfit,
   type DeepReadonly,
   type Grown,
-  type Listed,
   type Invalid,
   type IsOneLiteral,
   type OneLiteral,
   type IsUnion,
+  type Listed,
   type OneList,
   type Options,
   type Passes,
@@ -190,7 +190,8 @@ type SharedFault<X, S, Tr extends AnyTrait, Tg extends string> =
     ? "the third type argument cannot be `any` or `never`; two `Tag`s intersect to `never`"
     : SharedFaults<X, S, Tr, Tg>;
 
-// Checked before `SharedRecordFaults`, which reads the shared fields as a record of fields. `[X] extends [AnyVal]` matches an enum too, since an enum is a union of Vals.
+// Checked before `SharedRecordFaults`, which reads the shared fields as a record of fields. `[X]
+// extends [AnyVal]` matches an enum too, since an enum is a union of Vals.
 type SharedFaults<X, S, Tr extends AnyTrait, Tg extends string> = [X] extends [AnyVal]
   ? "the shared fields cannot be a Val or an enum; write its fields"
   : [X] extends [Primitive | ReadonlyArray<unknown>]
@@ -265,15 +266,17 @@ type Contradicting<P> = [TraitsIn<P>] extends [never]
     ? true
     : false;
 
-// A narrower type belongs under a key of its own. It reads the keys alone, because reading a shared field that holds a `Rec` would resolve the enum being declared.
+// A narrower type belongs under a key of its own. It reads the keys alone, because reading a shared
+// field that holds a `Rec` would resolve the enum being declared.
 type SharedRedeclared<P, Tr extends AnyTrait, Held extends PropertyKey> = [keyof P & Held] extends [
   never,
 ]
   ? VariantTraitFault<P, Tr>
   : `a variant cannot redeclare the shared field ${Code<(keyof P & Held) & string>}; give the variant's field another key`;
 
-// `P` without the keys in `Held`, where it declares them. A declaration that redeclares a field is rejected. This keeps one declaration of the field, because two would resolve each other where both
-// hold a `Rec`.
+// `P` without the keys in `Held`, where it declares them. A declaration that redeclares a field is
+// rejected. This keeps one declaration of the field, because two would resolve each other where
+// both hold a `Rec`.
 type Unshared<P, Held extends PropertyKey> = [keyof P & Held] extends [never] ? P : Omit<P, Held>;
 
 /** The keys every variant holds: the shared fields and the ones the enum's traits require. */
@@ -294,7 +297,8 @@ type VariantTraitFault<P, Tr extends AnyTrait> = [
 // and `never`, which satisfy every constraint. Each reads its argument through `infer`, as
 // `OneLiteral` does: passing it to a conditional in its own constraint is circular (TS2313).
 // The payload rules apply to each variant's fields and to the shared fields, as `Val`'s constraint
-// applies them to a payload. The variants are read against the shared fields and the traits only where neither argument has a fault. Each argument reports its own fault.
+// applies them to a payload. The variants are read against the shared fields and the traits only
+// where neither argument has a fault. Each argument reports its own fault.
 export type DeclarableVariants<D, X> = [D] extends [infer V]
   ? [SharedArg<X>] extends [infer Y]
     ? Faulted<
@@ -312,7 +316,8 @@ export type DeclarableVariants<D, X> = [D] extends [infer V]
     : object
   : object;
 
-// Returns one `Invalid`, because two `Invalid`s with different text intersect to `never`, and the error would show `never`, not the fault.
+// Returns one `Invalid`, because two `Invalid`s with different text intersect to `never`, and the
+// error would show `never`, not the fault.
 export type DeclarableShared<X> = [X] extends [infer Y]
   ? [SharedFault<Y, SharedIn<Y>, TraitsIn<Y>, TagIn<Y>>] extends [infer F]
     ? [F] extends [never]
@@ -379,12 +384,14 @@ type Named<K extends string, D, X, S, Tr extends AnyTrait, Tg extends string> = 
 type Enum<
   K extends OneLiteral<K, "an enum's name must be one string literal">,
   D extends object & DeclarableVariants<D, X>,
-  // No `object &` here, because a primitive intersected with `object` resolves to `never`, and the error would show `never`, not the fault.
+  // No `object &` here, because a primitive intersected with `object` resolves to `never`, and the
+  // error would show `never`, not the fault.
   X extends DeclarableShared<X> = Record<never, never>,
 > = {
   [N in VariantKeys<Built<D>>]: UncheckedVal<
     Literal<`${K}.${N}`>,
-    // Built as `VariantOf` builds it. The fields the traits add are left out, because the check would report them as redeclared.
+    // Built as `VariantOf` builds it. The fields the traits add are left out, because the check
+    // would report them as redeclared.
     Unshared<
       FieldsIn<Unshared<Built<D>[N], SharedKeys<SharedArg<X>>>> & SharedIn<SharedArg<X>>,
       KeysOf<FieldsOf<Joined<TraitsIn<SharedArg<X>>, TraitsIn<Built<D>[N]>>>>

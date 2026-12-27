@@ -86,8 +86,7 @@ User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // Err(â
 User.seal({ name: "alice", age: -1 }); // Err(â€¦), "must be non-negative"
 ```
 
-We recommend [ArkType](https://arktype.io) or [Typia](https://typia.io), because both validate the
-input without copying it.
+We recommend [ArkType](https://arktype.io), because it validates the input without copying it.
 
 `"+": "reject"` makes undeclared keys an error. To drop them, normalize the input
 [before sealing](custom-constructors.md#normalize-before-sealing).
