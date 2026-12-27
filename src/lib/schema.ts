@@ -178,6 +178,6 @@ export function schema(
 
   return (builder: CompanionBuilder<CompanionBuilderState & { readonly kind: "val" }>) =>
     builder
-      .implSeal((input, seal) => run(seal as never, true)(input))
+      .implSeal((input, sealed) => run(sealed as never, true)(input))
       .implAssoc(() => ({ fromRaw }));
 }

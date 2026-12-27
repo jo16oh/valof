@@ -257,7 +257,7 @@ export interface CompanionBuilder<
   /** Replaces the seal. It comes first. */
   implSeal: [Exclude<A["steps"], "option">] extends [never]
     ? <
-        P extends readonly unknown[] = [value: S["readPayload"], seal: () => S["sealed"]],
+        P extends readonly unknown[] = [value: S["readPayload"], sealed: () => S["sealed"]],
         R = unknown,
       >(
         seal: (...args: P) => R,
