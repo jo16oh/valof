@@ -74,6 +74,7 @@ Before changing the code on the left, read the sections on the right. A path mat
 | --------------------------------------------------------------------------- | -------------------------- |
 | `src/lib/val.ts`, `src/lib/namespace/val.ts`, `src/lib/namespace/record.ts` | §2–6, §8.3, §11            |
 | `src/lib/types/`                                                            | §3, §9, §11                |
+| `src/lib/types/mismatched.ts`                                               | §6.7                       |
 | `src/lib/plugin.ts`                                                         | §21, §6.12, §3             |
 | `src/lib/schema.ts`                                                         | §22, §8.3, §6.7            |
 | `src/lib/keys.ts`                                                           | §2.1, §11                  |
