@@ -6,6 +6,19 @@
     takes exactly two, both required. With an optional third parameter, as in `(u, seal, x?) => …`, `User.seal(raw)` is a type error
   - **A seal that declares `this` is accepted.** `this` is `undefined` at run time. `this: void` in `SealImpl` might reject it
 
+- [ ] **An enum's `seal` accepts another variant's key inside a nested object (2026-12-24, §15.2).** `Exclusive` compares only
+      the top-level keys, and the excess property check does not reach an object passed through a variable. A nested object
+      written inline is rejected
+
+  ```ts
+  type O = Enum<"O", { D: { o: { a: number; b: number } }; G: { o: { b: number } } }>;
+  const o = { a: 1, b: 1 };
+  O.seal({ _tag: "G", o }); // passes, and the `G` holds `o.a`
+  O.seal({ _tag: tag, o }); // passes too, where `tag` is `"D" | "G"`
+  ```
+
+  The key also passes where a variant's trait and the enum's trait both require `o`
+
 - [ ] **Tagged primitives that the check of 2026-12-22 misjudges (§3 "A primitive cannot be intersected with an object type").**
   - **A literal's numeric key is not checked.** `"a" & { 0: "b" }` passes, as `"a" & { 0: "a" }` does. `keyof` folds `0`
     into the `number` index of `string`, and neither `infer X` nor a template literal pattern separates the object part. `infer X` returns the whole type, and the pattern does not match. No other way to read the key was found (2026-12-22)
@@ -132,6 +145,9 @@
       longer declare a shared key, nor a payload a key its traits declare (§15.2 "4. Shared fields work", §15.1 "Vals
       bring in the shape too"). The declaration reports the key instead of TS2456. `Node.seal({ _tag: "Leaf", … })`
       passes with the trait's `Rec` field written only in the shape (probe)
+    - **Still open (2026-12-24):** where a variant's trait and the enum's trait both require the same field, and it holds
+      `Rec<Enum>`, the enum's declaration is circular (TS2456). With a different field name in each trait, the declaration
+      passes
 
 - [x] ~~**What the third type hunt (2026-11-18, over the whole surface on feat/seal-record-param) found.**~~ Closed, 2026-11-18. The first three are fixed in the PR that records them:
   - **A record's seal took an `undefined` value.** `?` in `Collected` adds `undefined` to an index signature, so
