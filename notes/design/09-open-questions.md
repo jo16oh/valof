@@ -1197,3 +1197,13 @@
 
   - The message says to remove the parameter's annotation, but the seal above has none
   - Likely cause: `mismatchedIn` compares `Wide` with the union of its counterparts, `Wide | Narrow`
+
+- [ ] **What the type hunt of `` `x${string}` & {} `` found, 2026-12-27.** `main` had each before the change that accepts this type as a trait's shape (§15.1).
+  - **A recipe can neither read nor write a field of this type.** `d.a = "xb"` gives TS2322, because `Drafted` tests `object` and not `Primitive`, and such a type extends
+    `object`. In a trial, testing `Primitive` first fixed both. The cost was not measured
+  - **A template or a literal intersected with a function is accepted,** as ``Trait<"A", `x${string}` & (() => void)>`` or a field of `"x" & (() => void)`.
+    `string & (() => void)` is rejected. Likely cause: a function type adds no key for `Tag` to find
+  - **In a plugin whose required payload is this type, `self` has no `length`.** Where the required payload is `string & {}`, `self.length` can be read
+  - **A union with an object, an array or a `Rec` is rejected with an unresolved type,** as ``(`x${string}` & {}) | { a: string }``. At the root and in a
+    trait's shape, the rejection is right, and only the message is unreadable. In a field, a union with an object or an array should be accepted, as
+    `string | { a: string }` is (§3.6). `(string & {}) | { a: string }` is rejected in a field too
