@@ -104,12 +104,16 @@ export type TraitImplementation = Val<
 >;
 export const TraitImplementation = Val.companion<TraitImplementation>().build();
 
+/** What a box may hold: a Val, or one variant of an enum. `variant` is `null` for a Val or a whole enum. */
+export type Holder = Val<"Holder", { val: SymbolRef; variant: string | null }>;
+export const Holder = Val.companion<Holder>().build();
+
 /**
- * A `Trait.dyn(Val, value)` box that leaves the expression it was made in: passed to a function,
- * held in an array, returned. The scan does not follow what is read off it. `val` is whatever the
- * first argument references, a companion or not.
+ * A `Val.dyn<Trait>(value)` box that leaves the expression it was made in: passed to a function,
+ * held in an array, returned. The scan does not follow what is read off it. `holders` is as in
+ * {@link DynBox}.
  */
-export type EscapedDyn = Val<"EscapedDyn", { trait: SymbolRef; val: SymbolRef }>;
+export type EscapedDyn = Val<"EscapedDyn", { trait: SymbolRef; holders: Holder[] }>;
 export const EscapedDyn = Val.companion<EscapedDyn>().build();
 
 /** The function a member step takes, `.impl(() => { … })`, where its body declares something. */
@@ -133,8 +137,8 @@ export type HiddenParameter = Val<
 >;
 export const HiddenParameter = Val.companion<HiddenParameter>().build();
 
-/** A member read from a `Trait.dyn(Val, value)` box. */
-export type DynRead = Val<"DynRead", { trait: SymbolRef; val: SymbolRef; member: string }>;
+/** A member read from a `Val.dyn<Trait>(value)` box. `holders` is as in {@link DynBox}. */
+export type DynRead = Val<"DynRead", { trait: SymbolRef; holders: Holder[]; member: string }>;
 export const DynRead = Val.companion<DynRead>().build();
 
 /**
@@ -304,8 +308,12 @@ type Unlisted<N extends string> = Reserved extends infer R
     : never
   : never;
 
-/** A `Val.dyn<Trait>(value)` box: the Traits it names, and the Val it holds. */
-type DynBox = Val<"DynBox", { traits: SymbolRef[]; val: SymbolRef }>;
+/**
+ * A `Val.dyn<Trait>(value)` box: the Traits it names, and what it may hold. A local name taken off a
+ * companion, as `const { Circle } = Shape`, may be a variant or a companion of its own, so it gives
+ * a holder for each. The scan reads one file, so the rule picks the holders that implement the Trait.
+ */
+type DynBox = Val<"DynBox", { traits: SymbolRef[]; holders: Holder[] }>;
 const DynBox = Val.companion<DynBox>().build();
 
 /**
@@ -321,8 +329,8 @@ function rejected(member: string, root?: string, record = false): boolean {
 }
 
 /** A read of a box's member, recorded once for each trait the box was made for. */
-function readsOf({ traits, val }: DynBox, member: string): DynRead[] {
-  return traits.map((trait) => DynRead.seal({ trait, val, member }));
+function readsOf({ traits, holders }: DynBox, member: string): DynRead[] {
+  return traits.map((trait) => DynRead.seal({ trait, holders, member }));
 }
 
 function collect<K, V>(map: Map<K, Set<V>>, key: K, value: V): void {
@@ -396,7 +404,7 @@ function scan(
           const { id, init } = declaration;
           if (id.type !== "Identifier" || !init) continue;
           objects.set(id.name, init);
-          const dyn = dynBox(init, file, bound);
+          const dyn = dynBox(init, file, bound, companionBindings);
           if (dyn) {
             dynBindings.set(id.name, dyn);
             followed.add(init);
@@ -441,7 +449,7 @@ function scan(
         }
         // Destructuring a dyn box is a direct read of its trait member.
         if (id.type === "ObjectPattern") {
-          const dyn = dynBox(init, file, bound);
+          const dyn = dynBox(init, file, bound, companionBindings);
           if (dyn) {
             followed.add(init);
           }
@@ -476,9 +484,11 @@ function scan(
       }
       case "CallExpression": {
         // Visited after whatever contains it, so a box read where it is made is already followed.
-        const box = followed.has(node) ? undefined : dynBox(node, file, bound);
+        const box = followed.has(node) ? undefined : dynBox(node, file, bound, companionBindings);
         if (box) {
-          escapedDyns.push(...box.traits.map((trait) => EscapedDyn.seal({ trait, val: box.val })));
+          escapedDyns.push(
+            ...box.traits.map((trait) => EscapedDyn.seal({ trait, holders: box.holders })),
+          );
         }
         memberSources.push(...sources(node, file, bound));
         const state = stepState(node, bound);
@@ -525,7 +535,7 @@ function scan(
           }
           break;
         }
-        const dyn = dynBox(object, file, bound);
+        const dyn = dynBox(object, file, bound, companionBindings);
         if (dyn) {
           followed.add(object);
           dynReads.push(...readsOf(dyn, name));
@@ -663,7 +673,12 @@ function scan(
 }
 
 /** The uncomplicated `Val.dyn<Trait>(value)` form. Escaping the box is deliberately not traced. */
-function dynBox(node: Node, file: FilePath, bound: Bindings): DynBox | undefined {
+function dynBox(
+  node: Node,
+  file: FilePath,
+  bound: Bindings,
+  taken: readonly CompanionBinding[],
+): DynBox | undefined {
   if (node.type !== "CallExpression") return undefined;
   const { callee } = node;
   if (callee.type !== "MemberExpression" || keyName(callee.property, callee.computed) !== "dyn")
@@ -674,14 +689,40 @@ function dynBox(node: Node, file: FilePath, bound: Bindings): DynBox | undefined
   if (first && second) {
     const trait = valueReference(callee.object, file, bound);
     const held = valueReference(first, file, bound);
-    return trait && held ? DynBox.seal({ traits: [trait], val: held }) : undefined;
+    return trait && held
+      ? DynBox.seal({ traits: [trait], holders: [Holder.seal({ val: held, variant: null })] })
+      : undefined;
   }
-  const val = valueReference(callee.object, file, bound);
+  const holders = holdersOf(callee.object, file, bound, taken);
   const traits = typeParams(node.typeArguments)
     .flatMap((one) => (one.type === "TSIntersectionType" ? one.types : [one]))
     .map((one) => traitReference(one, file, bound))
     .filter((one) => one !== undefined);
-  return val && traits.length ? DynBox.seal({ traits, val }) : undefined;
+  return holders.length && traits.length ? DynBox.seal({ traits, holders }) : undefined;
+}
+
+/**
+ * What the companion before `.dyn` may build: `User`, `ns.User`, or a variant, as `Shape.Circle` or
+ * as a local name taken off its enum.
+ */
+function holdersOf(
+  node: Node,
+  file: FilePath,
+  bound: Bindings,
+  taken: readonly CompanionBinding[],
+): Holder[] {
+  const val = valueReference(node, file, bound);
+  if (val) {
+    const variants = taken
+      .filter(({ name }) => node.type === "Identifier" && name === node.name)
+      .map(({ companionRef, key }) => Holder.seal({ val: companionRef, variant: key }));
+    return [Holder.seal({ val, variant: null }), ...variants];
+  }
+  if (node.type !== "MemberExpression") return [];
+
+  const owner = valueReference(node.object, file, bound);
+  const variant = keyName(node.property, node.computed);
+  return owner && variant ? [Holder.seal({ val: owner, variant })] : [];
 }
 
 /** The trait a type reference names, `Rule` or `ns.Rule`, by the companion it shares a name with. */
@@ -753,7 +794,8 @@ function implTrait(
   const [traitRef, object] = node.arguments;
   const trait = traitRef && valueReference(traitRef, file, bound);
   if (!trait) return undefined;
-  const resolved = object ? stepMembers(object, val.name, objects, lines) : [];
+  const owner = variant ? `${val.name}.${variant.variant}` : val.name;
+  const resolved = object ? stepMembers(object, owner, objects, lines) : [];
   return TraitImplementation.seal({
     val,
     trait,
