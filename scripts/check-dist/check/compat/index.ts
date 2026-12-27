@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { Result as R } from "@praha/byethrow";
 import { ErrorFactory } from "@praha/error-factory";
 
-import { Val, type Dyn } from "#valof";
+import { Val, type Dyn, type Private } from "#valof";
 
 import { docBlocks } from "../../../../docs/tools/twoslash/index.ts";
 import { matches, type MissingPinError, pinned } from "../../../pin-valof/index.ts";
@@ -50,9 +50,8 @@ export type CompatReport = Val<
 >;
 export const CompatReport = Val.companion<CompatReport>()
   .implTrait(Report, () => ({
-    render: (report): string => {
-      const { blocks, fixtures, pin, scripts, lines } = report;
-      return [
+    render: ({ blocks, fixtures, pin, scripts, lines }): string =>
+      [
         `  ${blocks} blocks from the book, ${fixtures} fixtures`,
         scripts === undefined
           ? `  scripts skipped: valof ${pin.slice(0, 7)} builds a different dist`
@@ -61,22 +60,10 @@ export const CompatReport = Val.companion<CompatReport>()
           `  typescript@${version}  ${failures.length === 0 ? "pass" : "fail"}`,
           ...failures,
         ]),
-        ...problemLines(CompatReport.problems(report)),
+        ...problemLines(problems(lines)),
         "",
-      ].join("\n");
-    },
-    passed: (report): boolean => CompatReport.problems(report).length === 0,
-  }))
-  .impl(() => ({
-    /** A line naming the TypeScript lines that failed. */
-    problems: ({ lines }): string[] => {
-      const failed = lines
-        .filter(({ failures }) => failures.length > 0)
-        .map(({ version }) => version);
-      return failed.length === 0
-        ? []
-        : [`the declarations do not typecheck, or change a type, on ${failed.join(", ")}`];
-    },
+      ].join("\n"),
+    passed: ({ lines }): boolean => problems(lines).length === 0,
   }))
   .build();
 
@@ -90,6 +77,7 @@ export type CompatCheck = Val<
   Check
 >;
 export const CompatCheck = Val.companion<CompatCheck>()
+  .option<Private<"seal">>()
   .implCreate(({ release, lines }: { release: boolean; lines: string[] }) => ({
     name: "compat",
     release,
@@ -337,4 +325,12 @@ function readAll(directory: string, files: string[]): Promise<{ file: string; te
   return Promise.all(
     files.map(async (file) => ({ file, text: await readFile(join(directory, file), "utf8") })),
   );
+}
+
+/** A line naming the TypeScript lines that failed. */
+function problems(lines: readonly LineResult[]): string[] {
+  const failed = lines.filter(({ failures }) => failures.length > 0).map(({ version }) => version);
+  return failed.length === 0
+    ? []
+    : [`the declarations do not typecheck, or change a type, on ${failed.join(", ")}`];
 }

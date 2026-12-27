@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { Result as R } from "@praha/byethrow";
 import { ErrorFactory } from "@praha/error-factory";
 
-import { Enum, Val } from "#valof";
+import { Enum, Val, type Private } from "#valof";
 
 import { bytes } from "../report.ts";
 
@@ -26,10 +26,10 @@ export type ClaimedFile = Enum<
   }
 >;
 export const ClaimedFile = Enum.companion<ClaimedFile>()
-  .impl(() => ({
+  .impl(({ match }) => ({
     /** Finds the claim in the file's text. */
     regExp: (file): RegExp =>
-      ClaimedFile.match(file, {
+      match(file, {
         Markdown: () => new RegExp(`(?<=<!-- ${MARKER} -->)[\\s\\S]*?(?=<!-- /${MARKER} -->)`, "g"),
         PackageJson: () => /(?<="description": "[^"]*)\d+(?:\.\d+)? [kM]?B gzipped(?=[^"]*")/g,
       }),
@@ -39,6 +39,7 @@ export const ClaimedFile = Enum.companion<ClaimedFile>()
 /** The claims a run checks, against `size`, the production gzip of the base bundle. */
 export type Claims = Val<"Claims", { size: string; claims: Claim[] }>;
 export const Claims = Val.companion<Claims>()
+  .option<Private<"seal">>()
   .implAssoc(({ seal }) => ({
     /** Reads the claims in `files` under `root`. Without `release`, skips the release-only ones. */
     read: async (

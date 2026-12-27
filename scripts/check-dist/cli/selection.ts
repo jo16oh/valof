@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { Result as R } from "@praha/byethrow";
 import { ErrorFactory } from "@praha/error-factory";
 
-import { Val } from "#valof";
+import { Val, type Private } from "#valof";
 
 export class UsageError extends ErrorFactory({
   name: "UsageError",
@@ -17,6 +17,7 @@ export type Selection = Val<
   { size: boolean; types: boolean; compat: boolean; release: boolean; write: boolean }
 >;
 export const Selection = Val.companion<Selection>()
+  .option<Private<"seal">>()
   .implAssoc(({ seal }) => ({
     /**
      * Reads the command line. With no check named, every one runs. `--write` rewrites the claims,
