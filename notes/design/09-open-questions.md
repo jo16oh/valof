@@ -6,7 +6,7 @@
       handled that case separately. The other 6 commits were mostly about inference and builder steps, which this does not address
   - **Three PRs (user).**
     1. Done: `kindOf` in `src/lib/types/kind.ts`, with its tests beside it, and the `Validate` family branches on it
-    2. `DeepReadonly`, `Opened`, `Erased` and the like branch on it. The checks of an enum's variants and shared fields, and of a trait's shape, may branch on it too
+    2. `DeepReadonly`, `Opened`, `Erased` and the like branch on it. The checks of an enum's variants and shared fields, and of a trait's shape, already do (see "`kindOf` in the declaration checks" below)
     3. Split the types of `val.ts` into files, then those of `enum.ts` and `trait.ts`
   - **A type that computes has a camelCase name, as in ArkType, unless TypeScript can print the name.** TypeScript prints a type
     under the name it is declared with (§15.2, 2026-12-24), so a type whose name can appear in an error, a hover or an emitted `.d.ts` stays in
@@ -72,14 +72,15 @@
       tells them apart by `E[] extends T`
 
 - [ ] **A `Dyn` as a trait's shape is rejected with a message about a field (2026-12-22, §15.1).** `Trait<"T", Dyn<G>>` is rejected
-      with "a field cannot hold an `Impl`", through the payload rules. `DeclarableShape` could test for a `Dyn` as it does for an `Impl`
+      with "a field cannot hold an `Impl`", through the payload rules. `ShapeFault` could test for a `Dyn` as it does for an `Impl`
 
 - [ ] **`Rec`, left open by the type hunt of 2026-12-21 (§3.7).**
   - **An enum cannot declare a trait whose member references the enum.** With `m: (self: Self) => X` in the trait that the
     enum `X` declares, `X` is TS2456. A Val that declares such a trait passes. `TraitsIn` compares the third type argument
     with `LooseTrait`, which reads the members. In a trial on 2026-12-22, matching only the key that every `TraitDeclaration` holds, instead of `LooseTrait`, let the
     enum-level trait pass, but `TraitsIn` then returned a type that does not satisfy `AnyTrait`, and intersecting it with
-    `LooseTrait` broke 116 assertions. An enum whose variant declares such a trait stayed TS2456 even then
+    `LooseTrait` broke 116 assertions. An enum whose variant declares such a trait stayed TS2456 even then.
+    Through `Rec`, as `(self: Self) => Rec<X>[]`, it is TS2456 too (2026-12-27)
   - **A payload that is a tuple cannot hold its own `Rec`.** `Val<"C", [Rec<C>, number]>` is TS2456, because a mapped type over
     a tuple resolves each element. An array payload has passed since 2026-12-22 (§3.7)
   - **A self-reference without `Rec` crashes TypeScript 5.9 and 6.0.** `type P = Payload<{ v: number; n: V }>` and
@@ -1183,8 +1184,54 @@
   - **A type that `val.ts` exports today stays exported from it after the move,** because the declarations a user emits reference `valof/internal/val`
   - **Rejected: one file of types beside each runtime file, as `val.type.ts`.** `val.type.ts` would still hold about 1,900 lines, and a type such as
     `IsUnion` serves `val.ts`, `enum.ts` and `trait.ts` alike
-  - Done: `mismatched`. Next: the checks of a trait's shape and an enum's declaration, then `DeepReadonly`, `Opened` and `Erased`, with
+  - Done: `mismatched`, `ShapeFault` (a trait's shape), and `SharedFault` and `VariantFault` (an enum's shared fields and variants). Next: `DeepReadonly`, `Opened` and `Erased`, with
     `Thawed` from `schema.ts` and `DeepReadonlyRequirement` from `plugin.ts`
+  - **`DeclarableShape`, `DeclarableVariants` and `DeclarableShared` stay beside `Trait` and `Enum`,** because each serves one signature
+  - **A type in `enum-fault.ts` or `shape-fault.ts` that an error can print has a PascalCase name,** as `VariantsFault` and `ShapeFault` do. Such a type stays unresolved for some unions (see the item on
+    `` `x${string}` & {} `` below) and where the declaration contains a type parameter, and TypeScript prints its name
+
+- [ ] **`kindOf` in the declaration checks (2026-12-27).** `ShapeFault` returns the message for a trait's shape. `DeclarableShape` and the trait's verdict both
+      read it, so each message is written once. `SharedFault` and `VariantFault` return the messages for an enum's shared fields and variants
+  - **`kindOf` accepts an object, and in a trait's shape a primitive too. The conditionals that were there before check every other type, in the same order.** A type can be of two kinds at once, and the order picks the
+    message. A Val that declares a trait extends the trait's `Impl` too, so as a shape it is reported as an `Impl`. `kindOf` gives only one kind, `"val"`
+  - **Rejected: one message per kind.** `Money & Named`, `Rec<Money> & Money` and `string[] | List`, with `List` a Val holding an array, would get a different message
+  - **In an enum, `kindOf` is only a shortcut. Open: whether to keep it.** Without it, every type gets the same message. The enum fixture takes 8 more instantiations,
+    and `index.d.ts` is 0.26 kB smaller. In `ShapeFault`, `kindOf` also detects `any` and `never`
+  - **An enum's check looks for a trait before it reads `kindOf`.** `kindOf` compares a type with `AnyTrait`, which computes the trait's verdict. `TraitsIn`
+    compares with `LooseTrait`, which does not. With `kindOf` first, declarations that already failed with TS2615 got different errors
+  - **How it was checked.** The same declarations were compiled against the old and the new library: 1,760 types, each as a trait's shape, a variant's payload and the shared fields.
+    The 23,466 errors have the same lines and codes on TypeScript 5.9, 6.0 and 7.0. The text differs only where TypeScript prints an unresolved type. Another 640
+    declarations that reference themselves, and chains of up to 20 Vals or enums, each holding the next, gave the same errors, apart from the text of unresolved types
+  - **Cost.** core 14,325 unchanged, trait 28,380 → 28,388, enum 65,358 → 65,305, plugin 69,193 → 69,162 instantiations, `index.d.ts` 154.02 → 154.17 kB
+
+- [ ] **An enum cannot hold a trait whose member takes an `Impl` of the same trait, where the trait's shape references the enum (2026-12-27, §15.1).**
+
+  ```ts
+  type Linked = Trait<
+    "Linked",
+    { next: Rec<Node>[] },
+    { same: (self: Self, other: Impl<Linked>) => boolean }
+  >;
+  type Node = Enum<"Node", { Branch: Linked; Leaf: { v: number } }>; // TS2615
+  ```
+
+  - `Dyn<Linked>` in place of `Impl<Linked>` fails too, and so does the trait as the third type argument. A Val that declares such a trait resolves
+
+- [ ] **A `Tag` anywhere but an enum's third type argument is ignored (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: { n: 1 }; B: Tag<"kind"> & { m: 1 } }>`
+      is accepted, and the tag of `B` stays `_tag`. `Trait<"T", Tag<"kind">>` and `Val<"V", Tag<"kind"> & { a: 1 }>` are accepted too
+
+- [ ] **A function type intersected with a trait is ignored in an enum (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: Named & (() => void) }>`, with `Named` a trait, is
+      accepted, and so is `Named & (() => void)` as the third type argument. Without the trait, a function type is rejected with "functions are not allowed"
+
+- [ ] **An optional variant is rejected with the wrong message (2026-12-27, type hunt, §15.2).** `Enum<"E", { A?: { n: 1 }; B: { m: 1 } }>` gets "a variant's payload must be a
+      record of fields", but the fault is the `?`
+
+- [ ] **A union of an object and `` `x${string}` & {} `` in an enum is rejected with an unresolved type, not a message (2026-12-27, §15.2).** It happens for a
+      variant's payload and for the shared fields. `keyof` of the union stays unresolved, so the checks of the keys do too. With `string & {}` in its place, the
+      message is "not a plain value"
+
+- [ ] **A variant's payload that is `any` or `never` is rejected with "a variant's payload cannot be a Val" (2026-12-27, §15.2).** Both are outside the guarantees
+      (§1), but the message is wrong
 
 - [ ] **`implSeal` rejects every seal with a parameter where a field holds two Vals of one brand, one assignable to the other
       (2026-12-27, a test audit).**
