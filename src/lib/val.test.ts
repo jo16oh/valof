@@ -1375,7 +1375,30 @@ describe("Val", () => {
       });
     });
 
+    test("a `Rec` references one Val or enum", () => {
+      type Dollar = Val<"Dollar", { amount: number }>;
+      type Yen = Val<"Yen", { amount: number }>;
+      type Named = Trait<"Named", { name: string }>;
+      // @ts-expect-error a `Rec` references one Val or enum
+      type Price = Val<"Price", { price: Rec<Dollar | Yen> }>;
+      // @ts-expect-error nor the type being declared beside another
+      type Self1 = Val<"Self1", { up: Rec<Self1 | Dollar> | null }>;
+      // @ts-expect-error nor an `Impl`
+      type Held = Val<"Held", { held: Rec<Impl<Named>>[] }>;
+      // @ts-expect-error nor a trait
+      type Bare = Val<"Bare", { bare: Rec<Named> }>;
+      expectTypeOf<Price | Self1 | Held | Bare>().not.toBeNever();
+    });
+
+    test("a generic alias can hold a `Rec` of its type parameter", () => {
+      type Family<T> = { up: Rec<T> | null; kids: Rec<T>[] };
+      type Person = Val<"Person", { family: Rec<Person>[] }>;
+      expectTypeOf<Val<"Home", Family<Person>>>().toExtend<AnyVal>();
+    });
+
     test("an array payload can reference its own Val through Rec", () => {
+      type Sparse = Val<"app/Sparse", (Rec<Sparse> | null)[]>;
+      expectTypeOf<Sparse>().toExtend<AnyVal>();
       type Chain = Val<"app/Chain", Rec<Chain>[]>;
       const Chain = Val.companion<Chain>().build();
       const end = Chain.seal([]);
