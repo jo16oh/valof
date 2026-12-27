@@ -14,7 +14,7 @@ export type {
 
 export { Enum, Otherwise, Tag } from "./enum.ts";
 
-export type { VariantOptions, SealedPayload, VariantsOf } from "./enum.ts";
+export type { VariantOptions, VariantsOf } from "./enum.ts";
 
 export type { VariantOf } from "./variant-of.ts";
 

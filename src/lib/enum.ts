@@ -481,13 +481,6 @@ type Tagged<E extends AnyEnum, N extends keyof VariantsOf<E>> = DeepReadonly<
   true
 >;
 
-/**
- * A tagged payload of any one variant, which `seal` on the enum reads the variant from.
- */
-export type SealedPayload<E extends AnyEnum> = {
-  [N in keyof VariantsOf<E>]: Tagged<E, N>;
-}[keyof VariantsOf<E>];
-
 /** One handler per variant, its argument narrowed. */
 type Handlers<E extends AnyEnum> = {
   [N in keyof VariantsOf<E>]: (value: VariantOf<E, N>) => unknown;
@@ -786,8 +779,8 @@ type VariantFields<E extends AnyEnum> = {
 
 /**
  * A tagged payload that holds no other variant's field. TypeScript accepts an object whose tag is a
- * union wherever each of the tag's values fits, so one holding every variant's fields would pass
- * {@link SealedPayload} and keep the fields the selected variant does not declare.
+ * union wherever each of the tag's values fits, so one holding every variant's fields would pass a
+ * union of {@link Tagged} and keep the fields the selected variant does not declare.
  */
 type Exclusive<E extends AnyEnum> = {
   [N in keyof VariantsOf<E>]: Tagged<E, N> & {

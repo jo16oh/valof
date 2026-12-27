@@ -167,8 +167,8 @@ argument. They apply to the enum and every variant. To configure a specific vari
 | `Enum<K, D, X>`           | a closed set of variants, as one union      |
 | `Tag<T>`                  | names the tag field, intersected into `X`   |
 | `VariantOf<E, N>`         | the type of one variant, or of several      |
+| `SeedOf<E>`               | the payload accepted by `E.seal`            |
 | `SeedOf<VariantOf<E, N>>` | the payload accepted by that variant's seal |
-| `SealedPayload<E>`        | a tagged payload of one variant             |
 | `VariantsOf<E>`           | the declared variants                       |
 
 ## Trait Companion Builder
