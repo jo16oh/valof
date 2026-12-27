@@ -305,7 +305,7 @@ that generates the `id` for each variant with `.implCreate`.
 
 ## Use a variant's type
 
-`VariantOf` is the type of one variant.
+`VariantOf` is the type of one variant, or of several.
 
 ```ts
 import { Enum, type VariantOf } from "valof";
