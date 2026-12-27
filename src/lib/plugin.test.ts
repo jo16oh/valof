@@ -2163,6 +2163,118 @@ describe("an enum's own steps in a plugin", () => {
       2,
     ]);
   });
+
+  test("an inline plugin and a plugin for a specific enum receive `match` and `[Tag]`", () => {
+    type Tagged = Enum<"PluginTagged", { A: { n: number }; B: { s: string } }, Tag<"kind">>;
+    const measures = CompanionPlugin.create<Tagged>()((b) =>
+      b
+        .impl(({ match, [Tag]: tag }) => ({
+          size: (self) => match(self, { A: (a) => a.n, B: (x) => x.s.length }),
+          tagKey: (_self) => tag.key,
+        }))
+        .implAssoc(({ [Tag]: tag }) => ({
+          weight: (kind: "A" | "B") => tag.match(kind, { A: () => 1, B: () => 2 }),
+        }))
+        .use((inner) =>
+          inner.impl(({ match, [Tag]: tag }) => ({
+            nested: (self) =>
+              `${tag.key}:${tag.match(self.kind, { A: () => "a", B: () => "b" })}:${match(self, {
+                A: (a) => a.n,
+                B: (x) => x.s,
+              })}`,
+          })),
+        ),
+    );
+    const Tagged = Enum.companion<Tagged>()
+      .tag("kind")
+      .use(measures)
+      .use((b) =>
+        b
+          .impl(({ match, [Tag]: tag }) => ({
+            label: (self) =>
+              `${tag.key}:${match({ A: (a) => `a:${a.n}`, B: (x) => `b:${x.s}` })(self)}`,
+            inlineKey: (_self) => tag.key,
+          }))
+          .implAssoc(({ [Tag]: tag }) => ({
+            inlineWeight: (kind: "A" | "B") => tag.match(kind, { A: () => 3, B: () => 4 }),
+          })),
+      )
+      .build();
+
+    const a = Tagged.A.create({ n: 3 });
+    const b = Tagged.B.create({ s: "hi" });
+    expectTypeOf(Tagged.size).returns.toEqualTypeOf<number>();
+    expectTypeOf(Tagged.tagKey).returns.toEqualTypeOf<"kind">();
+    expectTypeOf(Tagged.inlineKey).returns.toEqualTypeOf<"kind">();
+    expectTypeOf(Tagged.label).returns.toEqualTypeOf<string>();
+    expect([
+      Tagged.size(a),
+      Tagged.size(b),
+      Tagged.tagKey(a),
+      Tagged.inlineKey(a),
+      Tagged.weight("A"),
+      Tagged.weight("B"),
+      Tagged.inlineWeight("A"),
+      Tagged.nested(a),
+      Tagged.nested(b),
+      Tagged.label(a),
+      Tagged.label(b),
+    ]).toEqual([3, 2, "kind", "kind", 1, 2, 3, "kind:a:3", "kind:b:hi", "kind:a:3", "kind:b:hi"]);
+
+    CompanionPlugin.create<Tagged>()((b) =>
+      b.impl(({ match }) => ({
+        // @ts-expect-error `B` has no handler
+        missing: (self) => match(self, { A: (x) => x.n }),
+      })),
+    );
+    Enum.companion<Shape>().Circle.use((b) =>
+      b.impl((supplied) => {
+        expectTypeOf(supplied).not.toHaveProperty("match");
+        expectTypeOf(supplied).not.toHaveProperty(Tag);
+        return { r: (c) => c.r };
+      }),
+    );
+  });
+
+  test("a generic enum plugin reads `[Tag].key` and cannot call `match`", () => {
+    CompanionPlugin.create<{ id: string }, "enum">()((b) =>
+      b.impl(({ [Tag]: tag, match }) => ({
+        tagKey: (_self) => tag.key,
+        // @ts-expect-error the variants are unknown, so `match` is not callable
+        bad: (self) => match(self, {}),
+      })),
+    );
+    CompanionPlugin.create<unknown, "enum">()((b) =>
+      b.impl(({ [Tag]: tag, match }) => ({
+        tagKey: (_self) => tag.key,
+        // @ts-expect-error the variants are unknown, so `match` is not callable
+        bad: (self) => match(self, {}),
+      })),
+    );
+    type Item = Enum<
+      "PluginItem",
+      { A: { n: number }; B: { s: string } },
+      { id: string } & Tag<"kind">
+    >;
+    const Item = Enum.companion<Item>()
+      .tag("kind")
+      .use(
+        CompanionPlugin.create<{ id: string }, "enum">()((b) =>
+          b.impl(({ [Tag]: tag }) => ({ tagKey: (_self) => tag.key })),
+        ),
+      )
+      .use(
+        CompanionPlugin.create<unknown, "enum">()((b) =>
+          b.impl(({ [Tag]: tag }) => ({ anyTagKey: (_self) => tag.key })),
+        ),
+      )
+      .build();
+
+    const a = Item.A.create({ id: "1", n: 2 });
+    expectTypeOf(Item.tagKey).returns.toEqualTypeOf<string>();
+    expectTypeOf(Item.anyTagKey).returns.toEqualTypeOf<string>();
+    expect([Item.tagKey(a), Item.anyTagKey(a)]).toEqual(["kind", "kind"]);
+  });
 });
 
 test("inside a generic plugin, a function takes only what the Val's own keys describe", () => {

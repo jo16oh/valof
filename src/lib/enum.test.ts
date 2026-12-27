@@ -526,6 +526,79 @@ describe("members", () => {
     ]);
   });
 
+  test("an enum step's function receives `match` and `[Tag]`, and a variant's does not", () => {
+    type Named = Trait<"MatchNamed", { id: string }, { label: (self: Self) => string }>;
+    const Named = Trait.companion<Named>().build();
+    type Card = Enum<"MatchCard", { A: { n: number }; B: { s: string } }, Named & Tag<"kind">>;
+    const Card = Enum.companion<Card>()
+      .tag("kind")
+      .A.impl((supplied) => {
+        expectTypeOf(supplied).not.toHaveProperty("match");
+        expectTypeOf(supplied).not.toHaveProperty(Tag);
+        expect("match" in supplied).toBe(false);
+        expect(Tag in supplied).toBe(false);
+        return { doubled: (a) => a.n * 2 };
+      })
+      .impl(({ match, [Tag]: tag }) => ({
+        describe: (c) =>
+          match(c, {
+            A: (a) => `a:${a.n}`,
+            B: (b) => `b:${b.s}`,
+          }),
+        summary: (c) =>
+          match({
+            A: (a) => a.n,
+            B: (b) => b.s.length,
+          })(c),
+        tagKey: (_c) => tag.key,
+      }))
+      .implAssoc(({ match, [Tag]: tag, seal }) => ({
+        fromKind: (kind: "A" | "B") =>
+          tag.match(kind, {
+            A: () => seal({ kind: "A", id: "1", n: 1 }),
+            B: () => seal({ kind: "B", id: "2", s: "hi" }),
+          }),
+        tagScore: (kind: "A" | "B") => tag.match({ A: () => 10, B: () => 20 })(kind),
+        inspect: (c: Card) => match(c, { A: (a) => a.n, B: (b) => b.s }),
+      }))
+      .implTrait(Named, ({ match, [Tag]: tag }) => ({
+        label: (c) =>
+          `${tag.key}:${match(c, {
+            A: (a) => `${a.id}:${a.n}`,
+            B: (b) => `${b.id}:${b.s}`,
+          })}`,
+      }))
+      .build();
+
+    const a = Card.fromKind("A");
+    const b = Card.fromKind("B");
+    expectTypeOf(Card.describe).returns.toEqualTypeOf<string>();
+    expectTypeOf(Card.summary).returns.toEqualTypeOf<number>();
+    expectTypeOf(Card.tagKey).returns.toEqualTypeOf<"kind">();
+    expectTypeOf(Card.inspect).returns.toEqualTypeOf<number | string>();
+    expect([
+      Card.describe(a),
+      Card.describe(b),
+      Card.summary(a),
+      Card.summary(b),
+      Card.tagKey(a),
+      Card.tagScore("A"),
+      Card.tagScore("B"),
+      Card.inspect(a),
+      Card.label(a),
+      Card.label(b),
+    ]).toEqual(["a:1", "b:hi", 1, 2, "kind", 10, 20, 1, "kind:1:1", "kind:2:hi"]);
+
+    Enum.companion<Card>()
+      .tag("kind")
+      .impl(({ match, [Tag]: tag }) => ({
+        // @ts-expect-error `B` has no handler
+        missing: (c) => match(c, { A: (x) => x.n }),
+        // @ts-expect-error `B` has no handler
+        missingTag: (_c) => tag.match("A" as "A" | "B", { A: () => 1 }),
+      }));
+  });
+
   test("a step's function receives `create`, and the gates `Private` hides", () => {
     type Card = Enum<"Card", { A: { n: number }; B: { s: string } }, { id: string }>;
     const Card = Enum.companion<Card>()
