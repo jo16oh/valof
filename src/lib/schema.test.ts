@@ -14,7 +14,8 @@ import {
   type Trait,
   type VariantOf,
 } from "./index.ts";
-import type { StandardSchema } from "./schema.ts";
+import type { Fitting, StandardSchema } from "./schema.ts";
+import type { Invalid } from "./val.ts";
 
 const Name = type({ name: "string.trim", tags: "string[]", address: { city: "string" } });
 type User = Val<"User", typeof Name.infer>;
@@ -292,6 +293,72 @@ describe("use with a schema that does not fit", () => {
       // @ts-expect-error -- `use` goes before `implCreate`
       .use(schema(Name));
   });
+});
+
+describe("a schema whose output holds an `any`", () => {
+  /* oxlint-disable no-explicit-any -- the case under test */
+  type Item = Val<
+    "Item",
+    {
+      id: string;
+      n: number;
+      at: { x: number } | undefined;
+      tags: string[];
+      pair: [string, number] | null;
+    }
+  >;
+  type Payload = SeedOf<Item>;
+  type Verdict<O> = Fitting<Payload, Item, Payload, O>;
+  type Held = Invalid<"the schema's output holds an `any`; give that part a type">;
+
+  test("is a type error at `use`, wherever the `any` is", () => {
+    const parsed = outputs({}) as StandardSchema<Payload, Payload & { n: any }>;
+    // @ts-expect-error -- `n` is `any`
+    Val.companion<Item>().use(schema(parsed));
+    expectTypeOf<Verdict<any>>().toEqualTypeOf<Held>();
+    expectTypeOf<
+      Verdict<Omit<Payload, "at"> & { at: { x: any } | undefined }>
+    >().toEqualTypeOf<Held>();
+    expectTypeOf<Verdict<Omit<Payload, "tags"> & { tags: any[] }>>().toEqualTypeOf<Held>();
+    expectTypeOf<Verdict<Omit<Payload, "pair"> & { pair: [string, any] }>>().toEqualTypeOf<Held>();
+    expectTypeOf<Verdict<Payload | (Omit<Payload, "n"> & { n: any })>>().toEqualTypeOf<Held>();
+  });
+
+  test("changes no verdict of an output without one", () => {
+    type Unfit = Invalid<"the schema's output does not fit the payload">;
+    type With<Id> = Omit<Payload, "id"> & { id: Id };
+    type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+    expectTypeOf<Verdict<With<Json>>>().toEqualTypeOf<Unfit>();
+    expectTypeOf<Verdict<With<string & { readonly b: 1 }>>>().toEqualTypeOf<unknown>();
+    type Empty = Val<"Empty", {}>;
+    expectTypeOf<Fitting<{}, Empty, {}, unknown>>().toEqualTypeOf<Unfit>();
+    // A Val fits no index signature as it is, so its fields are read.
+    type Tally = Val.Record<"Tally", { [key: string]: number }>;
+    type Money = Val<"Money", { yen: number }>;
+    expectTypeOf<
+      Fitting<unknown, Tally, unknown, Money, string, number>
+    >().toEqualTypeOf<unknown>();
+  });
+
+  test("is a type error on a record", () => {
+    type Counts = Val.Record<"Counts", { [key: string]: { n: number } }>;
+    type Verdict<O> = Fitting<unknown, Counts, unknown, O, string, { n: number }>;
+    expectTypeOf<Verdict<Record<string, { n: number }>>>().toEqualTypeOf<unknown>();
+    expectTypeOf<Verdict<any>>().toEqualTypeOf<Held>();
+    expectTypeOf<Verdict<Record<string, { n: any }>>>().toEqualTypeOf<Held>();
+    interface Loose {
+      a: { n: any };
+    }
+    expectTypeOf<Verdict<Loose>>().toEqualTypeOf<Held>();
+    expectTypeOf<Verdict<Record<string, { n: string }>>>().toEqualTypeOf<
+      Invalid<"the schema's output does not fit the payload">
+    >();
+  });
+
+  test("passes where only the input holds it", () => {
+    expectTypeOf<Fitting<Payload, Item, any, Payload>>().toEqualTypeOf<unknown>();
+  });
+  /* oxlint-enable no-explicit-any */
 });
 
 describe("a payload the schema's input takes", () => {
