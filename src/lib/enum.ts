@@ -1405,9 +1405,16 @@ type NotVal<E> = {
   ]: never;
 };
 
+// A variant carries the whole enum in its phantom, so its tag is compared with the variants' names.
 type OneEnum<E> = {
   readonly [
-    M in "a companion builds one enum" as IsUnion<Declared<E>["name"]> extends true ? M : never
+    M in 0 as IsUnion<Declared<E>["name"]> extends true
+      ? "a companion builds one enum"
+      : [E] extends [AnyEnum]
+        ? [keyof VariantsOf<E>] extends [E[TagOf<E> & keyof E]]
+          ? never
+          : "a companion builds the whole enum, not some of its variants"
+        : never
   ]: never;
 };
 
