@@ -4598,20 +4598,17 @@ describe("building", () => {
     });
 
     // An intersection of two would collapse to `never` and take nothing out.
-    test("the keys of every `Unpatchable` are read-only, in one `option` or several", () => {
-      const joined = Val.companion<Account>().option<Unpatchable<"id"> | Unpatchable<"owner">>();
-      const apart = Val.companion<Account>()
-        .option<Unpatchable<"id">>()
-        .option<Unpatchable<"owner">>();
-      for (const Account of [joined.build(), apart.build()]) {
-        Account.patch(Account.seal({ id: "a", owner: "bob", note: "" }), (d) => {
-          d.note = "n";
-          // @ts-expect-error id is not patchable
-          d.id = "b";
-          // @ts-expect-error nor is owner
-          d.owner = "sue";
-        });
-      }
+    test("the keys of every `Unpatchable` are read-only in a union", () => {
+      const Account = Val.companion<Account>()
+        .option<Unpatchable<"id"> | Unpatchable<"owner">>()
+        .build();
+      Account.patch(Account.seal({ id: "a", owner: "bob", note: "" }), (d) => {
+        d.note = "n";
+        // @ts-expect-error id is not patchable
+        d.id = "b";
+        // @ts-expect-error nor is owner
+        d.owner = "sue";
+      });
     });
 
     test("restricts the `patch` of every step that receives it", () => {
@@ -4651,10 +4648,11 @@ describe("building", () => {
       expect(Guest.noted(g, "n")).toEqual({ id: "a", note: "n" });
     });
 
-    test("`option` comes before every step that registers something", () => {
-      const b = Val.companion<Account>().option<Unpatchable<"id">>();
-      type Late = Invalid<"write `.option` before the steps it restricts">;
+    test("`option` comes once, before every step that registers something", () => {
+      const b = Val.companion<Account>();
+      type Late = Invalid<"write `.option` once, before the steps it restricts">;
 
+      expectTypeOf(b.option<Unpatchable<"id">>().option).toEqualTypeOf<Late>();
       expectTypeOf(b.implSeal((_a, seal) => seal()).option).toEqualTypeOf<Late>();
       expectTypeOf(
         b.implCreate(() => ({ id: "", owner: "", note: "" })).option,
@@ -4709,23 +4707,16 @@ describe("building", () => {
       .implCreate((owner: string) => ({ id: "a1", owner }))
       .build();
 
-    test("hides every name, in one `Private`, a union of them, or several `option`s", () => {
+    test("hides every name, in one `Private` or a union of them", () => {
       const b = Val.companion<Account>();
       const fromOwner = (owner: string) => ({ id: "a1", owner });
       const One = b.option<Private<"seal" | "create">>().implCreate(fromOwner).build();
       const Joined = b.option<Private<"seal"> | Private<"create">>().implCreate(fromOwner).build();
-      const Apart = b
-        .option<Private<"seal">>()
-        .option<Private<"create">>()
-        .implCreate(fromOwner)
-        .build();
 
       expectTypeOf(One).not.toHaveProperty("seal");
       expectTypeOf(One).not.toHaveProperty("create");
       expectTypeOf(Joined).not.toHaveProperty("seal");
       expectTypeOf(Joined).not.toHaveProperty("create");
-      expectTypeOf(Apart).not.toHaveProperty("seal");
-      expectTypeOf(Apart).not.toHaveProperty("create");
     });
 
     test("takes a member off the companion, and a later step still receives it", () => {

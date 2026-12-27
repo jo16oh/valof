@@ -2009,8 +2009,7 @@ describe("the companion's options", () => {
 
   test("a private function of the enum's `implAssoc` is off the enum, and later steps receive it", () => {
     const Order = Enum.companion<Order>()
-      .option<Private<"first">>()
-      .option<Private<"create">>()
+      .option<Private<"first" | "create">>()
       .implAssoc(() => ({ first: () => 1 }))
       .implAssoc(({ first }) => ({ second: () => first() + 1 }))
       .build();
@@ -2019,13 +2018,16 @@ describe("the companion's options", () => {
     expect(Order.second()).toBe(2);
   });
 
-  test("the enum's `option` comes before every variant's steps, and a variant's before its others", () => {
-    const b = Enum.companion<Order>().option<Unpatchable<"id">>();
-    type Late = Invalid<"write `.option` before the steps it restricts">;
+  test("the enum's `option` comes once before every variant's steps, and a variant's once before its others", () => {
+    const b = Enum.companion<Order>();
+    type Late = Invalid<"write `.option` once, before the steps it restricts">;
 
+    expectTypeOf(b.option<Unpatchable<"id">>().option).toEqualTypeOf<Late>();
     expectTypeOf(b.Pending.option<Private<"create">>().option).toEqualTypeOf<Late>();
     expectTypeOf(b.impl(() => ({ named: (o) => o.id })).option).toEqualTypeOf<Late>();
-    const pending = b.Pending.option<Private<"create">>().Pending;
+    const opted = b.option<Unpatchable<"id">>();
+    expectTypeOf(opted.Pending.option<Private<"create">>().Pending.option).toEqualTypeOf<Late>();
+    const pending = opted.Pending;
     expectTypeOf(pending.implSeal((_o, seal) => seal()).Pending.option).toEqualTypeOf<Late>();
     expectTypeOf(
       pending.implCreate(() => ({ id: "", note: "" })).Pending.option,
@@ -2176,8 +2178,7 @@ describe("the companion's options", () => {
   test("a variant's `option` takes a key off that variant, on top of the enum's", () => {
     const Order = Enum.companion<Order>()
       .option<Unpatchable<"id">>()
-      .Shipped.option<Unpatchable<"note">>()
-      .Shipped.option<Unpatchable<"shippedAt">>()
+      .Shipped.option<Unpatchable<"note" | "shippedAt">>()
       .build();
     const pending = Order.Pending.create({ id: "o", note: "n" });
     const shipped = Order.Shipped.create({ id: "o", note: "n", shippedAt: 1 });
@@ -2193,7 +2194,7 @@ describe("the companion's options", () => {
     Order.Shipped.patch(shipped, (d) => {
       // @ts-expect-error `note` is unpatchable on `Shipped`
       d.note = "m";
-      // @ts-expect-error and so is the key of its second `option`
+      // @ts-expect-error and so is `shippedAt`
       d.shippedAt = 2;
     });
   });

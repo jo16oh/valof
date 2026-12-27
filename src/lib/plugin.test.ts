@@ -339,19 +339,28 @@ describe("a plugin's `option`", () => {
     expect(User.clear(user)).toEqual({ id: "1", name: "" });
   });
 
-  test("on an enum, a plugin that only adds options leaves the steps as they were", () => {
-    const hides = CompanionPlugin.create<unknown, "enum">()((b) => b.option<Private<"seal">>());
+  test("a plugin that only adds options leaves the steps as they were", () => {
+    const hidesVal = CompanionPlugin.create()((b) => b.option<Private<"seal">>());
+    const hidesEnum = CompanionPlugin.create<unknown, "enum">()((b) => b.option<Private<"seal">>());
+    const u = Val.companion<User>();
     const b = Enum.companion<Shape>();
+    type Late = Invalid<"write `.option` once, before the steps it restricts">;
 
-    b.use(hides)
+    u.use(hidesVal)
+      .option<Unpatchable<"id">>()
+      .implSeal((_u, seal) => seal());
+    expectTypeOf(u.use(hidesVal).option<Unpatchable<"id">>().option).toEqualTypeOf<Late>();
+
+    b.use(hidesEnum)
       .option<Unpatchable<"r">>()
       .Circle.implSeal((_c, seal) => seal());
-    expectTypeOf(b.Circle.impl(() => ({ size: (c) => c.r })).use(hides).option).toEqualTypeOf<
-      Invalid<"write `.option` before the steps it restricts">
-    >();
+    expectTypeOf(b.use(hidesEnum).option<Unpatchable<"r">>().option).toEqualTypeOf<Late>();
+    expectTypeOf(
+      b.Circle.impl(() => ({ size: (c) => c.r })).use(hidesEnum).option,
+    ).toEqualTypeOf<Late>();
   });
 
-  test("comes first in the plugin, whatever the chain or another plugin took before it", () => {
+  test("comes once and first in the plugin, whatever the chain or another plugin took before it", () => {
     const sealed = Val.companion<User>().use(result);
     const User = sealed
       .use((b) =>
@@ -361,13 +370,14 @@ describe("a plugin's `option`", () => {
           .implAssoc(({ create }) => ({ make: (): Ok<User> => create() })),
       )
       .build();
-    type Late = Invalid<"write `.option` before the steps it restricts">;
+    type Late = Invalid<"write `.option` once, before the steps it restricts">;
 
     expectTypeOf(User).not.toHaveProperty("seal");
     expectTypeOf(User).not.toHaveProperty("make");
     // The plugin before it registered the seal.
     expectTypeOf(sealed.option).toEqualTypeOf<Late>();
     sealed.use((b) => {
+      expectTypeOf(b.option<Private<"seal">>().option).toEqualTypeOf<Late>();
       expectTypeOf(b.use(result).option).toEqualTypeOf<Late>();
       expectTypeOf(b.implCreate(() => ada).option).toEqualTypeOf<Late>();
       expectTypeOf(b.implAssoc(() => ({ one: () => 1 })).option).toEqualTypeOf<Late>();
