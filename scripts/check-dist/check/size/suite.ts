@@ -51,16 +51,8 @@ export const Measurement = Val.companion<Measurement>()
 export type Suite = Val<"Suite", Bundle[]>;
 export const Suite = Val.companion<Suite>()
   .impl(() => ({
-    base: (suite): R.Result<Imports, NoBaseError> => {
-      const [first, ...others] = suite
-        .filter((bundle) => bundle.base)
-        .map((bundle) => bundle.imports);
-      return first !== undefined
-        ? R.succeed(others.reduce((merged, imports) => Imports.merge(merged, imports), first))
-        : R.fail(new NoBaseError());
-    },
     measure: async (suite: Suite): R.ResultAsync<Measurement, MeasureError> => {
-      const baseImports = Suite.base(suite);
+      const baseImports = baseImportsOf(suite);
       if (R.isFailure(baseImports)) return baseImports;
 
       const measured = await R.sequence(
@@ -108,4 +100,11 @@ function budgets(bundles: readonly BundleSize[]): string {
       rows.map(([name, used, limit, left]) => `  ${name}  ${used} / ${limit}  ${left}`.trimEnd()),
     (lines) => ["budget (production gzip)", ...lines].join("\n"),
   );
+}
+
+function baseImportsOf(suite: Suite): R.Result<Imports, NoBaseError> {
+  const [first, ...others] = suite.filter((bundle) => bundle.base).map((bundle) => bundle.imports);
+  return first !== undefined
+    ? R.succeed(others.reduce((merged, imports) => Imports.merge(merged, imports), first))
+    : R.fail(new NoBaseError());
 }
