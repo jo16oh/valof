@@ -2,15 +2,7 @@
 // through `valof/internal/*`, so the entry does not export them.
 export { equals, Val } from "./val.ts";
 
-export type {
-  Payload,
-  PayloadOf,
-  PrivateCreate,
-  PrivateSeal,
-  Rec,
-  SeedOf,
-  Unpatchable,
-} from "./val.ts";
+export type { Payload, PayloadOf, Private, Rec, SeedOf, Unpatchable } from "./val.ts";
 
 export { Enum, Otherwise, Tag } from "./enum.ts";
 
