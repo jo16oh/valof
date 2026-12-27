@@ -534,7 +534,7 @@ JSON does not record which type the field held either. A field typed `Impl<Price
 - **A Val with an array payload beside an array got the expanded mapped type.** `Ids | number[]`, with `Ids` a `Val<…, number[]>`, was rejected, but the message showed the array's methods mapped to `Invalid`. `main` had it. The array branch's new check now gives the Enum message where a Val is one of the arrays
 - ~~**A primitive Val passed beside a literal its payload holds.** `Label | "none"`, with `Label` a `Val<…, string>`, and `Celsius | 0` passed. JSON cannot tell `"none"` held by `Label` from `"none"`. `main` had the hole. `Beside` now compares the primitive with the Val's payload type, not with the Val~~ → A Val stands beside `null` alone, below
 - ~~**A Val beside an array got the Enum message from the `Clash` above.** `Dollar | Dollar[]` has one Val type, and `equals` tells an object from an array. `Clash` now gives the Enum message only where those that are not arrays are a union that includes a Val or a `Rec`. The others get the `patch` message, as on `main`~~ → the same message as any other union holding a Val, below
-- **Open: `Rec<Dollar | Yen>` and `Rec<Impl<Priced>>` pass (§9).** §3.7 lets `Rec<Other>` open to `Other`, and a field now rejects some `Other`s, as `Dollar | Yen`. Checking it would open the `Rec`, which is circular for a type that references itself
+- **`Rec<Dollar | Yen>` and `Rec<Impl<Priced>>` passed until 2026-12-27.** A constraint on `Rec` rejects them (§3.7)
 - Cost: core 8,893 → 9,078, trait 24,668 → 24,633, enum 46,391 → 46,754, `index.d.ts` 103.73 → 105.12 kB. The budget went from 104 to 106 kB. The check reuses `NameOf` rather than a new helper, and the `Rec` and Val branches share one check. A tuple test (`[IsRec<T>, T] extends …`) and `true extends IsRec<T> | …` were shorter but cost core +300 to +450 instantiations
 
 ### A Val stands beside `null` alone, 2026-11-12
@@ -628,10 +628,26 @@ so they need the type that is being resolved. The check moved to the type of a p
 | `DeepReadonly<Checked<T>> & Phantom`  | TS2456 |
 | `DeepReadonly<Checked<T>> & Brand`    | TS2456 |
 
-### The type argument is unconstrained
+### The type argument is not constrained to a Val
 
 `Rec<V extends AnyVal>` makes the constraint check force `V` to resolve, which brings back the cycle. So `Rec<number>` passes and
 opens to `number`, and `Rec<Other>` (a `Rec` that is not self-referencing) opens to `Other`. **There is no need to block it in a field.** The opened type is identical to writing `number` or `Other`, so it does no harm (§14.26). As the payload itself, it is rejected (below).
+
+### A `Rec` of a union of different Vals, an `Impl` or a trait is rejected, 2026-12-27
+
+```ts
+type Price = Val<"Price", { price: Rec<Dollar | Yen> }>; // was accepted, and `equals` cannot tell the two apart
+```
+
+- **`Rec` constrains its argument, `Rec<V extends RecArgument<V>>`.** The message is "a `Rec` references one Val or enum; declare an Enum". `Rec<number>`, `Rec<Other>` and `Rec<Tree | null>` still pass.
+  TypeScript checks this constraint after the declaration resolves, so a type that references itself is not circular. The error appears at the argument
+- **The constraint compares the names of Vals and enums, not the argument with `AnyVal`.** A Val whose declaration is broken does not extend `AnyVal`, so comparing with `AnyVal` gave it a second error at its `Rec`
+- **`DeepReadonly` matches a `Rec` by its key, not as `Rec<infer V>`.** With `Rec<infer V>`, TypeScript checks the inferred `V` against the constraint, and `Val<"C", Rec<C>[]>` and `Val<"C", (Rec<C> | null)[]>` gave TS2589
+- **The constraint tests `[V] extends [never]` first.** Without that test, `type Kids<T> = { kids: Rec<T>[] }` is rejected
+- **Rejected: checking the argument in `Validate`.** Every type that references itself then gives TS2615 or TS2589, because `Validate` runs while the type is being declared
+- **How it was checked.** About 5,800 declarations, including cycles of two and three, were compiled with and without the constraint on TypeScript 5.9, 6.0 and 7.0. Only a `Rec` whose argument is a union of different Vals or enums, or
+  contains an `Impl` or a trait, is newly rejected. None is newly accepted
+- **Cost.** core unchanged, trait 27,914 → 27,811, enum 64,431 → 64,147, plugin 68,991 → 68,541 instantiations, `index.d.ts` 153.29 → 153.94 kB
 
 ### A `Rec` is not a payload, 2026-12-21
 
