@@ -18,9 +18,16 @@ Companion members are dual, data-first / data-last (§6.11). Values have no meth
 
 A class gives none of these. §7 collects what was given up to keep this principle.
 
-**`any` and `never` written as a type are outside the guarantees** (user, 2026-11-18). Placing either where a
-type argument names a Val, a trait, a key or an option is visibly wrong to anyone who knows TypeScript, and a linter
-can find it, as it finds a cast. The types still reject them where that is cheap and keeps another check's message from misleading the reader, but a hole that only `any` or `never` opens is not a bug.
+**An `any` that type inference brings in is rejected** (user, 2026-12-27). A schema's output or the return type of a function that calls
+`JSON.parse` can hold an `any` that nobody wrote, and a value of any type then passes the seal. The types reject it in a payload, at any depth, in a trait's shape and in an enum. §9 "An `any` that still passes" lists the exceptions.
+
+**`any` written as a type is otherwise outside the guarantees** (user, 2026-11-18). Placing it where a type argument names a Val, a trait, a key or an
+option is visibly wrong to anyone who knows TypeScript, and a linter can find it, as it finds a cast.
+
+**`never` is outside the guarantees, written or inferred** (user, 2026-11-18, 2026-12-27). No value fits it, so it lets no wrong value in.
+
+**A meaningless declaration is accepted where it does no harm and is not a common mistake** (user, 2026-12-27). Each check adds to the cost of type checking.
+Harm is, for example, a value that does not match its type, or a companion's function that throws or returns a wrong result.
 
 **A project without `exactOptionalPropertyTypes` is outside the guarantees** (user, 2026-11-18). The book recommends it
 beside `strict`. Without it, an optional key accepts `undefined`, which no type can reject. The function a `Val.Record` with listed
