@@ -1195,7 +1195,9 @@
   - **The kind decides the message, through a table named `ByKind` in each file (user).** A kind that the table lacks is a type error. An enum's shared fields and
     variants pass their own messages to the enum's table. In an enum, a union of several kinds gets one message, "the shared fields cannot be a union" or "a variant's payload must be a record of fields"
     - **Withdrawn: `kindOf` as a shortcut for an object, with the conditionals that were there before for every other type.** It kept every message, but `kindOf` decided almost nothing
-    - **For a trait and a collection, the enum's table also tests for a primitive or an array.** `string & Named` is a `"trait"`. Without the test, it passed the enum's own check as the shared fields, and `string[] & RecordOf<string, number>` was accepted as a variant's payload (a test audit). The table of a trait's shape tests a collection for an array, an `Impl` or a trait. Without the test, `RecordOf<string, number> & Named` was accepted as a shape (a test audit)
+    - **For a trait, the enum's table also tests for a primitive or an array.** `string & Named` is a `"trait"`. Without the test, it passed the enum's own check as the shared fields
+    - **Withdrawn: a test for a `RecordOf` intersected with an array, an `Impl` or a trait (user).** Without it, `string[] & RecordOf<string, number>` as a variant's payload, and `RecordOf<string, number> & Named` as a trait's shape, are accepted, and were rejected before `ByKind` (a test audit).
+      `valof` does not export `RecordOf`, so no user writes these. A meaningless declaration that does no harm and is not a common mistake gets no check, because each check adds to the cost of type checking
     - **`kindOf` computes a trait's verdict here,** because it compares the trait with `AnyTrait`. Declarations that already fail with TS2615 get different errors, and no
       other declaration was found to fail
     - **A shape that is a union of two faulty kinds gets one message,** "a trait's shape must be a record of fields or a primitive". With two messages, the error printed `Invalid<ShapeFault<…>>` and no message
@@ -1216,8 +1218,8 @@
     - A union of a trait or an object with another kind, as a variant's payload, gets "a variant's payload must be a record of fields" beside the payload rule's message, or in place of a message about its traits
   - **How it was checked.** The same declarations were compiled against the old and the new library: 1,760 types, each as a trait's shape, a variant's payload and the shared fields.
     Both accept and reject the same ones on TypeScript 5.9, 6.0 and 7.0. On TypeScript 7.0, they also agree on 2,456 more declarations that reference
-    themselves, and on about 42,000 combinations of three types. The emitted `.d.ts` files are identical
-  - **Cost.** core 14,325 unchanged, trait 28,380 → 28,387, enum 65,358 → 65,475, plugin 69,193 → 69,237 instantiations, `index.d.ts` 154.02 → 155.14 kB
+    themselves, and on about 42,000 combinations of three types. The emitted `.d.ts` files are identical. None of these types holds a `RecordOf`, which the new library accepts in more intersections (see "Withdrawn" above)
+  - **Cost.** core 14,325 unchanged, trait 28,380 → 28,379, enum 65,358 → 65,456, plugin 69,193 → 69,237 instantiations, `index.d.ts` 154.02 → 154.92 kB
 
 - [ ] **An enum cannot hold a trait whose member takes an `Impl` of the same trait, where the trait's shape references the enum (2026-12-27, §15.1).**
 
@@ -1234,10 +1236,6 @@
 
 - [ ] **A `Tag` anywhere but an enum's third type argument is ignored (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: { n: 1 }; B: Tag<"kind"> & { m: 1 } }>`
       is accepted, and the tag of `B` stays `_tag`. `Trait<"T", Tag<"kind">>` and `Val<"V", Tag<"kind"> & { a: 1 }>` are accepted too
-
-- [ ] **A bare `RecordOf<string, number>` is accepted as a variant's payload (2026-12-27, a test audit, §15.2).** So is one intersected with an `Impl`. `valof` does not
-      export `RecordOf`, and `PayloadOf` and `SeedOf` of a `Val.Record` give a plain record, which is rejected
-  - A trait's shape accepts `RecordOf<string, number>` and `string & RecordOf<string, number>` too
 
 - [ ] **A function type intersected with a trait is ignored in an enum (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: Named & (() => void) }>`, with `Named` a trait, is
       accepted, and so is `Named & (() => void)` as the third type argument. Without the trait, a function type is rejected with "functions are not allowed"
