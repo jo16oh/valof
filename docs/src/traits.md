@@ -69,8 +69,8 @@ trait's members as the second.
 A trait adds the fields it requires to the payload, so the `User` payload includes `name` without
 listing it. A payload cannot list one of them again.
 
-The `no-unimplemented-trait` rule in [valof-lint](linting.md) reports a Val that declares a trait
-and does not implement it.
+The companion must implement every trait its type declares. Until it does, `.build()` is a type
+error that says which trait is missing.
 
 ## Give a default implementation
 

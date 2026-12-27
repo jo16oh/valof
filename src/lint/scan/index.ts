@@ -45,7 +45,6 @@ export type { ImportBinding, SymbolRef } from "./bindings.ts";
 export type {
   Alias,
   BrandClaim,
-  DeclaredTrait,
   EnumAlias,
   ReAlias,
   ReadonlyWritten,

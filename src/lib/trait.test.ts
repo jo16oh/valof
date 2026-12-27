@@ -696,9 +696,6 @@ describe("dyn", () => {
     // @ts-expect-error another Val's value
     Crate.dyn<Weighed>(USER);
     expect(Crate.dyn<Weighed>(crate).heavy()).toBe(true);
-    // Declared, but no `implTrait` yet: the companion holds no implementation to box.
-    const Bare = Val.companion<Crate>().build();
-    expectTypeOf(Bare).not.toHaveProperty("dyn");
     // A companion with no trait has no `dyn`.
     type Plain = Val<"DynPlain", { n: number }>;
     const Plain = Val.companion<Plain>().build();
@@ -1196,6 +1193,13 @@ describe("building", () => {
           whisper: (g: { name: string }) => g.name,
         }))
         .build();
+    });
+
+    test("a member the trait implements cannot be optional, since `implTrait` counts it as there", () => {
+      type Named = Trait<"OptionalNamed", { name: string }, { named: (self: Self) => string }>;
+      const part: { named?: (n: Impl<Named>) => string } = {};
+      // @ts-expect-error the trait may not implement `named`
+      Trait.companion<Named>().impl(() => part);
     });
 
     test("is written once", () => {

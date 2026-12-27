@@ -476,12 +476,16 @@ export type TraitCompanion<
  * Boxes a value of this companion's type with its implementation of the traits in the type
  * argument, as Rust's `value as &dyn Trait` does. See {@link Dyn}.
  */
-// `Held` names the traits this companion holds an implementation of. `Elsewhere` is the message when
-// another companion holds the traits named, and `Split` the message when two companions each hold
-// some of them, as an enum's and a variant's can.
-export type DynStep<V, Held, Elsewhere extends string, Split extends string = Elsewhere> = <
-  Tr extends OneTrait<Tr> = never,
->(
+// `Held` names the traits this companion boxes. A Val's companion boxes every trait that has a
+// member, because `build` requires an implementation of each. `Elsewhere` is the message when another
+// companion holds the traits named, and `Split` the message when two companions each hold some of
+// them, as an enum's and a variant's can.
+export type DynStep<
+  V,
+  Held = unknown,
+  Elsewhere extends string = never,
+  Split extends string = never,
+> = <Tr extends OneTrait<Tr> = never>(
   value: [Tr] extends [never]
     ? Invalid<"name the trait to box as: `.dyn<Trait>(value)`">
     : [NamesOf<Tr>] extends [TraitsOf<V>]
@@ -497,28 +501,43 @@ export type DynStep<V, Held, Elsewhere extends string, Split extends string = El
       : Invalid<"this type does not declare the trait">,
 ) => Boxed<Tr>;
 
-/** The names among `Tr`'s traits that declare no members. */
+// The names among `Tr`'s traits that declare no members.
 type Memberless<Tr extends AnyTrait> = {
   [K in NamesOf<Tr>]: [keyof BrandsOf<Tr>[K]] extends [never] ? K : never;
 }[NamesOf<Tr>];
 
-/**
- * The traits of `V` that declare members and whose every member `T` holds: those `implTrait`
- * registered. A companion boxes only these.
- *
- * A trait with no members is left out. Every companion holds all of none, so the check cannot tell
- * whether `implTrait` ran, and a box of it would hold nothing to call.
- */
-export type ImplementedOf<V, T> =
+// The members of `V`'s traits, except those in `Done`. Only `implTrait` may register them.
+export type Promised<V, Done = never> = V extends TraitPhantom<infer B> ? Undone<B, Done> : never;
+
+// An alias of its own, which a declaration writes by name. A conditional it writes out in full
+// does not compare equal to this one.
+export type Undone<B, Done, N = keyof B> = N extends Done ? never : keyof B[N & keyof B];
+
+// Why `build` rejects a chain that registered `T`: one message for each trait of `V` with a member
+// `T` lacks, except those in `Skip`. `At` is `"Circle."` for a trait a variant declares.
+// The message is written where the trait's name is known. TypeScript compares an unresolved template
+// literal by reference, and a builder would then differ from its own declaration.
+export type MissingOf<V, T, Skip = never, At extends string = ""> =
   V extends TraitPhantom<infer B>
     ? {
-        [K in keyof B]: [keyof B[K]] extends [never]
+        [K in keyof B]: K extends Skip
           ? never
-          : [keyof B[K]] extends [keyof T]
-            ? K
-            : never;
+          : [T, keyof B[K]] extends [Requiring<keyof B[K]>, keyof T]
+            ? never
+            : `the companion does not implement the trait "${At}${K & string}"; add \`.implTrait\``;
       }[keyof B]
     : never;
+
+// What a companion with every member in `K` is assignable to. A record without those keys listed, as
+// `Record<string, …>`, is not, nor is one where a key is optional.
+// `keyof T` is compared too, because `{}` is assignable to `{ valueOf: unknown }`.
+// `T` is compared whole. A conditional over each key of `T` that reads the key's modifier, as
+// `{} extends Pick<T, P>`, makes a generic builder differ from its own declaration.
+type Requiring<K extends PropertyKey> = { [P in K]: unknown };
+
+// A builder's `build`, or why it is rejected.
+// A property, so the error is placed on `.build` and the companion is not returned.
+export type Build<Missing, C> = [Missing] extends [never] ? () => C : Invalid<Missing & string>;
 
 /**
  * What the trait implements itself: its own members, over the trait.
@@ -528,7 +547,8 @@ export type ImplementedOf<V, T> =
  * implementation assignable where `implTrait` binds it to the Val.
  */
 export type Shared<Tr extends LoneTrait<Tr>, G> = {
-  readonly [K in keyof G]: K extends keyof MembersOf<Tr>
+  // `-?`, since `implTrait` takes each member given here as implemented.
+  readonly [K in keyof G]-?: K extends keyof MembersOf<Tr>
     ? Unbound<MembersOf<Tr>, Impl<Tr>>[K]
     : "a trait's own implementation must be one of its members";
 };
