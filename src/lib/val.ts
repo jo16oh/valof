@@ -44,6 +44,7 @@ import type {
 } from "./trait.ts";
 import type { kindOf } from "./types/kind.ts";
 import type { mismatched } from "./types/mismatched.ts";
+import type { RecArgument } from "./types/rec-argument.ts";
 
 /** Primitives allowed as values. `undefined` is deliberately excluded. */
 export type Primitive = string | number | boolean | bigint | null;
@@ -80,12 +81,10 @@ export type AnyVal = Phantom<string, unknown> & Verdict<true>;
  * root.children[0]; // Tree
  * ```
  *
- * Write it in a field, around the type being declared and nothing else. There `Rec<number>` erases
- * to `number`, and `Rec<Other>` to `Other`: neither is a type error, so nothing reports either one.
+ * Write it in a field, around the type being declared and nothing else. `Rec<number>` and
+ * `Rec<Other>` are not type errors, and erase to `number` and `Other`.
  */
-// The type parameter is unconstrained because checking a constraint would resolve the type that is
-// still being declared, which is the circularity this breaks.
-export interface Rec<V> {
+export interface Rec<V extends RecArgument<V>> {
   readonly [RecKey]: V;
 }
 
@@ -638,8 +637,14 @@ export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [infer X]
  * A {@link Rec} opens to the Val it references. `Arg` marks an argument position, where an empty
  * object is narrowed to {@link EmptyField}.
  */
+// Not `Rec<infer V>`, which checks `V` against the constraint of `Rec`, and resolves the type still
+// being declared.
 export type DeepReadonly<T, Arg extends Position = false> =
-  IsRec<T> extends true ? (T extends Rec<infer V> ? V : T) : DeepReadonlyValue<T, Arg>;
+  IsRec<T> extends true
+    ? T extends { readonly [RecKey]: infer V }
+      ? V
+      : T
+    : DeepReadonlyValue<T, Arg>;
 
 /** Not an argument, the payload an argument takes, or a part of that payload. */
 type Position = boolean | "field";
@@ -717,7 +722,7 @@ type Mixed<T, Arg extends Position, Split> = Split extends true ? MixedSplit<T, 
 type MixedSplit<T, Arg extends Position> =
   | Extract<T, Primitive>
   | (IsRec<Exclude<T, Primitive>> extends true
-      ? Exclude<T, Primitive> extends Rec<infer V>
+      ? Exclude<T, Primitive> extends { readonly [RecKey]: infer V }
         ? V
         : never
       : DeepReadonlyValue<Exclude<T, Primitive>, Arg, false>);
