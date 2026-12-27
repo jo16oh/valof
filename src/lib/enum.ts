@@ -6,7 +6,6 @@ import {
   type LooseArity,
   type Looses,
 } from "./dual/index.ts";
-import { development } from "./env.ts";
 import { Shared, Traits } from "./keys.ts";
 import type {
   EnumKey,
@@ -39,9 +38,6 @@ import {
   assertVariantPayload,
   associated,
   attach,
-  equals,
-  notFixedPoint,
-  of,
   steps,
   type UncheckedVal,
   type AnyFn,
@@ -843,15 +839,12 @@ export type EnumCompanion<
   O extends Options = [],
   VM = Record<never, never>,
   M = Record<never, never>,
-  F = undefined,
-  C = undefined,
   A = Record<never, never>,
 > = {
   [N in keyof VariantsOf<E>]: Frame<E, O, VM, N & string>;
 } & Duals<Omit<M, Wired | "match" | keyof VariantsOf<E>>, E> &
   Looses<A> &
-  (Hidden<O> extends true ? unknown : EnumSeal<E, VM, F>) &
-  ([Extract<O[number], PrivateCreate>] extends [never] ? EnumCreate<E, VM, F, C> : unknown) & {
+  (Hidden<O> extends true ? unknown : EnumSeal<E, VM>) & {
     /**
      * Dispatches on the tag. Every variant needs a handler, so adding one to the declaration
      * fails here rather than falling through at run time. `_` handles the variants that have no
@@ -875,31 +868,16 @@ export type EnumCompanion<
         >;
       });
 
-type EnumSeal<E extends AnyEnum, VM, F> = {
+type EnumSeal<E extends AnyEnum, VM> = {
   /**
-   * Reads the tag, selects that variant, and passes the payload to its seal. With `.implSeal`, the
-   * enum's seal runs first, and its return is what this returns. Without one, the return is the
+   * Reads the tag, selects that variant, and passes the payload to its seal. The return is the
    * variants' seals' returns, as a union.
    */
-  seal: (payload: Exclusive<E>) => [F] extends [undefined] ? Dispatched<E, VM> : Returned<F>;
+  seal: (payload: Exclusive<E>) => Dispatched<E, VM>;
 };
 
-type EnumCreate<E extends AnyEnum, VM, F, C> = [C] extends [undefined]
-  ? unknown
-  : {
-      /**
-       * Creates a tagged payload and passes it to `seal`, so it returns what `seal` returns. With
-       * `.implCreate.noseal`, returns the variant.
-       */
-      create: C extends Unsealed & { payload: infer P }
-        ? () => Extract<E, Record<TagOf<E>, P[TagOf<E> & keyof P]>>
-        : (
-            ...args: C extends (...args: infer A) => unknown ? A : never
-          ) => [F] extends [undefined] ? Dispatched<E, VM> : Returned<F>;
-    };
-
 /** The steps the enum's own part of the chain has taken. */
-type EnumTaken = "implSeal" | "implCreate" | "impl" | "implTrait" | "implAssoc";
+type EnumTaken = "impl" | "implTrait" | "implAssoc";
 
 /** The steps one variant has taken, read off the builder's state. */
 type VariantTaken<VM, N extends string> = {
@@ -920,12 +898,6 @@ type VariantNames<VM, N extends string> =
 type Dispatched<E extends AnyEnum, VM> = {
   [N in keyof VariantsOf<E>]: Sealed<E, N, At<VM, N & string, "seal">>;
 }[keyof VariantsOf<E>];
-
-/** The enum's seal. The seal it receives selects the variant by the tag, and runs its seal. */
-type EnumSealImpl<E extends AnyEnum, VM> = (
-  value: Exclusive<E>,
-  seal: (value: Exclusive<E>) => Dispatched<E, VM>,
-) => unknown;
 
 /**
  * Implements a trait one variant declares. See {@link EnumBuilder}'s `implTrait`, which this
@@ -1075,12 +1047,11 @@ type UnionTakes<E extends AnyEnum, Tr extends AnyTrait, M, Ok> =
  *
  * `.tag` comes first if the enum has a custom tag key. Each variant's steps come next, under its
  * name, written together. Once another variant's step follows, the steps of the variant before it
- * are removed from the chain. Then the enum's, in `Val`'s order: `implSeal` then `implCreate`, and
- * `impl` (once), `implTrait` and `implAssoc` after them. The first of the enum's steps removes the
- * variants' steps from the chain.
+ * are removed from the chain. Then the enum's: `impl` (once), `implTrait` and `implAssoc`. The first
+ * of the enum's steps removes the variants' steps from the chain.
  */
-// The variants come before the enum because the enum's seal passes the payload to theirs, so its
-// type is known once theirs are.
+// The variants come before the enum because the enum's steps receive `seal`, whose return type is
+// known once the variants' seals are.
 export type EnumBuilder<
   E extends AnyEnum,
   O extends Options = [],
@@ -1089,8 +1060,6 @@ export type EnumBuilder<
   // The variant named by the last variant step. A variant other than `L` that has steps is removed
   // from the builder.
   L = never,
-  F = undefined,
-  C = undefined,
   D extends EnumTaken = never,
   A = Record<never, never>,
 > = {
@@ -1100,7 +1069,7 @@ export type EnumBuilder<
    * Closes the chain and returns the companion. The builder holds the steps alone: the variants'
    * frames, `seal`, `match` and the members are the companion's.
    */
-  build: Build<EnumMissing<E, VM, M>, EnumCompanion<E, O, VM, M, F, C, A>>;
+  build: Build<EnumMissing<E, VM, M>, EnumCompanion<E, O, VM, M, A>>;
 } & ([D] extends [never]
   ? {
       readonly [
@@ -1112,88 +1081,23 @@ export type EnumBuilder<
       ]: VariantSteps<E, O, VM, M, N & string>;
     }
   : unknown) &
-  ([Extract<D, "impl" | "implTrait" | "implAssoc">] extends [never]
-    ? ("implSeal" extends D
-        ? unknown
-        : {
-            /**
-             * Registers the seal that the enum's `seal` runs before the tag selects a variant, so
-             * it can also reject a tag that selects no variant. The seal it receives selects the
-             * variant and runs that variant's seal. A variant's own `seal`, `create` and `patch` do
-             * not pass through it.
-             *
-             * To check data from outside, add an `.implAssoc` member that validates it and calls
-             * `seal`.
-             */
-            implSeal: "implCreate" extends D
-              ? (
-                  seal: "write `implSeal` before `implCreate`",
-                ) => EnumBuilder<E, O, VM, M, L, F, C, D>
-              : <
-                  A extends readonly unknown[] = [
-                    value: Exclusive<E>,
-                    seal: (value: Exclusive<E>) => Dispatched<E, VM>,
-                  ],
-                  R = unknown,
-                >(
-                  seal: ((...args: A) => R) & NoInfer<CheckedSeal<EnumSealImpl<E, VM>, A, R>>,
-                ) => EnumBuilder<E, O, VM, M, L, (...args: A) => R, C, D | "implSeal">;
-          }) &
-        ("implCreate" extends D
-          ? unknown
-          : {
-              /**
-               * Registers a function that creates a tagged payload, as `create`. Any arguments, a
-               * payload of one variant out, which `seal` then receives.
-               */
-              implCreate: {
-                <G extends (...args: never[]) => Exclusive<E>>(
-                  create: CheckedCreate<Exclusive<E>, G>,
-                ): EnumBuilder<E, O, VM, M, L, F, G, D | "implCreate">;
-                <A extends readonly unknown[], R>(
-                  create: ((...args: A) => R) &
-                    ((...args: A) => Exclusive<E>) &
-                    CheckedReturn<Exclusive<E>, R>,
-                ): EnumBuilder<E, O, VM, M, L, F, (...args: A) => unknown, D | "implCreate">;
-              } & {
-                /**
-                 * A `create` that bypasses every seal and returns the variant its payload's tag
-                 * names, for a payload the seals always accept. Takes no arguments. Development
-                 * still runs the seals, and throws if one rejects the payload or changes it.
-                 */
-                noseal: <G extends AnyFn>(
-                  create: Argumentless<Exclusive<E>, G>,
-                ) => EnumBuilder<
-                  E,
-                  O,
-                  VM,
-                  M,
-                  L,
-                  F,
-                  Unsealed & { payload: ReturnType<G> },
-                  D | "implCreate"
-                >;
-              };
-            })
-    : unknown) &
   ("impl" extends D
     ? unknown
     : {
         /**
          * Collects the members taking the union, which the function returns, in one call.
          *
-         * The function receives `seal`, and `create` where `.implCreate` registered one. A member
-         * reaching the companion for anything else (`match`, a variant or a sibling) references it
-         * and annotates its return type.
+         * The function receives `seal`. A member reaching the companion for anything else (`match`, a
+         * variant or a sibling) references it and annotates its return type.
          *
          * `match`, `[Tag].match` and a member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
          */
         impl: <G extends UnionMembers<E>>(
           fns: (
             // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
-            supplied: NoInfer<EnumSeal<E, VM, F> & EnumCreate<E, VM, F, C>>,
+            supplied: NoInfer<EnumSeal<E, VM>>,
           ) => Grown<keyof A, Unclaimed<E, G>> & Arity<G> & ThisType<undefined>,
-        ) => EnumBuilder<E, O, VM, M & G, L, F, C, D | "impl", A>;
+        ) => EnumBuilder<E, O, VM, M & G, L, D | "impl", A>;
       }) & {
     /**
      * Collects the members that do not take the union first: `parse`, `fromArgs`, a constant.
@@ -1205,17 +1109,17 @@ export type EnumBuilder<
     implAssoc: <G extends UnionAssoc<E>>(
       fns: (
         // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
-        supplied: NoInfer<EnumSeal<E, VM, F> & EnumCreate<E, VM, F, C>>,
+        supplied: NoInfer<EnumSeal<E, VM>>,
       ) => Grown<keyof M | keyof A, Unclaimed<E, G>> & LooseArity<G> & ThisType<undefined>,
-    ) => EnumBuilder<E, O, VM, M, L, F, C, D | "implAssoc", A & G>;
+    ) => EnumBuilder<E, O, VM, M, L, D | "implAssoc", A & G>;
     /**
      * Implements a trait the enum declares. The implementation takes the union, so a member that
      * differs per variant is a `match` inside it.
      */
     implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, E>>(
       trait: UnionTakes<E, Tr, M & A, Complete<Tr, G>>,
-      ...impl: Passes<Tr, G, I, EnumSeal<E, VM, F> & EnumCreate<E, VM, F, C>>
-    ) => EnumBuilder<E, O, VM, M & Unbound<MembersOf<Tr>, E>, L, F, C, D | "implTrait", A>;
+      ...impl: Passes<Tr, G, I, EnumSeal<E, VM>>
+    ) => EnumBuilder<E, O, VM, M & Unbound<MembersOf<Tr>, E>, L, D | "implTrait", A>;
   };
 
 /** Where the chain starts: a tag of its own is named first, since the builder writes it. */
@@ -1286,11 +1190,16 @@ const resolving = (
  * One builder state: what the steps registered so far. The order of the steps is the type's to
  * enforce. A name that is not a step is a variant's, whose steps register under it.
  */
-const builder = (tag: string, variants: Variants, own: Registered): object =>
-  resolving(
+const builder = (tag: string, variants: Variants, own: Registered): object => {
+  const { impl, implTrait, implAssoc } = steps(own, (change) =>
+    builder(tag, variants, { ...own, ...change }),
+  );
+  return resolving(
     {
       tag: (key: string) => builder(key, variants, own),
-      ...steps(own, (change) => builder(tag, variants, { ...own, ...change })),
+      impl,
+      implTrait,
+      implAssoc,
       build: () => assemble(tag, variants, own),
     },
     (name) =>
@@ -1298,12 +1207,7 @@ const builder = (tag: string, variants: Variants, own: Registered): object =>
         builder(tag, { ...variants, [name]: { ...variants[name], ...change } }, own),
       ),
   );
-
-/**
- * What development's check of the enum's `implCreate.noseal` hands the next variant's seal: it
- * hears what that seal passed to the default one.
- */
-let watching: ((candidate: Payload, sealed: unknown) => void) | undefined;
+};
 
 /**
  * One variant's frame: a Val companion whose `create` mints the tag. `seal` takes the tag with the
@@ -1319,16 +1223,8 @@ const frame = (tag: string, name: string, registered: Registered): object => {
   return attach({
     ...registered,
     seal: (value, terminal) => {
-      // Taken here, so a value this seal builds on the way runs with nothing watching it.
-      let watcher: typeof watching;
-      if (development) [watcher, watching] = [watching, undefined];
       assertVariantPayload(value);
-      const end = (checked: unknown) => {
-        const sealed = terminal(checked);
-        watcher?.(checked as Payload, sealed);
-        return sealed;
-      };
-      return seal ? seal(value as Payload, end) : end(value);
+      return seal ? seal(value as Payload, terminal) : terminal(value);
     },
     // The tag is minted as the payload comes out, the way `create` generates what it generates.
     create: create ? (...args: never[]) => mint(create(...args) as Payload) : mint,
@@ -1341,7 +1237,7 @@ const frame = (tag: string, name: string, registered: Registered): object => {
  * throws where the chain is.
  */
 const assemble = (tag: string, variants: Variants, own: Registered): object => {
-  const { seal, create, noseal, members, traits = [], assoc } = own;
+  const { members, traits = [], assoc } = own;
   // Remembered for the allocation, not for identity: a frame built twice behaves the same, and
   // rebuilding one on every read would make a fresh closure per member per access.
   const frames = new Map<string, unknown>();
@@ -1351,38 +1247,13 @@ const assemble = (tag: string, variants: Variants, own: Registered): object => {
     return found;
   };
   for (const name of Object.keys(variants)) at(name);
-  const dispatch = (value: Payload) =>
-    (at(value[tag] as string) as { seal: (value: Payload) => unknown }).seal(value);
-  const sealing = seal ? (value: Payload) => seal(value, dispatch) : dispatch;
-  // Development runs every seal anyway, and throws unless the variant's seal hands the default
-  // one a payload equal to the created one.
-  const unsealed = (payload: Payload): unknown => {
-    if (!development) return of(payload as never);
-    const heard: unknown[] = [];
-    const watch = (value: Payload) => {
-      watching = (candidate, sealed) =>
-        heard.push(equals(payload as never, candidate as never) ? sealed : notFixedPoint());
-      return dispatch(value);
-    };
-    try {
-      if (seal) seal(payload, watch);
-      else watch(payload);
-    } finally {
-      watching = undefined;
-    }
-    return heard.length ? heard[0] : notFixedPoint();
-  };
 
   const gates: Record<PropertyKey, unknown> = {
     match: dual((value: Payload, handlers: HandlerMap) =>
       arm(handlers, value[tag] as string)(value),
     ),
-    seal: sealing,
-    ...(create && {
-      create: noseal
-        ? () => unsealed(create() as Payload)
-        : (...args: never[]) => sealing(create(...args) as Payload),
-    }),
+    seal: (value: Payload) =>
+      (at(value[tag] as string) as { seal: (value: Payload) => unknown }).seal(value),
     [Tag]: { match: matchTag, key: tag },
   };
   // The trait's own members and the enum's, merged the way `val.ts` merges them.
