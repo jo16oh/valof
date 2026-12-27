@@ -23,7 +23,7 @@ export const Plain = Trait.companion<Plain>().build();
 
 export type User = Val<"User", { id: string }, Greetable & Plain>;
 export const valStart = Val.companion<User>();
-export const valSeal = valStart.implSeal((u, seal) => seal(u));
+export const valSeal = valStart.implSeal((_u, sealed) => sealed());
 export const valCreate = valSeal.implCreate(() => ({ id: "a", name: "b" }));
 export const valNoseal = valSeal.implCreate.noseal(() => ({ id: "a", name: "b" }));
 export const valImpl = valCreate.impl(() => ({ rename: (u, name: string) => ({ ...u, name }) }));
@@ -38,7 +38,7 @@ export const User = valAssoc.build();
 export type Shape = Enum<"Shape", { Circle: { r: number }; Rect: { w: number } }, Greetable>;
 export const enumStart = Enum.companion<Shape>();
 export const variantStart = enumStart.Circle;
-export const variantSeal = enumStart.Circle.implSeal((c, seal) => seal(c));
+export const variantSeal = enumStart.Circle.implSeal((_c, sealed) => sealed());
 export const variantCreate = variantSeal.Circle.implCreate(() => ({ r: 1, name: "c" }));
 export const variantNoseal = enumStart.Circle.implCreate.noseal(() => ({ r: 1, name: "c" }));
 export const variantImpl = variantCreate.Circle.impl(() => ({ d: (c) => c.r * 2 }));
@@ -57,7 +57,7 @@ export const Shape = enumAssoc.build();
 export type Event = Enum<"Event", { Click: { x: number }; Key: { code: string } }, Tag<"kind">>;
 export const tagStart = Enum.companion<Event>();
 export const tagged = tagStart.tag("kind");
-export const Event = tagged.Click.implSeal((c, seal) => seal(c)).build();
+export const Event = tagged.Click.implSeal((_c, sealed) => sealed()).build();
 
 export type Animal = Enum<"Animal", { Dog: Plain; Cat: { lives: number } }>;
 export const variantTrait = Enum.companion<Animal>().Dog.implTrait(Plain, () => ({

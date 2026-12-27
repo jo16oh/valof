@@ -1,6 +1,6 @@
 import { type Unpatchable, Val } from "valof";
 const Doc = Val.companion<Doc, [Unpatchable<"id">]>()
-  .implSeal((d, seal) => seal(d))
+  .implSeal((_d, sealed) => sealed())
   .impl(() => ({
     title: (d) => d.title,
     subtitle: (d) => d.title,

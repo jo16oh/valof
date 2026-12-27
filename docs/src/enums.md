@@ -207,7 +207,7 @@ import { Enum } from "valof";
 type Shape = Enum<"Shape", { Circle: { r: number }; Square: { side: number } }>;
 
 const Shape = Enum.companion<Shape>()
-  .Circle.implSeal((c, seal) => (c.r > 0 ? seal(c) : new Error("r must be positive")))
+  .Circle.implSeal((c, sealed) => (c.r > 0 ? sealed() : new Error("r must be positive")))
   .build();
 
 Shape.Circle.create({ r: 2 }); // VariantOf<Shape, "Circle"> | Error

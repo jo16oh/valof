@@ -46,9 +46,9 @@ type Grid = Val<"Grid", number[][]>;
 
 const User = Val.companion<User>().build();
 const Age = Val.companion<Age>()
-  .implSeal((n: number, seal): Result<Age> =>
+  .implSeal((n: number, sealed): Result<Age> =>
     n >= 0 && Number.isInteger(n)
-      ? { ok: true, value: seal(n) }
+      ? { ok: true, value: sealed() }
       : { ok: false, error: "age must be a non-negative integer" },
   )
   .build();
@@ -1643,16 +1643,6 @@ describe("copying", () => {
       raw.x = 99;
       expect(p.x).toBe(1);
     });
-
-    test("a seal normalises by deriving, and leaves the caller's object alone", () => {
-      type Labels = Val<"Labels", string[]>;
-      const Labels = Val.companion<Labels>()
-        .implSeal((l, seal) => seal(l.toSorted()))
-        .build();
-      const raw = ["b", "a"];
-      expect(Labels.seal(raw)).toEqual(["a", "b"]);
-      expect(raw).toEqual(["b", "a"]);
-    });
   });
 
   describe("reuse", () => {
@@ -1789,9 +1779,9 @@ describe("copying", () => {
       type Tenure = Val<"Tenure", { years: number }>;
       const seen: number[] = [];
       const Tenure = Val.companion<Tenure>()
-        .implSeal((t, seal) => {
+        .implSeal((t, sealed) => {
           seen.push(t.years);
-          return { ok: seal(t) };
+          return { ok: sealed() };
         })
         .build();
       const tenure = Tenure.seal({ years: 30 }).ok;
@@ -2221,9 +2211,9 @@ describe("patch", () => {
   test("goes through a custom seal, which sees the assembled payload", () => {
     type Account = Val<"Account", { id: string; balance: number }>;
     const Account = Val.companion<Account>()
-      .implSeal((a: { id: string; balance: number }, seal): Result<Account> =>
+      .implSeal((a: { id: string; balance: number }, sealed): Result<Account> =>
         a.balance >= 0
-          ? { ok: true, value: seal(a) }
+          ? { ok: true, value: sealed() }
           : { ok: false, error: "balance must not be negative" },
       )
       .build();
@@ -2298,25 +2288,31 @@ describe("patch", () => {
 
     test("a named function in `.impl` reaches the type's own seal", () => {
       const Point = Val.companion<Point>()
-        .implSeal((p, seal) => seal({ x: Math.trunc(p.x), y: Math.trunc(p.y) }))
+        .implSeal((p, sealed) => (p.x < 0 ? undefined : sealed()))
         // The return type is annotated because `Point` is referenced in its own initializer.
         .impl(() => ({
-          moved: (p, by: { x: number; y: number }): Point =>
+          moved: (p, by: { x: number; y: number }): Point | undefined =>
             Point.seal({ x: p.x + by.x, y: p.y + by.y }),
         }))
         .build();
 
-      expect(Point.moved(Point.seal({ x: 1, y: 2 }), { x: 2.7, y: 0 })).toEqual({ x: 3, y: 2 });
+      const point = Val.of<Point>({ x: 1, y: 2 });
+      expect(Point.moved(point, { x: 2, y: 0 })).toEqual({ x: 3, y: 2 });
+      expect(Point.moved(point, { x: -2, y: 0 })).toBeUndefined();
     });
 
     test("which is the only route for a primitive Val, since it carries no `patch`", () => {
       type UnixEpoch = Val<"UnixEpoch", number>;
       const UnixEpoch = Val.companion<UnixEpoch>()
-        .implSeal((t: number, seal) => seal(Math.trunc(t)))
-        .impl(() => ({ plus: (t, seconds: number): UnixEpoch => UnixEpoch.seal(t + seconds) }))
+        .implSeal((t: number, sealed) => (Number.isInteger(t) ? sealed() : undefined))
+        .impl(() => ({
+          plus: (t, seconds: number): UnixEpoch | undefined => UnixEpoch.seal(t + seconds),
+        }))
         .build();
 
-      expect(UnixEpoch.plus(Val.of<UnixEpoch>(1_756_771_200), 60.5)).toBe(1_756_771_260);
+      const epoch = Val.of<UnixEpoch>(1_756_771_200);
+      expect(UnixEpoch.plus(epoch, 60)).toBe(1_756_771_260);
+      expect(UnixEpoch.plus(epoch, 60.5)).toBeUndefined();
     });
   });
 });
@@ -2403,10 +2399,10 @@ describe("Val.Record", () => {
   test("goes through a custom seal on every path, which receives the record's object", () => {
     let received: unknown;
     const Capped = Val.Record.companion<Prices>()
-      .implSeal((prices, seal) => {
+      .implSeal((prices, sealed) => {
         expectTypeOf(prices).toEqualTypeOf<{ readonly [x: string]: Money }>();
         received = prices;
-        return Object.keys(prices).length > 2 ? new RangeError("at most two") : seal(prices);
+        return Object.keys(prices).length > 2 ? new RangeError("at most two") : sealed();
       })
       .build();
     // The entries are folded before the seal, so a repeated key counts once.
@@ -2420,54 +2416,40 @@ describe("Val.Record", () => {
     expect(Capped.set(two as Prices, "kiwi", apple)).toBeInstanceOf(RangeError);
 
     // A derivation that changes nothing still runs the seal, and returns the value itself.
-    let sealed = 0;
+    let seals = 0;
     const Counted = Val.Record.companion<Prices>()
-      .implSeal((prices, seal) => {
-        sealed += 1;
-        return seal(prices);
+      .implSeal((_prices, sealed) => {
+        seals += 1;
+        return sealed();
       })
       .build();
     const counted = Counted.fromEntries([["apple", apple]]);
-    sealed = 0;
+    seals = 0;
     expect(Counted.set(counted, "apple", apple)).toBe(counted);
     expect(Counted.delete(counted, "kiwi")).toBe(counted);
-    expect(sealed).toBe(2);
+    expect(seals).toBe(2);
 
     const Kept = Val.Record.companion<Prices>()
-      .implSeal((prices, seal) =>
-        Object.keys(prices).length === 0 ? new RangeError("never empty") : seal(prices),
+      .implSeal((prices, sealed) =>
+        Object.keys(prices).length === 0 ? new RangeError("never empty") : sealed(),
       )
       .build();
     const one = Kept.fromEntries([["apple", apple]]) as Prices;
     expect(Kept.delete(one, "apple")).toBeInstanceOf(RangeError);
-
-    type Lists = Val.Record<"RecordSealedLists", string, { a: number[] }>;
-    type List = Val<"RecordSealedList", { a: number[] }>;
-    const list = Val.of<List>({ a: [] });
-    Val.Record.companion<Lists>().implSeal((lists, seal) => {
-      // @ts-expect-error a plain object value takes no Val
-      seal({ k: list });
-      return seal(lists);
-    });
   });
 
-  test("a record's seal takes no `undefined` value, and leaves a listed key out", () => {
+  test("a read by key may miss", () => {
     type Counts = Val.Record<"RecordSealedCounts", string, number>;
-    type Prefixed = Val.Record<"RecordSealedPrefixed", `x-${string}`, number>;
-    type Listed = Val.Record<"RecordSealedListed", "a" | "b", number>;
-    // A read by key may still miss.
     expectTypeOf<Counts["missing"]>().toEqualTypeOf<number | undefined>();
-    Val.Record.companion<Prefixed>().implSeal((prefixed, seal) => {
-      // @ts-expect-error `values` would read it as a number
-      seal({ ...prefixed, "x-extra": undefined });
-      return seal(prefixed);
-    });
-    Val.Record.companion<Listed>().implSeal((listed, seal) => seal({ a: listed.a ?? 0 }));
-    type Mixed = Val.Record<"RecordSealedMixed", "a" | `x-${string}`, number>;
-    Val.Record.companion<Mixed>().implSeal((mixed, seal) => {
-      // @ts-expect-error a template key beside a listed one is the same
-      seal({ "x-extra": undefined });
-      return seal({ "x-extra": mixed["x-extra"] ?? 0 });
+  });
+
+  test("a record's default seal takes no other object", () => {
+    type Email = Val<"RecordSealedEmail", string>;
+    type Visits = Val.Record<"RecordSealedVisits", Email, number>;
+    Val.Record.companion<Visits>().implSeal((_visits, sealed) => {
+      const raw: Record<string, number> = { "not an email": 1 };
+      // @ts-expect-error `raw` has keys that `Email.seal` never checked
+      return sealed(raw);
     });
   });
 
@@ -2483,7 +2465,7 @@ describe("Val.Record", () => {
 
   test("`fromEntries` takes the record's own entries alone", () => {
     const Prices = Val.Record.companion<Prices>()
-      .implSeal((prices, seal) => seal(prices))
+      .implSeal((_prices, sealed) => sealed())
       .build();
     const parsed: Record<string, unknown> = JSON.parse('{"apple":{"amount":1}}');
     // @ts-expect-error an unsealed object is not a Money
@@ -2492,16 +2474,16 @@ describe("Val.Record", () => {
 
   test("`create` folds the entries its function returns, and seals them", () => {
     type Tags = Val.Record<"RecordCreatedTags", string, true>;
-    let sealed = 0;
+    let seals = 0;
     const Tags = Val.Record.companion<Tags>()
-      .implSeal((tags, seal) => {
-        sealed += 1;
-        return seal(tags);
+      .implSeal((_tags, sealed) => {
+        seals += 1;
+        return sealed();
       })
       .implCreate((...names: string[]) => names.map((name) => [name, true] as const))
       .build();
     expect(Tags.create("a", "b", "a")).toEqual({ a: true, b: true });
-    expect(sealed).toBe(1);
+    expect(seals).toBe(1);
     const listed: { a: true } = { a: true };
     // @ts-expect-error a plain object can hide entries
     Val.Record.companion<Tags>().implCreate(() => listed);
@@ -3088,7 +3070,7 @@ describe("building", () => {
 
     test("the function receives `seal`, `create` and `patch`, so a member reaching them needs no annotation", () => {
       const Named = Val.companion<User>()
-        .implSeal((u, seal) => (u.name ? seal(u) : new RangeError("name must not be empty")))
+        .implSeal((u, sealed) => (u.name ? sealed() : new RangeError("name must not be empty")))
         .implCreate((name: string) => ({ id: "n1", name, nickname: undefined }))
         .impl(({ seal, create, patch }) => ({
           renamed: (u, name: string) =>
@@ -3149,7 +3131,7 @@ describe("building", () => {
 
     test("the function receives the companion's `seal`, so a member passes the custom one", () => {
       const Money = Val.companion<Money>()
-        .implSeal((m, seal) => (m.cents >= 0 ? seal(m) : new RangeError("negative")))
+        .implSeal((m, sealed) => (m.cents >= 0 ? sealed() : new RangeError("negative")))
         .implAssoc(({ seal }) => ({ fromCents: (cents: number) => seal({ cents }) }))
         .build();
       expectTypeOf(Money.fromCents(-1)).toEqualTypeOf<Money | RangeError>();
@@ -3162,7 +3144,7 @@ describe("building", () => {
     test("and `create`, which goes through the same seal", () => {
       type Token = Val<"AssocToken", { id: string; scope: string }>;
       const Token = Val.companion<Token>()
-        .implSeal((t, seal) => (t.scope ? seal(t) : undefined))
+        .implSeal((t, sealed) => (t.scope ? sealed() : undefined))
         .implCreate((scope: string) => ({ id: "t1", scope }))
         .implAssoc(({ create }) => ({ forAdmin: () => create("admin") }))
         .build();
@@ -3350,9 +3332,9 @@ describe("building", () => {
 
     test("methods added afterwards keep the contextual type and the routing", () => {
       const Score = Val.companion<Score>()
-        .implSeal((s, seal) => {
+        .implSeal((s, sealed) => {
           expectTypeOf(s).toEqualTypeOf<{ readonly points: number }>();
-          return seal(s);
+          return sealed();
         })
         .impl(() => ({
           double(v) {
@@ -3371,26 +3353,32 @@ describe("building", () => {
       ).toEqualTypeOf<Score>();
     });
 
-    test("the default seal comes in as a second parameter, so Val.of is not needed", () => {
+    test("the default seal comes in as a second parameter, and brands the payload", () => {
       const Email = Val.companion<Email>()
-        .implSeal((s: string, seal) => {
-          expectTypeOf(seal).toEqualTypeOf<(value: string) => Email>();
-          return seal(s.trim().toLowerCase());
+        .implSeal((s: string, sealed) => {
+          expectTypeOf(sealed).toEqualTypeOf<() => Email>();
+          return s.includes("@") ? sealed() : undefined;
         })
         .build();
 
-      const e = Email.seal("  A@B.com ");
-      expectTypeOf(e).toEqualTypeOf<Email>();
+      const e = Email.seal("a@b.com");
+      expectTypeOf(e).toEqualTypeOf<Email | undefined>();
       expect(e).toBe("a@b.com");
-      // normalised at construction, so a parent's structural comparison is correct
-      expect(equals(Email.seal(" a@b.com"), e)).toBe(true);
+      expect(Email.seal("a")).toBeUndefined();
       expectTypeOf(Email.seal).parameters.toEqualTypeOf<[string]>();
+    });
+
+    test("the default seal takes no changed payload", () => {
+      Val.companion<User>()
+        // @ts-expect-error `sealed()` brands the payload the seal received
+        .implSeal((user, sealed) => sealed({ ...user, name: "" }))
+        .build();
     });
 
     test("the default seal copies, so the value is detached from the raw payload", () => {
       type Box = Val<"Box", { tags: string[] }>;
       const Box = Val.companion<Box>()
-        .implSeal((b, seal) => seal(b))
+        .implSeal((_b, sealed) => sealed())
         .build();
       const raw = { tags: ["a"] };
       const b = Box.seal(raw);
@@ -3400,7 +3388,7 @@ describe("building", () => {
 
     test("keeps a `__proto__` key an own property", () => {
       const Tags = Val.Record.companion<Tags>()
-        .implSeal((t, seal) => seal(t))
+        .implSeal((_t, sealed) => sealed())
         .build();
       const tags = Tags.fromEntries([
         ["a", true],
@@ -3414,9 +3402,9 @@ describe("building", () => {
     test("detects a getter that changes between validation and copying", () => {
       type Reading = Val<"Reading", { n: number }>;
       const Reading = Val.companion<Reading>()
-        .implSeal((r, seal) => {
+        .implSeal((r, sealed) => {
           expect(r.n).toBeTypeOf("number"); // validation observes the input before the default seal copies it
-          return seal(r);
+          return sealed();
         })
         .build();
       let n = 0;
@@ -3429,30 +3417,42 @@ describe("building", () => {
       expect(() => Reading.seal(input)).toThrow(changed);
     });
 
-    test("detects a non-idempotent get trap", () => {
+    test("detects a getter that changes while the default seal copies", () => {
       type Reading = Val<"Reading", { n: number }>;
-      let n = 0;
-      const candidate = new Proxy(
-        { n: 0 },
-        {
-          get(target, key, receiver) {
-            return key === "n" ? ++n : Reflect.get(target, key, receiver);
-          },
-        },
-      );
       const Reading = Val.companion<Reading>()
-        .implSeal((_r, seal) => seal(candidate))
+        .implSeal((_r, sealed) => sealed())
         .build();
+      let reads = 0;
+      const input = {
+        // Reads 1 and 2 are the comparisons before the copy.
+        get n() {
+          return ++reads > 2 ? 2 : 1;
+        },
+      };
 
-      expect(() => Reading.seal({ n: 0 })).toThrow(changed);
+      expect(() => Reading.seal(input)).toThrow(changed);
+    });
+
+    test("`nocopy` leaves a payload changed inside the custom seal unfrozen", () => {
+      type Reading = Val<"Reading", { n: number }>;
+      const Reading = Val.companion<Reading>()
+        .implSeal((r: { n: number }, sealed) => {
+          r.n += 1;
+          return sealed();
+        })
+        .build();
+      const raw = { n: 1 };
+
+      expect(() => Reading.seal.nocopy(raw)).toThrow(changed);
+      expect(Object.isFrozen(raw)).toBe(false);
     });
 
     test("detects mutation of the original input inside the custom seal", () => {
       type Reading = Val<"Reading", { n: number }>;
       const Reading = Val.companion<Reading>()
-        .implSeal((r: { n: number }, seal) => {
+        .implSeal((r: { n: number }, sealed) => {
           r.n += 1;
-          return seal(r);
+          return sealed();
         })
         .build();
 
@@ -3462,7 +3462,7 @@ describe("building", () => {
     test("allows a stable reactive Proxy and detaches the result", () => {
       type Box = Val<"Box", { nested: { n: number } }>;
       const Box = Val.companion<Box>()
-        .implSeal((b, seal) => seal(b))
+        .implSeal((_b, sealed) => sealed())
         .build();
       const target = { nested: { n: 1 } };
       const input = new Proxy<typeof target>(target, {
@@ -3482,7 +3482,7 @@ describe("building", () => {
     test("stops at a value already sealed, however often the payload holds it", () => {
       type Tree = Val<"Tree", { kids: Rec<Tree>[] }>;
       const Tree = Val.companion<Tree>()
-        .implSeal((t, seal) => seal(t))
+        .implSeal((_t, sealed) => sealed())
         .build();
       let tree = Tree.seal({ kids: [] });
       const started = performance.now();
@@ -3496,9 +3496,9 @@ describe("building", () => {
       const Leaf = Val.companion<Leaf>().build();
       type Pair = Val<"Pair", { leaf: Leaf; n: number }>;
       const Pair = Val.companion<Pair>()
-        .implSeal((p: { leaf: Leaf; n: number }, seal) => {
+        .implSeal((p: { leaf: Leaf; n: number }, sealed) => {
           p.n += 1;
-          return seal(p);
+          return sealed();
         })
         .build();
 
@@ -3508,10 +3508,10 @@ describe("building", () => {
     test("reuses the starting snapshot for every default seal call", () => {
       type Reading = Val<"Reading", { n: number }>;
       const Reading = Val.companion<Reading>()
-        .implSeal((r: { n: number }, seal) => {
-          const first = seal(r);
+        .implSeal((r: { n: number }, sealed) => {
+          const first = sealed();
           r.n += 1;
-          return [first, seal(r)] as const;
+          return [first, sealed()] as const;
         })
         .build();
 
@@ -3539,7 +3539,7 @@ describe("building", () => {
     test("a class instance, a cyclic object or a throwing getter that fits the payload reaches the custom seal", () => {
       type Reading = Val<"Reading", { n: number }>;
       const Reading = Val.companion<Reading>()
-        .implSeal((r: { readonly n: number }, seal) => seal({ n: r.n }))
+        .implSeal((r) => r.n)
         .build();
       class Source {
         n = 1;
@@ -3547,20 +3547,20 @@ describe("building", () => {
       const cyclic: { n: number; self?: unknown } = { n: 2 };
       cyclic.self = cyclic;
 
-      expect(Reading.seal(new Source())).toEqual({ n: 1 });
-      expect(Reading.seal(cyclic)).toEqual({ n: 2 });
+      expect(Reading.seal(new Source())).toBe(1);
+      expect(Reading.seal(cyclic)).toBe(2);
       const throwing = {
         n: 3,
         get rest(): never {
           throw new Error("read");
         },
       };
-      expect(Reading.seal(throwing)).toEqual({ n: 3 });
+      expect(Reading.seal(throwing)).toBe(3);
     });
 
     test("the seal accepts an existing value as readily as a raw payload", () => {
       const Score = Val.companion<Score>()
-        .implSeal((s, seal) => seal(s))
+        .implSeal((_s, sealed) => sealed())
         .build();
       const s = Val.of<Score>({ points: 3 });
       expect(Score.seal(s)).toEqual({ points: 3 });
@@ -3610,31 +3610,31 @@ describe("building", () => {
 
       test("the companion's `seal` takes the payload alone, though the custom seal takes another argument", () => {
         const User = Val.companion<User>()
-          .implSeal((u, seal?: (u: SeedOf<User>) => User) => seal?.(u))
+          .implSeal((_u, sealed?: () => User) => sealed?.())
           .build();
         expectTypeOf(User.seal).parameters.toEqualTypeOf<[SeedOf<User>]>();
         expectTypeOf(User.seal.nocopy).parameters.toEqualTypeOf<[SeedOf<User>]>();
       });
 
       test("the payload's type is accepted, written with an interface, `readonly` or `SeedOf`", () => {
-        builder.implSeal((shop: Plain, seal) => seal(shop));
-        builder.implSeal((shop: Readonly<Plain>, seal) => seal(shop));
-        builder.implSeal((shop: SeedOf<Shop>, seal) => seal(shop));
+        builder.implSeal((_shop: Plain, sealed) => sealed());
+        builder.implSeal((_shop: Readonly<Plain>, sealed) => sealed());
+        builder.implSeal((_shop: SeedOf<Shop>, sealed) => sealed());
         builder.implSeal(() => 1);
 
         type Tree = Val<"SealTree", { n: number; kids: Rec<Tree>[]; up: Rec<Tree> | null }>;
         Val.companion<Tree>().implSeal(
-          (tree: { n: number; kids: readonly Tree[]; up: Tree | null }, seal) => seal(tree),
+          (_tree: { n: number; kids: readonly Tree[]; up: Tree | null }, sealed) => sealed(),
         );
-        Val.companion<Val<"SealMarker", {}>>().implSeal((marker: {}, seal) => seal(marker));
-        Val.companion<Val<"SealAge", number>>().implSeal((n: number, seal) => seal(n));
+        Val.companion<Val<"SealMarker", {}>>().implSeal((_marker: {}, sealed) => sealed());
+        Val.companion<Val<"SealAge", number>>().implSeal((_n: number, sealed) => sealed());
       });
 
       test("`any` is accepted, whole or in a field", () => {
         // oxlint-disable-next-line no-explicit-any -- the case under test
-        builder.implSeal((shop: any, seal) => seal(shop));
+        builder.implSeal((_shop: any, sealed) => sealed());
         // oxlint-disable-next-line no-explicit-any -- the case under test
-        builder.implSeal((shop: With<{ at: any }>, seal) => seal(shop));
+        builder.implSeal((_shop: With<{ at: any }>, sealed) => sealed());
       });
 
       test("a parameter that takes more than the payload is rejected", () => {
@@ -3691,7 +3691,7 @@ describe("building", () => {
         type Pairs = Val<"SealUnion", { r: [{ a: 1 }] | [{ b: 1; c: number | undefined }] }>;
         const pairs = Val.companion<Pairs>();
         type Other = readonly [{ b: 1; c: number | undefined }];
-        pairs.implSeal((p: { r: readonly [{ a: 1 }] | Other }, seal) => seal(p));
+        pairs.implSeal((_p: { r: readonly [{ a: 1 }] | Other }, sealed) => sealed());
         type Moved = { r: readonly [{ a: 1; c?: number }] | Other };
         expectTypeOf<Parameters<typeof pairs.implSeal<[Moved], unknown>>[0]>().toExtend<Refused>();
       });
@@ -3711,10 +3711,10 @@ describe("building", () => {
 
       test("one member of the payload may be written as several, none with a key it lacks", () => {
         const side = Val.companion<Val<"SealSide", { at: "left" | "right" }>>();
-        side.implSeal((s: { at: "left" } | { at: "right" }, seal) => seal(s));
+        side.implSeal((_s: { at: "left" } | { at: "right" }, sealed) => sealed());
         type Legs = Val<"SealLegs", { r: ["c", 1] | ["a" | "b", 1, 1] }>;
         type Split = readonly ["c", 1] | readonly ["a", 1, 1] | readonly ["b", 1, 1];
-        Val.companion<Legs>().implSeal((legs: { r: Split }, seal) => seal(legs));
+        Val.companion<Legs>().implSeal((_legs: { r: Split }, sealed) => sealed());
         type Extra = { at: "left"; note?: string } | { at: "right" };
         expectTypeOf<Parameters<typeof side.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
       });
@@ -3727,8 +3727,8 @@ describe("building", () => {
         }
         const list = Val.companion<Val<"SealNode", Node>>();
         type OnList<P> = Parameters<typeof list.implSeal<[P], unknown>>[0];
-        list.implSeal((node, seal) => seal(node));
-        list.implSeal((node: Node, seal) => seal(node));
+        list.implSeal((_node, sealed) => sealed());
+        list.implSeal((_node: Node, sealed) => sealed());
         interface Noted {
           readonly v: 1;
           readonly next: Noted | null;
@@ -3738,7 +3738,7 @@ describe("building", () => {
         expectTypeOf<OnList<Noted>>().toExtend<Refused>();
         // `Node` and `Noted` are assignable to each other, and only `Noted` has `note`.
         type Under<T> = { v: 1; next: T | null; kids: readonly Node[] };
-        list.implSeal((node: Under<Under<Under<Node>>>, seal) => seal(node));
+        list.implSeal((_node: Under<Under<Under<Node>>>, sealed) => sealed());
         expectTypeOf<OnList<Under<Under<Under<Noted>>>>>().toExtend<Refused>();
 
         // `Mark` fits the payload at the root and one level down. Below that, the payload has no `z`.
@@ -3757,14 +3757,14 @@ describe("building", () => {
         }
         type Growing = Val<"SealGrowing", Grow<1>>;
         const holder = Val.companion<Val<"SealHolder", { g: Growing }>>();
-        holder.implSeal((h: { g: Growing }, seal) => seal(h));
+        holder.implSeal((_h: { g: Growing }, sealed) => sealed());
       });
 
       test("deeply nested arrays are compared down to their elements", () => {
         type List<T> = readonly T[];
         type Deep<T> = { r: List<List<List<List<List<T>>>>> };
         const deep = Val.companion<Val<"SealDeep", { r: { a: 1 }[][][][][] }>>();
-        deep.implSeal((d: Deep<{ a: 1 }>, seal) => seal(d));
+        deep.implSeal((_d: Deep<{ a: 1 }>, sealed) => sealed());
         type Extra = Deep<{ a: 1; z?: 1 }>;
         expectTypeOf<Parameters<typeof deep.implSeal<[Extra], unknown>>[0]>().toExtend<Refused>();
       });
@@ -3777,7 +3777,7 @@ describe("building", () => {
 
         type Tuples = Val<"SealTupleUnion", { r: [{ a: 1 }] | [{ b: 1 }, 1] }>;
         Val.companion<Tuples>().implSeal(
-          (t: { r: readonly [{ a: 1 }] | readonly [{ b: 1 }, 1] }, seal) => seal(t),
+          (_t: { r: readonly [{ a: 1 }] | readonly [{ b: 1 }, 1] }, sealed) => sealed(),
         );
       });
 
@@ -3795,26 +3795,26 @@ describe("building", () => {
       test("a return that can be awaited is rejected", () => {
         Val.companion<Age>()
           // @ts-expect-error a seal is synchronous
-          .implSeal(async (n, seal) => seal(n))
+          .implSeal(async (_n, sealed) => sealed())
           .build();
         Val.companion<Val<"Email", string>>()
           // @ts-expect-error same for a string payload
-          .implSeal(async (e, seal) => seal(e))
+          .implSeal(async (_e, sealed) => sealed())
           .build();
         Val.companion<Age>()
           // @ts-expect-error a union that includes a promise is the same
-          .implSeal((n, seal) => (n > 0 ? seal(n) : Promise.resolve(seal(n))))
+          .implSeal((n, sealed) => (n > 0 ? sealed() : Promise.resolve(sealed())))
           .build();
         Val.companion<Age>()
           // @ts-expect-error so is a `PromiseLike`, which an async result type implements
-          .implSeal((n, seal) => Promise.resolve(seal(n)) as PromiseLike<Age>)
+          .implSeal((_n, sealed) => Promise.resolve(sealed()) as PromiseLike<Age>)
           .build();
       });
 
       test("a return typed `any` is accepted", () => {
         Val.companion<Age>()
           // oxlint-disable-next-line no-explicit-any -- the case under test
-          .implSeal((n, seal): any => seal(n))
+          .implSeal((_n, sealed): any => sealed())
           .build();
       });
     });
@@ -3830,9 +3830,9 @@ describe("building", () => {
       // Stands in for a helper that takes a schema.
       const by =
         <O>(parse: (input: unknown) => Result<O>) =>
-        <V>(input: O, seal: (value: O) => V): Result<V> => {
+        <V>(input: O, sealed: () => V): Result<V> => {
           const parsed = parse(input);
-          return parsed.ok ? { ok: true, value: seal(parsed.value) } : parsed;
+          return parsed.ok ? { ok: true, value: sealed() } : parsed;
         };
 
       test("`seal`, `create` and `patch` return the Val in the helper's return type", () => {
@@ -3844,9 +3844,7 @@ describe("building", () => {
         expectTypeOf(Tag.seal).parameters.toEqualTypeOf<[SeedOf<Tag>]>();
         expectTypeOf(Tag.seal).returns.toEqualTypeOf<Result<Tag>>();
         expectTypeOf(Tag.create).returns.toEqualTypeOf<Result<Tag>>();
-        const wider = { name: "a", extra: 1 };
-        const sealed = Tag.seal(wider);
-        expect(sealed).toEqual({ ok: true, value: { name: "a" } });
+        expect(Tag.seal({ name: "a" })).toEqual({ ok: true, value: { name: "a" } });
         const patched = Tag.patch(Val.of<Tag>({ name: "a" }), (d) => {
           d.name = "b";
         });
@@ -3863,10 +3861,8 @@ describe("building", () => {
       });
 
       test("a helper's parameter and return are checked as a written seal's are", () => {
-        const wide = <V>(input: unknown, seal: (value: { name: string }) => V): V =>
-          seal(input as { name: string });
-        const later = <V>(input: { name: string }, seal: (value: { name: string }) => V) =>
-          Promise.resolve(seal(input));
+        const wide = <V>(_input: unknown, sealed: () => V): V => sealed();
+        const later = <V>(_input: { name: string }, sealed: () => V) => Promise.resolve(sealed());
         Val.companion<Tag>()
           // @ts-expect-error a seal's parameter is the payload
           .implSeal(wide)
@@ -3886,7 +3882,7 @@ describe("building", () => {
     });
 
     test("an overload whose last signature does not take the payload is rejected", () => {
-      function trimmed(u: SeedOf<User>, seal: (u: SeedOf<User>) => User): User;
+      function trimmed(u: SeedOf<User>, sealed: () => User): User;
       function trimmed(s: string): string;
       function trimmed(u: unknown): unknown {
         return u;
@@ -3899,7 +3895,7 @@ describe("building", () => {
 
     test("a seal may take the default seal as an optional parameter", () => {
       const Optional = Val.companion<User>()
-        .implSeal((u, seal?: (u: SeedOf<User>) => User) => seal?.(u))
+        .implSeal((_u, sealed?: () => User) => sealed?.())
         .build();
 
       const raw = { id: "a", name: "bob", nickname: undefined };
@@ -3909,28 +3905,6 @@ describe("building", () => {
   });
 
   describe("implCreate", () => {
-    test("create and seal retain their nocopy terminal operation", () => {
-      type Dog = Val<"Dog", { name: string }>;
-      let calls = 0;
-      const Dog = Val.companion<Dog>()
-        .implSeal((dog, seal) => seal({ name: dog.name.trim() }))
-        .implCreate((name: string) => {
-          calls += 1;
-          return { name };
-        })
-        .build();
-
-      const input = { name: " spot " } as const;
-      const sealed = Dog.seal.nocopy(input);
-      expect(sealed).not.toBe(input); // normalization, not the public input, is adopted
-      expect(Object.isFrozen(sealed)).toBe(true);
-      const created = Dog.create.nocopy(" spot ");
-      expect(created).toEqual({ name: "spot" });
-      expect(calls).toBe(1);
-      expectTypeOf(Dog.seal.nocopy).parameters.toEqualTypeOf<[SeedOf<Dog>]>();
-      expectTypeOf(Dog.create.nocopy).returns.toEqualTypeOf<Dog>();
-    });
-
     test("alone it still derives: the default seal is a payload function too", () => {
       type Point = Val<"Point", { x: number; y: number }>;
       const Point = Val.companion<Point>()
@@ -3950,9 +3924,9 @@ describe("building", () => {
     test("what create returns is sealed: it is not a way past the seal", () => {
       type Score = Val<"Score", { points: number }>;
       const Score = Val.companion<Score>()
-        .implSeal((s: SeedOf<Score>, seal): Result<Score> =>
+        .implSeal((s: SeedOf<Score>, sealed): Result<Score> =>
           s.points >= 0
-            ? { ok: true, value: seal(s) }
+            ? { ok: true, value: sealed() }
             : { ok: false, error: "points must not be negative" },
         )
         .implCreate((points: number) => ({ points }))
@@ -3966,13 +3940,17 @@ describe("building", () => {
     test("nocopy preserves Result behavior and adopts the created payload", () => {
       type Score = Val<"NocopyScore", { points: number }>;
       let created: SeedOf<Score> | undefined;
+      let calls = 0;
       const Score = Val.companion<Score>()
-        .implSeal((seed, seal): Result<Score> =>
+        .implSeal((seed, sealed): Result<Score> =>
           seed.points >= 0
-            ? { ok: true, value: seal(seed) }
+            ? { ok: true, value: sealed() }
             : { ok: false, error: "points must not be negative" },
         )
-        .implCreate((points: number) => (created = { points }))
+        .implCreate((points: number) => {
+          calls += 1;
+          return (created = { points });
+        })
         .build();
 
       const copied = Score.create(1);
@@ -3982,6 +3960,9 @@ describe("building", () => {
       const adopted = Score.create.nocopy(2);
       expect(adopted.ok).toBe(true);
       expect(adopted.ok && adopted.value).toBe(created);
+      expect(calls).toBe(2);
+      expectTypeOf(Score.create.nocopy).returns.toEqualTypeOf<Result<Score>>();
+      expectTypeOf(Score.seal.nocopy).parameters.toEqualTypeOf<[SeedOf<Score>]>();
 
       expect(Score.create.nocopy(-1)).toEqual({
         ok: false,
@@ -4004,7 +3985,7 @@ describe("building", () => {
 
       let created = 0;
       const Member = Val.companion<Member>()
-        .implSeal((m: SeedOf<Member>, seal) => seal(m))
+        .implSeal((_m: SeedOf<Member>, sealed) => sealed())
         .implCreate((f: Fields): SeedOf<Member> => {
           created += 1;
           return { id: `id-${created}`, ...f };
@@ -4111,12 +4092,12 @@ describe("building", () => {
 
     describe("noseal", () => {
       type SectionId = Val<"SectionId", string>;
-      const hex = (text: string, seal: (text: string) => SectionId): SectionId | undefined =>
-        /^[0-9a-f]{8}$/.test(text) ? seal(text) : undefined;
+      const hex = (text: string, sealed: () => SectionId): SectionId | undefined =>
+        /^[0-9a-f]{8}$/.test(text) ? sealed() : undefined;
 
       test("create returns the Val, not what the seal returns", () => {
         const SectionId = Val.companion<SectionId>()
-          .implSeal((text, seal): Result<SectionId> => ({ ok: true, value: seal(text) }))
+          .implSeal((_text, sealed): Result<SectionId> => ({ ok: true, value: sealed() }))
           .implCreate.noseal(() => "0123abcd")
           .build();
 
@@ -4124,28 +4105,35 @@ describe("building", () => {
         expectTypeOf(SectionId.create).returns.toEqualTypeOf<SectionId>();
       });
 
-      test("throws in development when the seal rejects the created payload or normalization changes it", () => {
-        type Cents = Val<"NosealCents", number>;
+      test("throws in development when the seal rejects the created payload", () => {
         const rejected = Val.companion<SectionId>()
           .implSeal(hex)
           .implCreate.noseal(() => "not hex")
-          .build();
-        const changed = Val.companion<Cents>()
-          .implSeal((n: number, seal): Cents | undefined => seal(Math.round(n)))
-          .implCreate.noseal(() => 1.5)
           .build();
 
         const message = /payload from `\.implCreate\.noseal`/;
         expect(() => rejected.create()).toThrow(message);
         expect(() => rejected.create.nocopy()).toThrow(message);
-        expect(() => changed.create()).toThrow(message);
+      });
+
+      test("throws in development when the seal changes the created payload", () => {
+        type Reading = Val<"NosealReading", { n: number }>;
+        const Reading = Val.companion<Reading>()
+          .implSeal((r: { n: number }, sealed) => {
+            r.n += 1;
+            return sealed();
+          })
+          .implCreate.noseal(() => ({ n: 1 }))
+          .build();
+
+        expect(() => Reading.create()).toThrow(/changed while the custom seal was running/);
       });
 
       test("nocopy adopts the created payload", () => {
         type Doc = Val<"NosealAdopted", { label: string }>;
         let created: SeedOf<Doc> | undefined;
         const Doc = Val.companion<Doc>()
-          .implSeal((d, seal): Doc | undefined => seal(d))
+          .implSeal((_d, sealed): Doc | undefined => sealed())
           .implCreate.noseal(() => (created = { label: "x" }))
           .build();
 
@@ -4175,7 +4163,7 @@ describe("building", () => {
     const account = () => {
       let created = 0;
       return Val.companion<Account, [Unpatchable<"id">]>()
-        .implSeal((a, seal) => seal({ ...a, owner: a.owner.trim().toLowerCase() }))
+        .implSeal((a, sealed) => (a.owner ? sealed() : undefined))
         .implCreate((f: Fields): SeedOf<Account> => {
           created += 1;
           return { id: `id-${created}`, ...f };
@@ -4185,19 +4173,19 @@ describe("building", () => {
 
     test("create generates the id, and `patch` preserves it", () => {
       const Account = account();
-      const a = Account.create({ owner: "bob", note: "" });
+      const a = Account.create({ owner: "bob", note: "" }) as Account;
       expect(a.id).toBe("id-1");
 
       // still `id-1`, so neither path re-ran create
       const b = Account.patch(a, (d) => {
-        d.owner = " SUE ";
+        d.owner = "sue";
       });
-      expect(b).toEqual({ id: "id-1", owner: "sue", note: "" }); // normalised by the seal
+      expect(b).toEqual({ id: "id-1", owner: "sue", note: "" });
     });
 
     test("the id is read-only in the draft", () => {
       const Account = account();
-      const a = Account.create({ owner: "bob", note: "" });
+      const a = Account.create({ owner: "bob", note: "" }) as Account;
       Account.patch(a, (d) => {
         // @ts-expect-error id is not patchable
         d.id = "forged";
@@ -4238,7 +4226,7 @@ describe("building", () => {
   describe("PrivateSeal", () => {
     type Account = Val<"SealedAccount", { id: string; owner: string }>;
     const Account = Val.companion<Account, [PrivateSeal]>()
-      .implSeal((a, seal) => seal({ ...a, owner: a.owner.trim() }))
+      .implSeal((a, sealed) => (a.owner ? sealed() : undefined))
       .implCreate((owner: string) => ({ id: "a1", owner }))
       .build();
 
@@ -4248,31 +4236,29 @@ describe("building", () => {
 
     test("a step's function still receives `seal`, and `create` under `PrivateCreate`", () => {
       const Held = Val.companion<Account, [PrivateSeal, PrivateCreate]>()
-        .implSeal((a, seal) => seal({ ...a, owner: a.owner.trim() }))
+        .implSeal((a, sealed) => (a.owner ? sealed() : undefined))
         .implCreate((owner: string) => ({ id: "a1", owner }))
         .impl(({ seal, create }) => ({
           reowned: (a, owner: string) => seal({ id: a.id, owner }),
           again: (a) => create(a.owner),
         }))
         .build();
-      const a = Account.create(" bob ");
-      expect([Held.reowned(a, " sue "), Held.again(a)]).toEqual([
+      const a = Val.of<Account>({ id: "a1", owner: "bob" });
+      expect([Held.reowned(a, "sue"), Held.reowned(a, ""), Held.again(a)]).toEqual([
         { id: "a1", owner: "sue" },
+        undefined,
         { id: "a1", owner: "bob" },
       ]);
     });
 
     test("`create` and `patch` still go through the seal", () => {
-      const a = Account.create(" bob ");
-      expect([
-        a,
+      expect(Account.create("")).toBeUndefined();
+      const a = Account.create("bob") as Account;
+      expect(
         Account.patch(a, (d) => {
-          d.owner = " sue ";
+          d.owner = "";
         }),
-      ]).toEqual([
-        { id: "a1", owner: "bob" },
-        { id: "a1", owner: "sue" },
-      ]);
+      ).toBeUndefined();
     });
   });
 
@@ -4512,7 +4498,7 @@ describe("building", () => {
     test("create, seal and patch keep working beside a trait", () => {
       type Ticket = Val<"Ticket", { id: string }, Greetable>;
       const Ticket = Val.companion<Ticket>()
-        .implSeal((seed, seal) => seal(seed))
+        .implSeal((_seed, sealed) => sealed())
         .implCreate((name: string) => ({ id: "t1", name, nickname: undefined }))
         .implTrait(Greetable, () => ({ toWire: (t, sep) => `${t.id}${sep}${t.name}` }))
         .build();

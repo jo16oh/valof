@@ -198,7 +198,7 @@ The brand is a phantom type and **does not exist at runtime**. This fact is the 
 
 ## 2.2 `Val.of`
 
-**The default seal, called with an explicit type.** Branding and deep-copying appear in three places. They differ only in where the type comes from.
+**The default seal, called with an explicit type.** Branding and deep-copying appear in three places. They differ in where the type comes from. Since 2026-12-25, the default seal that `implSeal` passes also takes no payload, and brands the one the custom seal received (§6.7).
 
 |                                | Where the type comes from               |
 | ------------------------------ | --------------------------------------- |

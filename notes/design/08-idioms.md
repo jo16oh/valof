@@ -31,7 +31,7 @@ Caveats for the README.
 export type IsoDate = Val<"IsoDate", string>;
 
 export const IsoDate = Val.companion<IsoDate>()
-  .implSeal((s: string, seal) => {
+  .implSeal((s: string, sealed) => {
     /* validate */
   })
   .impl({
@@ -49,10 +49,10 @@ With validation in the seal, both the update path (`patch`) and the creation pat
 
 ```ts
 export const User = Val.companion<User>()
-  .implSeal((user, seal): Result<User, readonly StandardSchemaV1.Issue[]> => {
+  .implSeal((user, sealed): Result<User, readonly StandardSchemaV1.Issue[]> => {
     const result = UserSchema["~standard"].validate(user);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(seal(user));
+    return result.issues ? err(result.issues) : ok(sealed());
   })
   .impl({ greet(u) { … } });
 ```
@@ -70,12 +70,14 @@ The examples use only the Standard Schema interface (user), so they work with an
 **Rejected: recommend Typia too, 2026-12-23** (user). Typia generates the check from a type, so the output type of a Typia schema carries the
 brand of a child Val, and TypeScript accepts a seal that passes the input to the default seal. The check never runs the child's seal. With Typia
 15.7.0, the seal accepted a `User` holding a `Money` with a negative amount, although `Money.seal` rejects that amount. A schema that infers its type
-from its definition, such as ArkType's, has an unbranded output type for that child, so the same seal is a type error.
+from its definition, such as ArkType's, has an unbranded output type for that child, so the same seal was a type error. Since 2026-12-25 `sealed()` takes no input (§6.7), so no schema makes it one.
 
 **The helper only checks, 2026-12-23** (user). Dropping undeclared keys is normalization, so it happens before the seal (§6.7), as in an `.implAssoc` member that runs a schema with
 ArkType's `"+": "delete"`. Such a schema rebuilds each object where it is set to drop them, even one with no undeclared key, so a seal that returns
 its output changes the identity of the subtrees a patch did not touch. The helper ignores the schema's output, so under `"+": "delete"` the seal keeps
 undeclared keys. The schema's definition decides whether an undeclared key is an error.
+
+Since 2026-12-25 the default seal takes no argument (§6.7), so a seal cannot brand the schema's output with it.
 
 **Rejected: brand the output of Zod or Valibot with `Val.of.nocopy` in the seal, 2026-12-23** (user). It removes the copy that the default seal
 makes of the schema's output, but the subtrees still lose their identity. It is also unsafe with a schema that returns the input's own objects,
@@ -107,7 +109,7 @@ An ID generated in the constructor, `createdAt`, a version number. `create` gene
 type Fields = Omit<SeedOf<User>, "id">;
 
 export const User = Val.companion<User, [Unpatchable<"id">]>()
-  .implSeal((u, seal): User | undefined => (isValid(u) ? seal(u) : undefined))
+  .implSeal((u, sealed): User | undefined => (isValid(u) ? sealed() : undefined))
   .implCreate((f: Fields): SeedOf<User> => ({ id: crypto.randomUUID(), ...f }));
 
 User.patch(user, { name: "sue" }); // OK
@@ -159,9 +161,9 @@ Since 2026-11-18, a payload may hold a `bigint` (§7.8), and a JSON route conver
 export type BigInteger = Val<"BigInteger", string>;
 
 export const BigInteger = Val.companion<BigInteger>()
-  .implSeal((s, seal) => {
+  .implSeal((s, sealed) => {
     if (!/^(0|-?[1-9]\d*)$/.test(s)) throw new RangeError(`not an integer: ${s}`);
-    return seal(s);
+    return sealed();
   })
   .implAssoc(({ seal }) => ({ fromBigint: (n: bigint): BigInteger => seal(String(n)) }))
   .impl(() => ({
@@ -181,4 +183,4 @@ BigInteger.add(BigInteger.fromBigint(1n), BigInteger.seal("9007199254740993"));
 
 - A regular expression checks the canonical form. `BigInt("010")` returns 10, so passing the string to `BigInt()` cannot reject `"010"`
 - Compare with `compare`. The string `<` makes `"10" < "9"` true
-- `fromBigint` converts the result of an operation. The seal does not, because it must not change the payload (§6.7)
+- `fromBigint` converts the result of an operation. The seal does not, because it cannot change the payload (§6.7)
