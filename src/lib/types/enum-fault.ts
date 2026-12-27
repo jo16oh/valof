@@ -100,20 +100,16 @@ type ByKind<T, M extends Messages> = {
   unknown: M["notRecord"];
   other: M["notRecord"];
   object: never;
-  // The payload rules miss the `string` in `string & Named`, and the array in
-  // `string[] & RecordOf<string, number>`.
-  trait: PrimitiveOrArray<T, M>;
-  collection: PrimitiveOrArray<T, M>;
+  // The payload rules miss the `string` in `string & Named`.
+  trait: [T] extends [Primitive | ReadonlyArray<unknown>] ? M["notRecord"] : never;
+  // Only `Val.Record` declares a collection.
+  collection: never;
   // The payload rules report these.
   impl: never;
   function: never;
   invalid: never;
   refused: never;
 };
-
-type PrimitiveOrArray<T, M extends Messages> = [T] extends [Primitive | ReadonlyArray<unknown>]
-  ? M["notRecord"]
-  : never;
 
 type FieldsFault<P, Tr extends AnyTrait, Tg extends string, Held extends PropertyKey> =
   Contradicting<P> extends true
