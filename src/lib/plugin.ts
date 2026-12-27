@@ -1,5 +1,5 @@
 import type { Arity, Dual, LooseArity } from "./dual/index.ts";
-import type { IsWholeEnum } from "./enum.ts";
+import type { AnyEnum, ByTag, IsWholeEnum, Match, Tag } from "./enum.ts";
 import type { Added, DraftKey, NoSeal } from "./keys.ts";
 import * as CompanionPlugin from "./namespace/plugin.ts";
 import type {
@@ -97,6 +97,12 @@ export interface CompanionBuilderState {
   // Separate from `value` for the same reason as `readPayload`.
   get readValue(): unknown;
   set readValue(value: never);
+  /** An enum's `match`. */
+  get match(): unknown;
+  set match(value: never);
+  /** An enum's `[Tag]`, holding `match` on a tag string and `key`. */
+  get [Tag](): unknown;
+  set [Tag](value: never);
   /**
    * `"val"` for a Val or a variant. The functions a step passes depend on it. A record's step
    * passes no `seal`, and only a `"val"`'s step passes `patch`.
@@ -118,6 +124,8 @@ export interface StateOf<
   Kind extends CompanionBuilderState["kind"],
   ReadP = P,
   ReadE = E,
+  M = never,
+  BT = never,
 > {
   val: V;
   payload: P;
@@ -130,6 +138,8 @@ export interface StateOf<
   key: K;
   value: E;
   readValue: ReadE;
+  match: M;
+  [Tag]: BT;
   kind: Kind;
 }
 
@@ -221,7 +231,11 @@ export interface Gates<S extends CompanionBuilderState, R, X> {
       ? never
       : PatchGate<S["val"], Without<S[typeof DraftKey], X>, R>;
   };
-  enum: { seal: (value: S["payload"]) => R };
+  enum: {
+    seal: (value: S["payload"]) => R;
+    match: S["match"];
+    readonly [Tag]: S[typeof Tag];
+  };
   record: {
     fromEntries: (entries: S["source"]) => R;
     set: Dual<(record: S["val"], key: S["key"], value: S["value"]) => R, S["val"]>;
@@ -398,7 +412,9 @@ export interface CompanionBuilder<
         S["value"],
         S["kind"],
         S["readPayload"],
-        S["readValue"]
+        S["readValue"],
+        S["match"],
+        S[typeof Tag]
       >,
       B
     > &
@@ -504,7 +520,9 @@ type DeepReadonlyRequirement<T> = T extends AnyVal | AnyImpl | Primitive
 export type StateFor<C, Kind extends CompanionBuilderState["kind"]> = CompanionBuilderState & {
   readonly kind: Kind;
 } & (unknown extends C
-    ? unknown
+    ? [Kind] extends ["enum"]
+      ? { readonly [Tag]: { readonly key: string } }
+      : unknown
     : [Kind] extends ["record"]
       ? { key: keyof C; readValue: DeepReadonlyRequirement<C[keyof C]> } & (C extends AnyVal
           ? { val: C }
@@ -512,7 +530,13 @@ export type StateFor<C, Kind extends CompanionBuilderState["kind"]> = CompanionB
       : {
           val: C extends AnyVal | AnyImpl ? C : DeepReadonlyRequirement<C>;
           readPayload: DeepReadonlyRequirement<C extends AnyVal | AnyImpl ? Unbranded<C> : C>;
-        });
+        } & ([C] extends [AnyEnum]
+          ? IsWholeEnum<C> extends true
+            ? { match: Match<C>; readonly [Tag]: ByTag<C> }
+            : unknown
+          : [Kind] extends ["enum"]
+            ? { readonly [Tag]: { readonly key: string } }
+            : unknown));
 
 // The default `Kind` inferred from `C`: all kinds when `C` is `unknown`, `"enum"` for an enum,
 // `"record"` for a `Val.Record` or an indexed type, and `"val"` otherwise.

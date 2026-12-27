@@ -796,7 +796,7 @@ type UnionAssoc<E extends AnyEnum> = AssocMembers &
   Partial<Record<(keyof VariantsOf<E> & string) | "match", never>>;
 
 /** Dispatches on the tag. See {@link EnumCompanion.match}. */
-type Match<E extends AnyEnum> = {
+export type Match<E extends AnyEnum> = {
   <K extends PropertyKey, H>(handlers: EnumArms<E, K> & H): (value: E) => Returned<H[keyof H]>;
   <K extends PropertyKey, H>(value: E, handlers: EnumArms<E, K> & H): Returned<H[keyof H]>;
 };
@@ -850,6 +850,20 @@ export type ByTag<E extends AnyEnum> = {
   readonly key: TagOf<E>;
 };
 
+type EnumMatch<E extends AnyEnum> = {
+  /**
+   * Dispatches on the tag. Every variant needs a handler, so adding one to the declaration
+   * fails here rather than falling through at run time. `_` handles the variants that have no
+   * handler of their own, narrowed to them, and is a type error beside a handler for every
+   * variant. {@link Otherwise} does the same, and is the only one that handles the rest where a
+   * variant is named `_`.
+   */
+  // The return type is the handlers' union: taking it as a type argument of its own would fix
+  // it to the first handler and reject the rest.
+  match: Match<E>;
+  readonly [Tag]: ByTag<E>;
+};
+
 /**
  * An enum's members: one frame per variant, `match`, `seal`, and whatever the steps registered.
  *
@@ -864,19 +878,9 @@ export type EnumCompanion<
 > = {
   [N in keyof VariantsOf<E>]: Frame<E, O, VM, N & string>;
 } & EnumPrior<E, Shown<M, HiddenBy<O[number]>>, Shown<A, HiddenBy<O[number]>>> &
-  ("seal" extends HiddenBy<O[number]> ? unknown : EnumSeal<E, VM>) & {
-    /**
-     * Dispatches on the tag. Every variant needs a handler, so adding one to the declaration
-     * fails here rather than falling through at run time. `_` handles the variants that have no
-     * handler of their own, narrowed to them, and is a type error beside a handler for every
-     * variant. {@link Otherwise} does the same, and is the only one that handles the rest where a
-     * variant is named `_`.
-     */
-    // The return type is the handlers' union: taking it as a type argument of its own would fix
-    // it to the first handler and reject the rest.
-    match: Match<E>;
-    readonly [Tag]: ByTag<E>;
-  } & TraitHost &
+  ("seal" extends HiddenBy<O[number]> ? unknown : EnumSeal<E, VM>) &
+  EnumMatch<E> &
+  TraitHost &
   ([Unimplemented<DeclaredTraits<E>, never>] extends [never]
     ? unknown
     : {
@@ -896,8 +900,11 @@ type EnumSeal<E extends AnyEnum, VM> = {
   seal: (payload: Exclusive<E>) => Dispatched<E, VM>;
 };
 
-// What a step of the enum's own receives: `seal`, and the members its earlier steps registered.
-type EnumSupplied<E extends AnyEnum, VM, M, A> = EnumSeal<E, VM> & EnumPrior<E, M, A>;
+// What a step of the enum's own receives: `seal`, `match`, `[Tag]`, and the members its earlier
+// steps registered.
+type EnumSupplied<E extends AnyEnum, VM, M, A> = EnumSeal<E, VM> &
+  EnumMatch<E> &
+  EnumPrior<E, M, A>;
 
 type EnumPrior<E extends AnyEnum, M, A> = Prior<E, Omit<M, "match" | keyof VariantsOf<E>>, A>;
 
@@ -1206,9 +1213,9 @@ export type EnumBuilder<
      * Collects the members taking the union, which the function returns. Write it any number
      * of times.
      *
-     * The function receives `seal`, and the members that the enum's earlier steps registered. A
-     * member reaching the companion for anything else (`match`, a variant or a member of the same
-     * call) references it and annotates its return type.
+     * The function receives `seal`, `match`, `[Tag]`, and the members that the enum's earlier steps
+     * registered. A member reaching the companion for anything else (a variant or a member of the
+     * same call) references it and annotates its return type.
      *
      * `match`, `[Tag].match` and a member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
      */
@@ -1291,7 +1298,11 @@ export type EnumState<E extends AnyEnum, VM> = StateOf<
   undefined,
   never,
   never,
-  "enum"
+  "enum",
+  Exclusive<E>,
+  never,
+  Match<E>,
+  ByTag<E>
 >;
 
 /** Where the chain starts: a tag of its own is named first, since the builder writes it. */

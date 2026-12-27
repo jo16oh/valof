@@ -170,12 +170,9 @@ type Shape = Enum<"Shape", { Circle: { r: number }; Square: { side: number } }>;
 
 const Shape = Enum.companion<Shape>()
   .Circle.impl(() => ({ diameter: (c) => c.r * 2 }))
-  .impl(() => ({
-    // Annotate the return type of a member that uses `match`, a variant or another member
-    // through the companion. Without it, the return type is an implicit `any`. The same applies
-    // to a variant's member.
-    area: (s): number =>
-      Shape.match(s, {
+  .impl(({ match }) => ({
+    area: (s) =>
+      match(s, {
         Circle: (c) => Math.PI * c.r * c.r,
         Square: (q) => q.side * q.side,
       }),
@@ -200,9 +197,9 @@ A variant with no steps keeps the default companion. The builder enforces this o
 order. A plugin that only adds `Private` can appear anywhere after `.tag`, while one that adds
 `Unpatchable` to the enum comes before every member, a variant's included.
 
-The function passed to an enum's `.impl`, `.implTrait` or `.implAssoc` receives `seal` and the
-members that earlier enum steps registered. Because it does not receive `match` or the variants, use
-them through the companion and annotate the member's return type.
+The function passed to an enum's `.impl`, `.implTrait` or `.implAssoc` receives `seal`, `match`,
+`[Tag]` and the members that earlier enum steps registered. Because it does not receive the
+variants, use them through the companion and annotate the member's return type.
 
 ## Check the payload
 

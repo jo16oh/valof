@@ -185,8 +185,8 @@ const Describable = Trait.companion<Describable>().build();
 
 type Cmd = Enum<"Cmd", { Add: { n: number }; Del: { at: number } }, Describable>;
 const Cmd = Enum.companion<Cmd>()
-  .implTrait(Describable, () => ({
-    describe: (c): string => Cmd.match(c, { Add: (a) => `add ${a.n}`, Del: (d) => `del ${d.at}` }),
+  .implTrait(Describable, ({ match }) => ({
+    describe: (c) => match(c, { Add: (a) => `add ${a.n}`, Del: (d) => `del ${d.at}` }),
   }))
   .build();
 
