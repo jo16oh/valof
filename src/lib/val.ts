@@ -1525,6 +1525,10 @@ export type Grown<Taken, M> = M & {
   [K in keyof M]: K extends Taken ? "this name is already taken" : unknown;
 };
 
+// The members `M` that a step registers, and none where the step returned `{}`. TypeScript infers
+// nothing from `{}` and falls back to the constraint `C`, whose index signature takes every name.
+export type Own<M, C> = string extends keyof M ? (C extends M ? Record<never, never> : M) : M;
+
 /**
  * What `implTrait` accepts for `Tr`, or the `Invalid` message saying why this type cannot implement
  * it.
@@ -1659,7 +1663,7 @@ export type CompanionBuilder<
           fns: (
             supplied: NoInfer<Supplied<V, N, F, O>>,
           ) => Grown<keyof T | keyof A | Promised<V>, M> & Arity<M> & ThisType<undefined>,
-        ) => CompanionBuilder<V, N, F, O, M & T, D | "impl", A>;
+        ) => CompanionBuilder<V, N, F, O, Own<M, CompanionMembers<V>> & T, D | "impl", A>;
       }) & {
     /**
      * Collects the members the function returns that do not take the Val first: `fromRow`,
@@ -1680,7 +1684,7 @@ export type CompanionBuilder<
       ) => Grown<keyof T | keyof A | Promised<V> | RecordNames<V>, M> &
         LooseArity<M> &
         ThisType<undefined>,
-    ) => CompanionBuilder<V, N, F, O, T, D | "implAssoc", A & M>;
+    ) => CompanionBuilder<V, N, F, O, T, D | "implAssoc", A & Own<M, AssocMembers>>;
   } & (CanDeclareTrait<V> extends true
     ? {
         /**
