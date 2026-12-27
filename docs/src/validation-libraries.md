@@ -1,0 +1,119 @@
+# Validation Libraries
+
+`schema` is a built-in [plugin](plugins.md) that adds a seal and `fromRaw` from any validation
+library that implements [Standard Schema](https://standardschema.dev).
+
+## Validate and normalize with `schema`
+
+```ts
+import { type } from "arktype";
+import { schema, Val } from "valof";
+
+const UserSchema = type({ "+": "reject", name: "string.trim", age: "number.integer >= 0" });
+type User = Val<"User", typeof UserSchema.infer>;
+const User = Val.companion<User>().use(schema(UserSchema)).build();
+
+User.seal({ name: "alice", age: 20 }); // { value: { name: "alice", age: 20 } }
+User.seal({ name: "alice", age: -1 }); // { issues: […] }, "must be non-negative"
+User.seal({ name: " alice ", age: 20 }); // { issues: […] }, the schema trims the name
+User.fromRaw({ name: " alice ", age: 20 }); // { value: { name: "alice", age: 20 } }
+```
+
+- `seal` checks the payload. It returns an issue where the schema reports one, or where the schema's
+  output differs from the payload. `create` and `patch` pass their payloads to it.
+- `fromRaw` normalizes. It takes the schema's input, and brands the schema's output without checking
+  it again. `fromRaw.nocopy` does the same without copying the output. `Private<"seal" | "fromRaw">`
+  removes `seal` and `fromRaw` from the companion.
+
+The schema must accept the payload as its input. It must also be synchronous, or `seal` and
+`fromRaw` throw. A schema that parses a string into a number is a type error on a Val that holds the
+number. A payload has no optional keys, so a schema with one does not fit. In the schema, declare
+the key as required, with `T | undefined`.
+
+We recommend [ArkType](https://arktype.io), because it validates the input without copying it.
+
+`"+": "reject"` makes undeclared keys an error. With `"+": "delete"`, `fromRaw` drops them, and
+`seal` returns an issue where the payload has any.
+
+## Convert the return type
+
+The second argument of `schema` converts what `seal` and `fromRaw` return into your own type:
+
+```ts
+import { type } from "arktype";
+import { schema, Val, type SchemaIssue, type SchemaResult } from "valof";
+
+type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
+declare function ok<T>(value: T): Result<T, never>;
+declare function err<E>(error: E): Result<never, E>;
+
+const UserSchema = type({ name: "string.trim", age: "number.integer >= 0" });
+type User = Val<"User", typeof UserSchema.infer>;
+// ---cut---
+const toResult = <T>(result: SchemaResult<T>): Result<T, readonly SchemaIssue[]> =>
+  result.issues ? err(result.issues) : ok(result.value);
+
+const User = Val.companion<User>().use(schema(UserSchema, toResult)).build();
+
+User.seal({ name: "alice", age: 20 }); // Ok(…)
+User.fromRaw({ name: "alice", age: -1 }); // Err(…)
+```
+
+## Nested Vals, records and enums
+
+Where the payload holds another Val, the schema's output must hold that Val, so call its companion
+inside the schema:
+
+```ts
+import { type } from "arktype";
+import { schema, Val } from "valof";
+
+type Money = Val<"Money", { yen: number }>;
+const Money = Val.companion<Money>()
+  .implSeal((money, sealed) => (money.yen >= 0 ? sealed() : undefined))
+  .build();
+// ---cut---
+const MoneySchema = type({ yen: "number" }).pipe(
+  (money, ctx) => Money.seal(money) ?? ctx.error("a valid amount"),
+);
+const ItemSchema = type({ name: "string", price: MoneySchema });
+
+type Item = Val<"Item", typeof ItemSchema.infer>;
+const Item = Val.companion<Item>().use(schema(ItemSchema)).build();
+
+Item.fromRaw({ name: "apple", price: { yen: 120 } }); // { value: … }
+Item.fromRaw({ name: "apple", price: { yen: -1 } }); // { issues: […] }
+```
+
+`MoneySchema` takes a sealed `Money` or its payload.
+
+On a [`Val.Record`](records.md) keyed by a Val, the schema's output must be a `Record` with that Val
+as its key, so the schema seals each key:
+
+```ts
+import { type } from "arktype";
+import { schema, Val } from "valof";
+
+type Email = Val<"Email", string>;
+const Email = Val.companion<Email>()
+  .implSeal((text, sealed) => (text.includes("@") ? sealed() : undefined))
+  .build();
+// ---cut---
+const ScoresSchema = type("Record<string, number>").pipe((scores, ctx) => {
+  const sealed: Record<Email, number> = {};
+  for (const [key, score] of Object.entries(scores)) {
+    const email = Email.seal(key);
+    if (!email) return ctx.error("keyed by email addresses");
+    sealed[email] = score;
+  }
+  return sealed;
+});
+type Scores = Val.Record<"Scores", typeof ScoresSchema.infer>;
+const Scores = Val.Record.companion<Scores>().use(schema(ScoresSchema)).build();
+
+Scores.fromRaw({ "alice@example.com": 1 }); // { value: … }
+Scores.fromRaw({ alice: 1 }); // { issues: […] }
+```
+
+On an [enum](enums.md#check-the-payload), `schema` applies to a variant, not to the enum, as in
+`.Circle.use(schema(CircleSchema))`. The variant's schema must include the tag field.

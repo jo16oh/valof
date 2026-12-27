@@ -47,46 +47,6 @@ Vue's `ref` or Solid's `createStore` mutates the value instead of throwing.
 | Svelte 5  | `$state.raw`, **not** `$state`        |
 | Vue       | `shallowRef`, **not** `ref`           |
 
-## Schema libraries
-
-In the seal, check the payload with the schema, and ignore the schema's output. `patch` passes the
-whole payload to your seal, so the schema also validates the subtrees of the payload that the patch
-did not touch.
-
-This helper takes a schema from any library that implements
-[Standard Schema](https://standardschema.dev):
-
-```ts
-import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { type } from "arktype";
-import { Val } from "valof";
-
-type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
-declare function ok<T>(value: T): Result<T, never>;
-declare function err<E>(error: E): Result<never, E>;
-// ---cut---
-function bySchema(schema: StandardSchemaV1) {
-  return <T, V>(payload: T, seal: () => V): Result<V, readonly StandardSchemaV1.Issue[]> => {
-    const result = schema["~standard"].validate(payload);
-    if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(seal());
-  };
-}
-
-const UserSchema = type({ "+": "reject", name: "string", age: "number.integer >= 0" });
-type User = Val<"User", typeof UserSchema.infer>;
-const User = Val.companion<User>().implSeal(bySchema(UserSchema)).build();
-
-User.seal({ name: "alice", age: 20 }); // Ok(…)
-User.seal(JSON.parse('{ "name": "alice", "age": 20, "admin": true }')); // Err(…), "must be removed"
-User.seal({ name: "alice", age: -1 }); // Err(…), "must be non-negative"
-```
-
-We recommend [ArkType](https://arktype.io), because it validates the input without copying it.
-
-`"+": "reject"` makes undeclared keys an error. To drop them, normalize the input
-[before sealing](custom-constructors.md#normalize-before-sealing).
-
 ## Return payloads across serialization boundaries
 
 **Return the payload, not the value.** A generated client derives its response type from the

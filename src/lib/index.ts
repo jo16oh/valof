@@ -17,3 +17,7 @@ export type { Dyn, Final, Impl, Self } from "./trait.ts";
 export { CompanionPlugin } from "./plugin.ts";
 
 export type { CompanionBuilder, CompanionBuilderState } from "./plugin.ts";
+
+export { schema } from "./schema.ts";
+
+export type { SchemaIssue, SchemaResult } from "./schema.ts";

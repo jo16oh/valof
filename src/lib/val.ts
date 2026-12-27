@@ -1384,15 +1384,16 @@ export declare class UnpatchablePhantom<K extends string> {
 }
 
 /**
- * Removes `seal`, `create`, or a member registered with `.impl` or `.implAssoc`, from the companion.
- * A union removes several. A step's function still receives them.
+ * Removes `seal`, `create`, `fromRaw`, or a member registered with `.impl` or `.implAssoc`, from the
+ * companion. A union removes several. A step's function still receives them.
  *
- * Where `create` generates what a caller must not pass, such as an id, remove `seal`. It accepts an
- * id the caller chose.
+ * Where `create` generates what a caller must not pass, such as an id, remove both `seal` and
+ * `fromRaw`. Each of them accepts an id the caller chose.
  *
  * ```ts
  * const User = Val.companion<User>()
- *   .option<Private<"seal">>()
+ *   .option<Private<"seal" | "fromRaw">>()
+ *   .use(schema(UserSchema))
  *   .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
  *   .build();
  * ```
@@ -1730,9 +1731,9 @@ export type ValBuilder<
   /**
    * Adds `Private` or `Unpatchable`. Write it anywhere in the chain, any number of times.
    *
-   * `Private` hides `seal`, `create` or a member from the companion. An earlier or a later step
-   * registers the member. `Unpatchable` restricts the companion's `patch`, and the `patch` that
-   * each later step's function receives.
+   * `Private` hides `seal`, `create`, `fromRaw` or a member from the companion. An earlier or a
+   * later step registers the member. `Unpatchable` restricts the companion's `patch`, and the
+   * `patch` that each later step's function receives.
    */
   option: <X extends CompanionOption<V> & Hideable<X, Unhideable<V>> = never>(
     ...none: NoOption<X>
@@ -1798,7 +1799,7 @@ export type ValBuilder<
       [...O, B["options"]],
       T & B["members"],
       D | Extract<B["steps"], Taken>,
-      A & B["assoc"]
+      A & B["assoc"] & B["raw"]
     >;
   } & (CanDeclareTrait<V> extends true
     ? {
@@ -2117,7 +2118,7 @@ const deepCopy = (owning: boolean) => {
  * new identity for anything memoized on it.
  */
 const owned = deepCopy(true);
-const own = <T>(value: T): T => owned(value, true);
+export const own = <T>(value: T): T => owned(value, true);
 
 /**
  * Gives a production-adopted graph the same ownership index a copied graph gets eagerly.
@@ -2141,7 +2142,7 @@ const indexAdopted = (root: object): void => {
 };
 
 /** Adopt a caller-owned payload. Development validates and freezes every node before returning. */
-const adopt = <T>(value: T): T => {
+export const adopt = <T>(value: T): T => {
   if (!isObject(value)) return value;
   if (Owned.has(value)) return own(value);
 

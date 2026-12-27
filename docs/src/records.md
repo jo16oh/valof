@@ -30,7 +30,7 @@ const more = Tags.set(tags, "rare", true);
 
 - Write the second type argument as an index signature, such as `{ [name: string]: Money }`. A
   `Record<string, Money>` fits too. Any type with an index signature fits, including a type inferred
-  from a [schema](patterns.md#schema-libraries).
+  from a [schema](validation-libraries.md).
 - `fromEntries` takes an iterable of entries, such as an array or a JS `Map`, not a plain object.
 - An entry's value cannot be `undefined`. Leave the key out. A later entry replaces an earlier one
   with the same key.
