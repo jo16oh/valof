@@ -81,7 +81,7 @@ export const Animal = variantTrait.build();
 
 export const named = CompanionPlugin.create<{ name: string }>()((b) =>
   b
-    .implSeal((_value, seal) => ({ sealed: seal() }))
+    .implSeal((_value, sealed) => ({ sealed: sealed() }))
     .impl(() => ({ upper: (self) => self.name.toUpperCase() })),
 );
 export const greets = CompanionPlugin.create<Impl<Greetable>, "enum">()((b) =>

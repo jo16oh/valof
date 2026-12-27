@@ -1819,9 +1819,9 @@ describe("a variant's seal", () => {
     expectTypeOf<OnCash<{ id: string; yen: number; _tag: "Cash" }>>().toExtend<Refused>();
 
     // @ts-expect-error a plugin's seal is checked too
-    builder.Cash.use((s) => s.implSeal((_cash: unknown, seal) => seal()));
+    builder.Cash.use((s) => s.implSeal((_cash: unknown, sealed) => sealed()));
 
-    builder.Cash.implSeal((_cash: Cash, seal) => seal());
+    builder.Cash.implSeal((_cash: Cash, sealed) => sealed());
     // oxlint-disable-next-line no-explicit-any -- the case under test
     const Loose = builder.Cash.implSeal((_cash: any, sealed) => sealed()).build();
     // @ts-expect-error `id` and `yen` are missing
@@ -2028,7 +2028,7 @@ describe("the companion's options", () => {
     const opted = b.option<Unpatchable<"id">>();
     expectTypeOf(opted.Pending.option<Private<"create">>().Pending.option).toEqualTypeOf<Late>();
     const pending = opted.Pending;
-    expectTypeOf(pending.implSeal((_o, seal) => seal()).Pending.option).toEqualTypeOf<Late>();
+    expectTypeOf(pending.implSeal((_o, sealed) => sealed()).Pending.option).toEqualTypeOf<Late>();
     expectTypeOf(
       pending.implCreate(() => ({ id: "", note: "" })).Pending.option,
     ).toEqualTypeOf<Late>();
@@ -2267,7 +2267,7 @@ describe("the companion's options", () => {
     const Toggle = Enum.companion<Toggle>()
       .option<Unpatchable<"at">>()
       .option.option<Private<"create">>()
-      .option.implSeal((value, seal) => (value.on ? seal() : undefined))
+      .option.implSeal((value, sealed) => (value.on ? sealed() : undefined))
       .impl(({ seal }) => ({ again: (value) => seal(value) }))
       .build();
 
@@ -2496,7 +2496,7 @@ describe("the order of the steps", () => {
   });
 
   test("a variant's steps follow `Val`'s order, its seal and `create` once", () => {
-    const sealed = Enum.companion<Shape>().Circle.implSeal((_c, seal) => seal());
+    const sealed = Enum.companion<Shape>().Circle.implSeal((_c, sealed) => sealed());
     expectTypeOf(sealed.Circle).not.toHaveProperty("implSeal");
     const implemented = sealed.Circle.impl(() => ({ diameter: (c) => c.r * 2 }));
     expectTypeOf(implemented.Circle).not.toHaveProperty("implCreate");
