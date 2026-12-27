@@ -264,10 +264,15 @@ type OptionalKeys<T> = {
 export type IsRec<T> =
   // `keyof` of `` `x${string}` & {} `` stays unresolved, so `IsRec` reads a primitive's object part alone.
   [T] extends [string | number | bigint | boolean]
-    ? [T] extends [Plain<T> & (infer X)]
-      ? RecKeys<X>
-      : false
+    ? [T] extends [never]
+      ? false
+      : [ObjectPartIsRec<T>] extends [true]
+        ? true
+        : false
     : RecKeys<T>;
+
+// Distributes, because `infer` over a union with `` `x${string}` & {} `` gives the whole union.
+type ObjectPartIsRec<T> = T extends Plain<T> & (infer X) ? RecKeys<X> : false;
 
 type RecKeys<T> = string extends keyof T
   ? false

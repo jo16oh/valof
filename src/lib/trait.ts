@@ -21,6 +21,7 @@ import {
   type IsOneLiteral,
   type IsRec,
   type OneLiteral,
+  type Primitive,
   type IsUnion,
   type Reserved,
   type Unfit,
@@ -185,11 +186,15 @@ export type DeclarableShape<Shape> = [Shape] extends [infer S]
           ? Invalid<"a trait's shape cannot be a `Rec`; write its fields">
           : [S] extends [ReadonlyArray<unknown>]
             ? Invalid<"a trait's shape must be a record of fields or a primitive">
-            : [S] extends [object]
-              ? [Unfit<S>] extends [never]
-                ? Checked<S>
-                : Invalid<`no value fits ${Code<Unfit<S> & string>}`>
-              : Checked<S>
+            : // Tested before `object`, because `` `x${string}` & {} `` extends `object`, and its
+              // `keyof` stays unresolved.
+              [S] extends [Primitive]
+              ? Checked<S>
+              : [S] extends [object]
+                ? [Unfit<S>] extends [never]
+                  ? Checked<S>
+                  : Invalid<`no value fits ${Code<Unfit<S> & string>}`>
+                : Checked<S>
   : unknown;
 
 type AnyMembers<M> = { [K in keyof M]-?: 0 extends 1 & M[K] ? K : never }[keyof M];
