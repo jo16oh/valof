@@ -56,26 +56,46 @@ export type Thawed<T> = T extends Primitive | undefined
         : { -readonly [K in keyof T]: Thawed<T[K]> }
       : { -readonly [K in keyof T]: Thawed<T[K]> };
 
+// An output with each `any` in it as `unknown`, which fits no payload. A schema library infers `any`
+// where a part of the schema has no type, and `any` fits every field. `unknown extends T` also
+// matches a type that TypeScript cannot find, which `0 extends 1 & T` does not.
+type Known<T> = unknown extends T
+  ? unknown
+  : T extends Primitive | AnyVal
+    ? T
+    : { [K in keyof T]: Known<T[K]> };
+
+type HoldsAny = Invalid<"the schema's output holds an `any`; give that part a type">;
+
 // Checks that the schema's input accepts the payload `P`, and that its output fits it. `W` is the
 // Val, and `K` and `V` the key and value of a record.
 //
 // A record's keys are compared by themselves. TypeScript assigns a `Record<string, V>` to a record
 // keyed by a Val, and compares no key that a pattern does not match, so an output with other keys
 // fits the payload, and a payload fits an input that takes other keys.
+//
+// The output is compared as it is declared first, and then as `Known` reads it. `Known` maps a function
+// to `{}`, which fits a field typed `{}`.
 export type Fitting<P, W, I, O, K = never, V = never> = [K] extends [never]
   ? [Thawed<P | W>] extends [I]
     ? [O] extends [P | W]
-      ? unknown
+      ? [Known<O>] extends [P | W]
+        ? unknown
+        : HoldsAny
       : Invalid<"the schema's output does not fit the payload">
     : Invalid<"the schema's input does not take the payload">
   : [Taking<I, K, V>] extends [never]
     ? Invalid<"the schema's input does not take the payload">
     : [O] extends [W]
-      ? unknown
+      ? [Known<O>] extends [W]
+        ? unknown
+        : HoldsAny
       : // Mapped, because an interface fits no index signature.
         [{ [P in keyof O]: O[P] }] extends [{ readonly [key: string]: V }]
         ? [KeysOf<O>] extends [K]
-          ? unknown
+          ? [Known<{ [P in keyof O]: O[P] }>] extends [{ readonly [key: string]: V }]
+            ? unknown
+            : HoldsAny
           : Invalid<"the schema's output has keys that do not fit the record's key type">
         : Invalid<"the schema's output does not fit the payload">;
 
