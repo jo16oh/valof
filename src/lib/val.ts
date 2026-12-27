@@ -134,12 +134,10 @@ export type CheckedRecord<R> = [R] extends [infer X]
         : HasIndexAlone<X> extends true
           ? // TypeScript has dropped the value under a key Val that holds a literal.
             unknown extends RecordKey<keyof X & string>
-            ? [Narrower<X>] extends [never]
-              ? RecordValue<X[keyof X]> extends Invalid<string>
-                ? RecordValue<X[keyof X]>
-                : // Under the keys, so the constraint compares the value, not the record, with it.
-                  { [K in keyof X]: RecordValue<X[keyof X]> }
-              : Invalid<"a record has one value type; give every index signature the same value type">
+            ? RecordValue<X[keyof X]> extends Invalid<string>
+              ? RecordValue<X[keyof X]>
+              : // Under the keys, so the constraint compares the value, not the record, with it.
+                { [K in keyof X]: RecordValue<X[keyof X]> }
             : RecordKey<keyof X & string>
           : Invalid<"a record type needs an index signature with string keys, as in `{ [key: string]: V }`; for listed keys, declare a Val">
   : never;
@@ -155,12 +153,6 @@ type HasIndexAlone<X> = [ListedKeys<X>] extends [never]
         ? true
         : false
   : false;
-
-// The index signatures of `X` whose value type lacks a value that another one takes.
-// The keys are read off the result, because `keyof X` leaves out a pattern that a wider one covers.
-type Narrower<X> = keyof {
-  [K in keyof X as [X[keyof X]] extends [X[K]] ? never : K]: 1;
-};
 
 // The keys of `X` but its index signatures. A `symbol` one stays.
 export type ListedKeys<X> = keyof {
@@ -303,8 +295,9 @@ export type Validate<T, Root extends boolean = true, Owner extends "Val" | "Payl
 
 // One verdict per kind, for a `T` whose members are all of that kind.
 type ByKind<T, Root extends boolean, Owner extends "Val" | "Payload"> = {
-  // `any` written as a type is outside the guarantees, so it has no message of its own.
-  any: Invalid<Unfillable>;
+  // Below the root, this is a field. `any` satisfies every type but `never`, so the verdict rejects
+  // it without a message. The declaration names the field, through `AnyKeys`.
+  any: Root extends true ? Invalid<"a payload cannot be `any`; write its type"> : never;
   never: T;
   unknown: Invalid<"`unknown` is not a plain value; write the type">;
   rec: OneType<T, Alone<T, keyof Rec<unknown>, "`Rec`">>;
@@ -380,8 +373,8 @@ type ValidateMixed<T, Root extends boolean> = [Root, null] extends [true, T]
   : // A Val implementing a trait extends its `Impl`, so the two together are reported as the `Impl`.
     [T] extends [AnyImpl]
     ? ByKind<T, Root, "Val">["impl"]
-    : // Known hole: a union of a plain array and an array intersected with a trait
-      // passes (notes §9).
+    : // A union of a plain array and an array intersected with a trait passes, by
+      // design (notes §9).
       [T] extends [ReadonlyArray<unknown>]
       ? ValidateArray<T>
       : [T, Extract<kindOf<T>, "primitive" | "tagged">] extends [object, never]
@@ -391,29 +384,29 @@ type ValidateMixed<T, Root extends boolean> = [Root, null] extends [true, T]
           : Invalid<Intersected>;
 
 // Arrays are replaced whole, so a union of them passes unless their elements together break
-// a rule about Vals.
+// a rule about Vals, or one is `any`.
 type ValidateArray<T> = [
-  IsUnion<T> extends true
-    ? [Extract<T, AnyVal>] extends [never]
-      ? Extract<Validate<T[number & keyof T], false>, Invalid<SharedField> | Invalid<Collision>>
-      : Invalid<SharedField>
-    : never,
+  // Read from the whole union, because `any[]` satisfies the verdict of a `string[]` beside it.
+  0 extends 1 & T[number & keyof T]
+    ? Invalid<"an element is `any`; write its type">
+    : IsUnion<T> extends true
+      ? [Extract<T, AnyVal>] extends [never]
+        ? Extract<Validate<T[number & keyof T], false>, Invalid<SharedField> | Invalid<Collision>>
+        : Invalid<SharedField>
+      : never,
 ] extends [infer M]
   ? [M] extends [never]
     ? number extends T["length" & keyof T]
       ? { [I in keyof T]: Validate<T[I], false> }
-      : // A `never` element satisfies whatever it is mapped to, so the tuple is rejected whole.
-        true extends { [I in keyof T]: [T[I]] extends [never] ? true : false }[number & keyof T]
-        ? Invalid<"no value fits a tuple element">
-        : {
-            // `Required<T>` tells an optional element from one typed `undefined`, since only the
-            // optional one loses its `undefined`. JSON writes `undefined` in an array as `null`.
-            [I in keyof T]: undefined extends Required<T>[I]
-              ? Invalid<"a tuple element cannot be undefined; use null">
-              : undefined extends T[I]
-                ? Invalid<"a tuple element cannot be optional; declare a union of tuples">
-                : Validate<T[I], false>;
-          }
+      : {
+          // `Required<T>` tells an optional element from one typed `undefined`, since only the
+          // optional one loses its `undefined`. JSON writes `undefined` in an array as `null`.
+          [I in keyof T]: undefined extends Required<T>[I]
+            ? Invalid<"a tuple element cannot be undefined; use null">
+            : undefined extends T[I]
+              ? Invalid<"a tuple element cannot be optional; declare a union of tuples">
+              : Validate<T[I], false>;
+        }
     : M
   : never;
 
@@ -572,21 +565,22 @@ type Erased<T> = [T] extends [AnyVal]
 // oxlint-disable-next-line no-unsafe-function-type
 type MethodKeys<T> = { [K in keyof T]-?: T[K] extends Function ? K : never }[keyof T];
 
-/** A required key typed `never`. An optional one is always absent, an index signature always empty. */
-export type Unfit<T> = Exclude<
-  { [K in keyof T]: string extends K ? never : [T[K]] extends [never] ? K : never }[keyof T],
-  undefined
->;
+/**
+ * The keys typed `any`. `ValidateFields` already rejects a listed one, and this lets the message name
+ * it. An index signature is rejected only through this.
+ */
+export type AnyKeys<T> = {
+  [K in keyof T]-?: 0 extends 1 & T[K] ? K : never;
+}[keyof T];
 
 /**
- * `Then`, or the message naming a field no value fits. A `never` field satisfies whatever
- * `ValidateFields` maps it to. At the root only {@link Allowed} and a variant's verdict read it.
+ * `Then`, or the message naming a field typed `any`. At the root only {@link Allowed} reads it.
  * {@link Payload} resolves to `Validate`, where reading a field resolves a {@link Rec} to the Val
  * still being declared.
  */
-type Fitting<T, Then> = [Unfit<T>] extends [never]
-  ? Then
-  : Invalid<`no value fits ${Code<Unfit<T> & string>}`>;
+type Fitting<T, Then> = [AnyKeys<T>] extends [never] ? Then : Invalid<AnyField<T>>;
+
+export type AnyField<T> = `${Code<AnyKeys<T> & string>} is \`any\`; write its type`;
 
 /**
  * The check {@link Validate} applies to each entry of an object. {@link Allowed} uses it, so the
@@ -631,7 +625,8 @@ export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [infer X]
           // constraint accepts.
           [Validate<X, true, Owner>] extends [Refused<infer M>]
           ? Refused<M>
-          : IsRecord<X> extends true
+          : // `IsRecord` is false for an index signature, whose `any` only `Fitting` reports.
+            true extends IsRecord<X> | (string extends keyof X ? true : false)
             ? Fitting<X, ValidateFields<X>>
             : // Mapping over `string & {}` checks the methods of `string` as fields.
               [X] extends [Primitive]
@@ -757,18 +752,14 @@ export type Checked<T> = [T] extends [Validate<T>] ? T : Validate<T>;
  * `T extends Validate<T>` is the natural spelling. On a type alias that is TS2313 "circular
  * constraint", hence the conditional.
  */
-// `any` and `never` satisfy every constraint and every branch below, so they are read first.
-type Verdicted<T, Tr extends AnyTrait, Fit extends boolean> = 0 extends 1 & T
-  ? Invalid<"a payload cannot be `any` or `never`">
-  : [T] extends [never]
-    ? Invalid<"a payload cannot be `any` or `never`">
-    : Checks<T, Tr, Fit>;
+// `any` satisfies every constraint and every branch below, so it is read first.
+type Verdicted<T, Tr extends AnyTrait> = 0 extends 1 & T
+  ? Invalid<"a payload cannot be `any`; write its type">
+  : Checks<T, Tr>;
 
-type Checks<T, Tr extends AnyTrait, Fit extends boolean> = [T] extends [Validate<T>]
+type Checks<T, Tr extends AnyTrait> = [T] extends [Validate<T>]
   ? Fits<T, Tr> extends true
-    ? Fit extends true
-      ? Fitting<T, true>
-      : true
+    ? true
     : Invalid<Extract<Fits<T, Tr>, string>>
   : Validate<T>;
 
@@ -811,18 +802,11 @@ type Agrees<T, Tr extends AnyTrait> =
   IsRecord<T> extends false
     ? DeepReadonly<Checked<T>> extends ShapeOf<Tr>
       ? true
-      : Unheld<Tr>
-    : [ShapeOf<Tr>] extends [never]
-      ? "the traits' shapes contradict each other; no payload holds them all"
-      : // A shape that is a primitive, even in part, has no field for a record to disagree with.
-        [ShapeOf<Tr>] extends [Primitive]
-        ? "the payload does not hold what the trait requires"
-        : Redeclared<T, Tr>;
-
-/** Read only once the payload fails, so a Val that holds its traits pays nothing for it. */
-type Unheld<Tr extends AnyTrait> = [ShapeOf<Tr>] extends [never]
-  ? "the traits' shapes contradict each other; no payload holds them all"
-  : "the payload does not hold what the trait requires";
+      : "the payload does not hold what the trait requires"
+    : // A shape that is a primitive, even in part, has no field for a record to disagree with.
+      [ShapeOf<Tr>] extends [Primitive]
+      ? "the payload does not hold what the trait requires"
+      : Redeclared<T, Tr>;
 
 /** A member name two of the traits declare. A Val registers each name once. */
 type Overlap<B> = {
@@ -831,15 +815,8 @@ type Overlap<B> = {
 
 // Reads the keys alone, because reading a field that holds a `Rec` would resolve the Val being declared.
 type Redeclared<T, Tr extends AnyTrait> = [keyof T & keyof FieldsOf<Tr>] extends [never]
-  ? [Contradicted<FieldsOf<Tr>>] extends [never]
-    ? true
-    : `no value fits every declaration of ${Code<Contradicted<FieldsOf<Tr>>>}`
+  ? true
   : `a payload cannot redeclare the trait's field ${Code<(keyof T & keyof FieldsOf<Tr>) & string>}; the trait already adds it`;
-
-/** A field that two traits declare with types no value fits together. */
-type Contradicted<S> = {
-  [K in keyof S & string]-?: [S[K]] extends [never] ? K : never;
-}[keyof S & string];
 
 // Spelled without an escaped backtick, which the declaration bundler drops the whole file over.
 // oxlint-disable-next-line typescript/no-unnecessary-template-expression -- see above
@@ -888,17 +865,14 @@ type Val<
  * {@link Val} with no constraint on the payload, for a Val the library builds from a generic
  * declaration: an Enum's variant. Its verdict still records every broken rule.
  */
-export type UncheckedVal<
-  K extends string,
-  T,
-  Tr extends AnyTrait = never,
-  Fit extends boolean = false,
-> = DeepReadonly<Grounded<Holding<T, Tr>>> &
+export type UncheckedVal<K extends string, T, Tr extends AnyTrait = never> = DeepReadonly<
+  Grounded<Holding<T, Tr>>
+> &
   Phantom<K, Holding<T, Tr>> &
   Verdict<
     IsOneLiteral<K> extends false
       ? Invalid<"a Val's brand must be one string literal">
-      : Verdicted<T, Tr, Fit>
+      : Verdicted<T, Tr>
   > &
   TraitBrand<Tr>;
 

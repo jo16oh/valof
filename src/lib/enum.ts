@@ -48,9 +48,9 @@ import {
   type Own,
   type Shown,
   type Checked,
-  type Code,
   type Fits,
-  type Unfit,
+  type AnyField,
+  type AnyKeys,
   type DeepReadonly,
   type DraftFor,
   type Invalid,
@@ -240,7 +240,7 @@ export type DeclarableShared<X> = [X] extends [infer Y]
 type Faulted<F> = [F] extends [never] ? object : Invalid<F & string>;
 
 /**
- * Where a variant's fields, with the shared ones, leave a field no value fits, or disagree with the
+ * Where a variant's fields, with the shared ones, hold a field typed `any`, or disagree with the
  * traits the variant holds.
  */
 type Disagreeing<D, X> = {
@@ -250,13 +250,13 @@ type Disagreeing<D, X> = {
   >;
 }[VariantKeys<D>];
 
-type Disagreement<T, Tr extends AnyTrait> = [Unfit<T>] extends [never]
+type Disagreement<T, Tr extends AnyTrait> = [AnyKeys<T>] extends [never]
   ? Fits<T, Tr> extends infer F
     ? F extends string
       ? F
       : never
     : never
-  : `no value fits ${Code<Unfit<T> & string>}`;
+  : AnyField<T>;
 
 /** The fields a declaration writes, without the ones its traits add. An `Impl` stays whole, so the rules reject it. */
 type Written<P> = [P] extends [AnyImpl] ? P : [P] extends [LooseTrait] ? Pick<P, keyof P> : P;
@@ -307,8 +307,7 @@ type Enum<
       FieldsIn<Unshared<Built<D>[N], SharedKeys<SharedArg<X>>>> & SharedIn<SharedArg<X>>,
       KeysOf<FieldsOf<Joined<TraitsIn<SharedArg<X>>, TraitsIn<Built<D>[N]>>>>
     > & { [P in Literal<TagIn<SharedArg<X>>>]: N },
-    Joined<TraitsIn<SharedArg<X>>, TraitsIn<Built<D>[N]>>,
-    true
+    Joined<TraitsIn<SharedArg<X>>, TraitsIn<Built<D>[N]>>
   >;
   // Outside the indexed access, so the intersection is the alias's own. One variant indexes out a
   // member type, which has no alias, and a consumer's `.d.ts` would expand it onto the private
@@ -368,8 +367,7 @@ export type VariantOf<E extends AnyEnum, N extends keyof VariantsOf<E>> = Unchec
     VariantsOf<E>[N] & SharedOf<E>,
     KeysOf<FieldsOf<Joined<DeclaredTraits<E>, OwnTraits<E, N>>>>
   > & { [P in TagOf<E>]: N & string },
-  Joined<DeclaredTraits<E>, OwnTraits<E, N>>,
-  true
+  Joined<DeclaredTraits<E>, OwnTraits<E, N>>
 > &
   EnumPhantom<
     NameOf<E>,
