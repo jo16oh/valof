@@ -39,6 +39,15 @@ The payload must fit the schema's input as it is, because `seal` passes it to th
 - `schema(…)` is called inside `.use(…)`. Stored in a variable first, it has no builder to infer `S` from, and `.use` rejects it
 - A union of schemas whose inputs differ is accepted where one of them takes the payload. Where a schema that does not take the payload runs, the seal can return issues
 - A schema that declares no types is rejected, because its output is `unknown`
+- **An output that holds an `any` is rejected, at any depth, 2026-12-27 (user).** Before, a payload with `n: number` took a schema whose output types `n` as `any`, and `fromRaw` then returned a Val whose `n` could hold a string.
+  `Known` reads each `any` in the output as `unknown`, which fits no payload. The message is "the schema's output holds an `any`; give that part a type"
+  - An `any` in the schema's input is accepted, because the schema checks the input at run time
+  - `Known` keeps a Val as it is
+  - `Fitting` compares the output as declared first, and then `Known` of it. Comparing `Known` alone accepted a function for a field typed `{}`, and gave the message about `any` to a record's output that held none
+  - **A type that TypeScript cannot find is rejected too,** as in a dependency's `.d.ts` whose error `skipLibCheck` hides
+  - **A plugin generic over `S` can no longer pass a schema whose output is `S["val"]`,** because `Known<S["val"]>` stays unresolved. One whose output is `S["payload"]` was rejected already
+  - **Still accepted:** an `any` at a listed key beside an index signature, as `{ [key: string]: number; a: any }` on a `Val.Record`, one in an object type intersected with a Val, and `string[] & any[]`
+  - Cost: plugin 68,541 → 68,677 instantiations, `index.d.ts` 153.94 → 154.31 kB
 - A record keyed by a Val takes a schema whose output is keyed by that Val, such as `Record<Email, number>`, or is the record itself
 - A record keyed by a pattern takes a schema whose output has only keys that match the pattern. The schema's input can be a `Record<string, number>`
 - **A record's keys and values are compared, not its payload, 2026-12-25.** TypeScript assigns a `Record<string, number>` to a payload keyed by `Email`, and `{ z: string }` to one keyed by a pattern. With the payload compared, `schema` accepted both, and `fromRaw` branded keys that no seal checked. An output that is the record itself passes

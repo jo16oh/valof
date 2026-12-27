@@ -1202,8 +1202,7 @@
   - **Cost.** core 14,332 → 14,204, trait 28,386 → 27,914, enum 65,514 → 64,431, plugin 69,266 → 68,991 instantiations, `index.d.ts` 155.42 → 153.29 kB
 
 - [ ] **An `any` that still passes (2026-12-27, a type hunt).**
-  - **A schema's output with an `any`.** Where a Val's field `n` is a `number` and the schema's output types it `any`, `.use(schema(s))` accepts the schema, and `fromRaw` returns a Val whose `n` can hold a string.
-    `Fitting` in `schema.ts` tests only whether the output is assignable
+  - **A schema's output, in three forms** (§22 "The checks on the schema's types")
   - **A union of arrays of objects,** as `{ b: any }[] | { b: string }[]`
   - **An element whose type TypeScript cannot find,** where `skipLibCheck` hides the error in a dependency's `.d.ts`
 
