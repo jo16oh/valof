@@ -2088,6 +2088,15 @@ describe("the companion's options", () => {
     expectTypeOf(Part).not.toHaveProperty("label");
     expectTypeOf(Plugged).not.toHaveProperty("label");
     expect([Part.tagged(a), Part.A.label(a)]).toEqual(["#A", "i"]);
+
+    const traitOnly = Enum.companion<Part>()
+      .option<Private<"label">>()
+      .A.implTrait(Named, () => ({ label: (v) => v.id }));
+    // @ts-expect-error `A.label` is a trait member and cannot be hidden
+    traitOnly.build();
+    expectTypeOf(traitOnly.build).toEqualTypeOf<
+      Invalid<'no step registers the member "label" that `Private` hides'>
+    >();
   });
 
   test("a member that a later step registers can be private, on the enum or on a variant", () => {
@@ -2108,11 +2117,22 @@ describe("the companion's options", () => {
     expect([Order.Pending.shouted(pending), Order.quoted(pending)]).toEqual(["N!", '"n"']);
   });
 
-  test("`build` rejects a private name that the enum, or the variant, did not register", () => {
-    // `Pending` registered it, not the enum.
-    const onEnum = Enum.companion<Order>()
+  test("the enum's `Private` hides a member on every variant that registers it", () => {
+    const Order = Enum.companion<Order>()
       .option<Private<"noted">>()
-      .Pending.impl(() => ({ noted: (o) => o.note }));
+      .Pending.impl(() => ({ noted: (o) => o.note }))
+      .Pending.impl(({ noted }) => ({ shouted: (o) => noted(o).toUpperCase() }))
+      .Shipped.impl(() => ({ noted: (o) => o.note }))
+      .build();
+    const pending = Order.Pending.create({ id: "o", note: "n" });
+
+    expectTypeOf(Order.Pending).not.toHaveProperty("noted");
+    expectTypeOf(Order.Shipped).not.toHaveProperty("noted");
+    expect(Order.Pending.shouted(pending)).toBe("N");
+  });
+
+  test("`build` rejects a private name that neither the enum nor its variants registered", () => {
+    const onEnum = Enum.companion<Order>().option<Private<"noted">>();
     const onShipped = Enum.companion<Order>()
       .Pending.impl(() => ({ noted: (o) => o.note }))
       .Shipped.option<Private<"noted">>();
@@ -2121,7 +2141,7 @@ describe("the companion's options", () => {
       .Shipped.option<Private<"noted">>()
       .impl(() => ({ noted: (o) => o.note }));
 
-    // @ts-expect-error the enum has no `noted`
+    // @ts-expect-error neither the enum nor any variant has `noted`
     onEnum.build();
     // @ts-expect-error nor has `Shipped`
     onShipped.build();

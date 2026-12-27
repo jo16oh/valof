@@ -3291,6 +3291,30 @@ describe("building", () => {
       type Greet = ((v: User) => string) extends CompanionMembers<User>["greet"] ? "greet" : never;
       expectTypeOf<Greet>().toEqualTypeOf<"greet">();
     });
+
+    test("preserves own properties attached to a member function", () => {
+      const User = Val.companion<User>()
+        .impl(() => ({
+          greet: Object.assign((self: User) => self.name, {
+            loud: (self: User) => self.name.toUpperCase(),
+          }),
+          tag: Object.assign((self: User, prefix: string) => `${prefix}:${self.name}`, {
+            raw: (self: User, prefix: string) => `${prefix}=${self.name}`,
+          }),
+        }))
+        .build();
+      const user = User.seal({ id: "1", name: "ada", nickname: undefined });
+
+      expect(User.greet(user)).toBe("ada");
+      expect(User.greet.loud(user)).toBe("ADA");
+      expect([User.tag(user, "u"), User.tag("u")(user), User.tag.raw(user, "u")]).toEqual([
+        "u:ada",
+        "u:ada",
+        "u=ada",
+      ]);
+      expectTypeOf(User.greet.loud).toEqualTypeOf<(self: User) => string>();
+      expectTypeOf(User.tag.raw).toEqualTypeOf<(self: User, prefix: string) => string>();
+    });
   });
 
   describe("implAssoc", () => {
@@ -3376,6 +3400,31 @@ describe("building", () => {
         .build();
       expectTypeOf(Money.zero).toEqualTypeOf<() => Money>();
       expect(Money.zero()).toEqual({ cents: 0 });
+    });
+
+    test("preserves own properties attached to a member function", () => {
+      const Money = Val.companion<Money>()
+        .implAssoc(({ seal }) => ({
+          fromCents: Object.assign((cents: number) => seal({ cents }), {
+            nocopy: (cents: number) => seal.nocopy({ cents }),
+          }),
+          scaled: Object.assign(
+            (cents: number, factor: number) => seal({ cents: cents * factor }),
+            {
+              nocopy: (cents: number, factor: number) => seal.nocopy({ cents: cents * factor }),
+            },
+          ),
+        }))
+        .build();
+
+      expect([Money.fromCents(5), Money.fromCents.nocopy(5)]).toEqual([{ cents: 5 }, { cents: 5 }]);
+      expect([Money.scaled(5, 2), Money.scaled(2)(5), Money.scaled.nocopy(5, 2)]).toEqual([
+        { cents: 10 },
+        { cents: 10 },
+        { cents: 10 },
+      ]);
+      expectTypeOf(Money.fromCents.nocopy).toEqualTypeOf<(cents: number) => Money>();
+      expectTypeOf(Money.scaled.nocopy).toEqualTypeOf<(cents: number, factor: number) => Money>();
     });
 
     // A value would be made when the companion is built, before what the file declares after it.

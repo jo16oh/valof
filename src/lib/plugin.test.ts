@@ -516,24 +516,36 @@ describe("a plugin's `option`", () => {
     });
   });
 
-  test("`use` rejects a private name that the plugin does not register", () => {
+  test("a plugin hides a member that the chain or another plugin registers, and `build` rejects an unregistered name", () => {
     const hides = CompanionPlugin.create()((b) => b.option<Private<"greet">>());
     const greets = () => ({ greet: () => "hi" });
 
-    // @ts-expect-error nothing registers it
-    Val.companion<User>().use(hides);
-    // @ts-expect-error the chain registers it, not the plugin
-    Val.companion<User>().implAssoc(greets).use(hides);
-    const record = Val.Record.companion<Scores>().implAssoc(greets);
-    // @ts-expect-error the same on a record
-    record.use((b) => b.option<Private<"greet">>());
-    const whole = Enum.companion<Shape>().implAssoc(greets);
-    // @ts-expect-error on an enum
-    whole.use((b) => b.option<Private<"greet">>());
-    // @ts-expect-error on a variant
-    Enum.companion<Shape>().Circle.implAssoc(greets).Circle.use(hides);
-    // @ts-expect-error and on a plugin
-    CompanionPlugin.create()((b) => b.implAssoc(greets).use((c) => c.option<Private<"greet">>()));
+    const FromVal = Val.companion<User>().implAssoc(greets).use(hides).build();
+    const FromRecord = Val.Record.companion<Scores>()
+      .implAssoc(greets)
+      .use((b) => b.option<Private<"greet">>())
+      .build();
+    const FromEnum = Enum.companion<Shape>()
+      .implAssoc(greets)
+      .use((b) => b.option<Private<"greet">>())
+      .build();
+    const FromVariant = Enum.companion<Shape>().Circle.implAssoc(greets).Circle.use(hides).build();
+    const Nested = Val.companion<User>()
+      .use((b) => b.implAssoc(greets).use((c) => c.option<Private<"greet">>()))
+      .build();
+
+    expectTypeOf(FromVal).not.toHaveProperty("greet");
+    expectTypeOf(FromRecord).not.toHaveProperty("greet");
+    expectTypeOf(FromEnum).not.toHaveProperty("greet");
+    expectTypeOf(FromVariant.Circle).not.toHaveProperty("greet");
+    expectTypeOf(Nested).not.toHaveProperty("greet");
+
+    const missing = Val.companion<User>().use(hides);
+    // @ts-expect-error nothing registers `greet`
+    missing.build();
+    expectTypeOf(missing.build).toEqualTypeOf<
+      Invalid<'no step registers the member "greet" that `Private` hides'>
+    >();
   });
 
   test("`use` rejects an option the type does not take", () => {
@@ -541,6 +553,8 @@ describe("a plugin's `option`", () => {
     const byId = CompanionPlugin.create()((b) => b.option<Unpatchable<"id">>());
     // @ts-expect-error a `Tag` has no `id`
     Val.companion<Tag>().use(byId);
+    // @ts-expect-error a record has no `patch`
+    Val.Record.companion<Scores>().use(byId);
     // @ts-expect-error nor does any variant
     Enum.companion<Shape>().use((b) => b.option<Unpatchable<"id">>());
 
