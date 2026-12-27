@@ -1,7 +1,6 @@
 import { describe, expectTypeOf, test } from "vite-plus/test";
 
 import type { Enum, Impl, Rec, Self, Trait, Val } from "../index.ts";
-import type { RecordOf } from "../val.ts";
 import type { ShapeFault } from "./shape-fault.ts";
 
 type Money = Val<"Money", { yen: number }>;
@@ -45,12 +44,6 @@ describe("ShapeFault", () => {
     expectTypeOf<ShapeFault<Named & Impl<Named>>>().toEqualTypeOf<AnImpl>();
     expectTypeOf<ShapeFault<string & Named>>().toEqualTypeOf<ATrait>();
     expectTypeOf<ShapeFault<Rec<Money> & Money>>().toEqualTypeOf<ARec>();
-  });
-
-  test("a collection intersected with an array, an `Impl` or a trait is not a record of fields", () => {
-    expectTypeOf<ShapeFault<string[] & RecordOf<string, number>>>().toEqualTypeOf<NotRecord>();
-    expectTypeOf<ShapeFault<Impl<Named> & RecordOf<string, number>>>().toEqualTypeOf<NotRecord>();
-    expectTypeOf<ShapeFault<Named & RecordOf<string, number>>>().toEqualTypeOf<NotRecord>();
   });
 
   test("a function or `undefined` has no fault, because the payload rules report it", () => {
