@@ -1,10 +1,11 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Scan } from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
 /** A `Val.of(…)` that names no type, and takes one from whatever it is assigned to. */
 export type InferredValOf = Val<"InferredValOf", Record<never, never>, Rule>;
 export const InferredValOf = Val.companion<InferredValOf>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-inferred-val-of"),
     description: "a `Val.of` that names no type, taking one from its target",

@@ -1,4 +1,4 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { SymbolRef } from "../scan/bindings.ts";
 import { Exports, type Scan } from "../scan/index.ts";
 import { Finding, Kind, Rule } from "./rule.ts";
@@ -9,6 +9,7 @@ import { Finding, Kind, Rule } from "./rule.ts";
  */
 export type DetachedVariant = Val<"DetachedVariant", Record<never, never>, Rule>;
 export const DetachedVariant = Val.companion<DetachedVariant>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-detached-variant"),
     description: "a variant bound to a local name without the name of its enum",

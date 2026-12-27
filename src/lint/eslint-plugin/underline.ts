@@ -1,4 +1,4 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Finding } from "../rules/index.ts";
 
 /** A word, for the squiggle to cover. Runs of these are what a finding points at. */
@@ -11,6 +11,7 @@ const WORD = /^[\p{L}\p{N}_$]+/u;
  */
 export type Underline = Val<"Underline", { start: Point; end: Point }>;
 export const Underline = Val.companion<Underline>()
+  .option<Private<"seal">>()
   .implAssoc(({ seal }) => ({
     /** Columns count from 1 in a finding, as an editor shows them, and from 0 in a report. */
     fromFinding: ({ at: { line, column } }: Finding, text: string): Underline => {

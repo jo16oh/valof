@@ -1,10 +1,11 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Scan } from "../scan/index.ts";
 import { Finding, Kind, Rule } from "./rule.ts";
 
 /** A step function that declares something beside the members, which every member shares unseen. */
 export type HiddenSharedStateInImpl = Val<"HiddenSharedStateInImpl", Record<never, never>, Rule>;
 export const HiddenSharedStateInImpl = Val.companion<HiddenSharedStateInImpl>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-hidden-shared-state-in-impl"),
     description: "state declared in a function passed to `.impl`, `.implTrait` or `.implAssoc`",

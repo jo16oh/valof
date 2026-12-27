@@ -1,10 +1,11 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import { Exports, type CompanionSite, type Scan } from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
 /** A `Val.of<X>(…)` for a type that has a companion of its own. */
 export type BypassedCompanion = Val<"BypassedCompanion", Record<never, never>, Rule>;
 export const BypassedCompanion = Val.companion<BypassedCompanion>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-bypassed-companion"),
     description: "a `Val.of` for a type whose companion is how it is built",

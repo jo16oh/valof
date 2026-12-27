@@ -4,7 +4,7 @@ import { styleText, type InspectColor } from "node:util";
 
 import { Result as R } from "@praha/byethrow";
 
-import { Val } from "../lib/index.ts";
+import { Val, type Private } from "../lib/index.ts";
 import { Arguments } from "./cli/arguments.ts";
 import { NoFilesMatchedError, type UsageError } from "./cli/errors.ts";
 import { RULES, type Finding } from "./rules/index.ts";
@@ -24,16 +24,8 @@ async function main(): Promise<void> {
 
 type Files = Val<"Files", { scanned: FilePath[]; targets: FilePath[]; reported: FilePath[] }>;
 const Files = Val.companion<Files>()
+  .option<Private<"seal" | "fromPaths">>()
   .implAssoc(({ seal }) => ({
-    /** Expands the globs the arguments name, and makes the files of {@link Files.fromPaths}. */
-    glob: ({ projects, targets, excluded }: Arguments): R.Result<Files, NoFilesMatchedError> =>
-      Files.fromPaths(
-        (projects.length > 0 ? projects : [Path.seal("src/**/*.ts")]).flatMap((path) =>
-          Path.expand(path),
-        ),
-        targets.length > 0 ? targets.flatMap((path) => Path.expand(path)) : null,
-        excluded.flatMap((path) => Path.expand(path)),
-      ),
     /**
      * The files read and the files reported on, with every exclusion applied to both. `targets` is
      * `null` when the arguments name none, and then every file read is reported on.
@@ -59,6 +51,17 @@ const Files = Val.companion<Files>()
         ? R.fail(new NoFilesMatchedError())
         : R.succeed(seal({ scanned, targets: targeted, reported }));
     },
+  }))
+  .implAssoc(({ fromPaths }) => ({
+    /** Expands the globs the arguments name, and filters exclusions. */
+    glob: ({ projects, targets, excluded }: Arguments): R.Result<Files, NoFilesMatchedError> =>
+      fromPaths(
+        (projects.length > 0 ? projects : [Path.seal("src/**/*.ts")]).flatMap((path) =>
+          Path.expand(path),
+        ),
+        targets.length > 0 ? targets.flatMap((path) => Path.expand(path)) : null,
+        excluded.flatMap((path) => Path.expand(path)),
+      ),
   }))
   .build();
 

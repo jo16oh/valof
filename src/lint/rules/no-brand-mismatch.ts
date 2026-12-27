@@ -1,4 +1,4 @@
-import { Val } from "../../lib/index.ts";
+import { Val, type Private } from "../../lib/index.ts";
 import type { Scan } from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
@@ -9,6 +9,7 @@ import { Kind, Finding, Rule } from "./rule.ts";
  */
 export type BrandMismatch = Val<"BrandMismatch", Record<never, never>, Rule>;
 export const BrandMismatch = Val.companion<BrandMismatch>()
+  .option<Private<"seal">>()
   .implCreate(() => ({
     kind: Kind.seal("no-brand-mismatch"),
     description: "a brand whose last segment is not the name of the type it brands",
