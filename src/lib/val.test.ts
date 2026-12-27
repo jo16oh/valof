@@ -468,12 +468,6 @@ describe("Val", () => {
       expectTypeOf<Fields<ArticleId | { a: string }>>().toEqualTypeOf<Shared>();
     });
 
-    test("a tuple element no value fits is rejected", () => {
-      // @ts-expect-error no value fits a tuple element
-      type Clash = Val<"Clash", { pair: [string & number, string] }>;
-      expectTypeOf<Clash>().not.toBeNever();
-    });
-
     test("a mixed field is rejected at the root, beside a symbol, or in an object union", () => {
       // @ts-expect-error not a plain value
       type Root = Val<"Root", string | string[]>;
@@ -540,12 +534,11 @@ describe("Val", () => {
       expectTypeOf<Named<"Name">>().not.toBeNever();
     });
 
-    // `any` and `never` satisfy every constraint, so the verdict alone reports them.
-    test("cannot be `any` or `never`", () => {
-      type Fault = Invalid<"a payload cannot be `any` or `never`">;
+    // `any` satisfies every constraint, so the verdict alone reports it.
+    test("cannot be `any`", () => {
+      type Fault = Invalid<"a payload cannot be `any`; write its type">;
       // oxlint-disable-next-line no-explicit-any -- the case under test
       expectTypeOf<VerdictOf<Val<"Loose", any>>>().toEqualTypeOf<Fault>();
-      expectTypeOf<VerdictOf<Val<"Nothing", never>>>().toEqualTypeOf<Fault>();
     });
 
     test("`unknown` is not a plain value", () => {
@@ -1109,17 +1102,56 @@ describe("Val", () => {
       expectTypeOf<Org>().toExtend<AnyVal>();
     });
 
-    test("a field no value fits is rejected", () => {
+    // The types a schema or a function's return infers can hold `any` where nobody wrote one.
+    test("a field typed `any` is rejected, at any depth", () => {
+      const parsed = (text: string) => ({ id: text, meta: JSON.parse(text) });
+      // @ts-expect-error `meta` is `any`
+      type Inferred = Val<"Inferred", ReturnType<typeof parsed>>;
+      expectTypeOf<Inferred>().not.toExtend<AnyVal>();
+
+      /* oxlint-disable no-explicit-any -- the case under test */
+      type Message<T> = Allowed<T, "Val">;
+      type Fault = Invalid<"`a` is `any`; write its type">;
+      expectTypeOf<Message<{ a: any; b: string }>>().toEqualTypeOf<Fault>();
+      expectTypeOf<Message<{ m: { a: any } }>>().toEqualTypeOf<{ m: Fault }>();
+      // @ts-expect-error `a` is `any`
+      type Rows = Val.Record<"AnyRows", { [k: string]: { a: any } }>;
+      expectTypeOf<Rows>().not.toBeNever();
+      // @ts-expect-error a payload cannot be `any`
+      type Root = Val<"Root", Payload<any>>;
+      expectTypeOf<Root>().not.toExtend<AnyVal>();
+      /* oxlint-enable no-explicit-any */
+    });
+
+    test("an element or an entry typed `any` is rejected", () => {
+      /* oxlint-disable no-explicit-any -- the case under test */
+      // @ts-expect-error an element is `any`
+      type Listed = Val<"Listed", { a: any[] }>;
+      // @ts-expect-error an element is `any`
+      type Paired = Val<"Paired", { a: [any, string] }>;
+      // @ts-expect-error an element is `any`
+      type Whole = Val<"Whole", any[]>;
+      // Each array is checked beside the other, which accepts `any`.
+      type Fault = Invalid<"an element is `any`; write its type">;
+      expectTypeOf<Allowed<{ a: any[] | string[] }, "Val">>().toEqualTypeOf<{ a: Fault }>();
+      expectTypeOf<Allowed<{ a: string[] | [any] }, "Val">>().toEqualTypeOf<{ a: Fault }>();
+      // @ts-expect-error the values are `any`
+      type Indexed = Val<"Indexed", { a: Record<string, any> }>;
+      // @ts-expect-error the values are `any`
+      type Keyed = Val<"Keyed", { [k: string]: any }>;
+      // @ts-expect-error `b` of an element is `any`
+      type Rows = Val<"Rows", { a: { b: any }[] }>;
+      /* oxlint-enable no-explicit-any */
+      expectTypeOf<Listed>().not.toExtend<AnyVal>();
+      expectTypeOf<Paired>().not.toExtend<AnyVal>();
+      expectTypeOf<Whole>().not.toExtend<AnyVal>();
+      expectTypeOf<Indexed>().not.toExtend<AnyVal>();
+      expectTypeOf<Rows>().not.toExtend<AnyVal>();
+      expectTypeOf<Keyed>().not.toBeNever();
+    });
+
+    test("a Val intersected with a primitive it does not hold is rejected", () => {
       type U = Val<"U", { u: number }>;
-      type W = Val<"W", { w: number }>;
-      // @ts-expect-error no value fits `a`
-      type Never = Val<"Never", { a: never }>;
-      // @ts-expect-error no value fits `a`
-      type Clash = Val<"Clash", { a: string } & { a: number }>;
-      // @ts-expect-error no value fits `a`
-      type Both = Val<"Both", { a: U & W }>;
-      // @ts-expect-error no value fits `b`
-      type Deep = Val<"Deep", { m: { b: never } }>;
       // @ts-expect-error no value fits a Val holding an object intersected with a primitive
       type Hollow = Val<"Hollow", { a: U & number }>;
       expectTypeOf<VerdictOf<Hollow>>().toEqualTypeOf<{
@@ -1127,13 +1159,7 @@ describe("Val", () => {
       }>();
       // @ts-expect-error same, intersected in the object that holds it
       type Merged = Val<"Merged", { m: { a: U } & { a: number } }>;
-      // Reported at the type argument alone, so the constraint is read rather than the verdict.
-      type Message<T> = Allowed<T, "Val">;
-      expectTypeOf<Message<{ a: never } | { a: string & number }>>().toEqualTypeOf<
-        Invalid<"no value fits `a`">
-      >();
-      expectTypeOf<Never | Clash | Both | Hollow | Merged>().not.toBeNever();
-      expectTypeOf<VerdictOf<Deep>>().toEqualTypeOf<{ m: Invalid<"no value fits `b`"> }>();
+      expectTypeOf<Merged>().not.toBeNever();
     });
 
     test("a field named like the rejection marker is plain data", () => {
@@ -2580,8 +2606,6 @@ describe("Val.Record", () => {
     type Beside = Val.Record<"Beside", { id: number; [key: string]: number }>;
     // @ts-expect-error nor beside a pattern that matches it
     type Matched = Val.Record<"Matched", { "x-a": number; [key: `x-${string}`]: number }>;
-    // @ts-expect-error a `string` index would drop the pattern's narrower value
-    type Narrowed = Val.Record<"Narrowed", { [key: string]: number; [key: `x-${string}`]: 1 }>;
     // @ts-expect-error or a listed numeric key
     type Indexed = Val.Record<"Indexed", { 1: number; [key: string]: number }>;
     // @ts-expect-error a symbol index would widen the value
@@ -2592,14 +2616,6 @@ describe("Val.Record", () => {
     type Either = Val.Record<"Either", Record<string, number> | Record<string, string>>;
     // @ts-expect-error a record's keys are strings
     type Numbered = Val.Record<"Numbered", Record<number, number>>;
-    type Prefixes = { [key: `x-${string}`]: number; [key: `y-${string}`]: string };
-    // @ts-expect-error a record has one value type, so either prefix could hold either value
-    type Split = Val.Record<"Split", Prefixes>;
-    // @ts-expect-error a `string` index would drop the numeric keys' narrower value
-    type Counted = Val.Record<"Counted", { [key: string]: number; [key: number]: 1 }>;
-    type Within = { [key: `x-${string}`]: number; [key: `x-a${string}`]: 1 };
-    // @ts-expect-error nor may a pattern hold a narrower value than one that covers it
-    type Nested = Val.Record<"Nested", Within>;
     // @ts-expect-error an array is no record
     type Listed = Val.Record<"Listed", number[]>;
     // @ts-expect-error a primitive is no record
@@ -2619,10 +2635,6 @@ describe("Val.Record", () => {
         Empty,
         Beside,
         Matched,
-        Narrowed,
-        Split,
-        Counted,
-        Nested,
         Indexed,
         Symbols,
         Either,
@@ -2634,14 +2646,16 @@ describe("Val.Record", () => {
     >().not.toBeNever();
   });
 
-  test("names the fault where the keys are listed, or the value types differ", () => {
+  test("names the fault where the keys are listed", () => {
     expectTypeOf<CheckedRecord<{ s: number; l: number }>>().toEqualTypeOf<
       Invalid<"a record type needs an index signature with string keys, as in `{ [key: string]: V }`; for listed keys, declare a Val">
     >();
+  });
+
+  test("index signatures of different value types are read as one, the union of theirs", () => {
     type Prefixes = { [key: `x-${string}`]: number; [key: `y-${string}`]: string };
-    expectTypeOf<CheckedRecord<Prefixes>>().toEqualTypeOf<
-      Invalid<"a record has one value type; give every index signature the same value type">
-    >();
+    type Split = Val.Record<"Split", Prefixes>;
+    expectTypeOf<Split[`x-${string}`]>().toEqualTypeOf<number | string | undefined>();
   });
 
   test("checks a value that is an object against its own fields", () => {
@@ -5325,15 +5339,6 @@ describe("building", () => {
           .build();
         const p = Val.of<Parcel>({ id: "p", name: "box" });
         expect([Parcel.greet(p), Parcel.kilos(p)]).toEqual(["Hi, box", 0]);
-      });
-
-      test("unless no payload satisfies both", () => {
-        type Sized = Trait<"Sized", { name: number }, { half: (self: Self) => number }>;
-        // @ts-expect-error no value fits every declaration of `name`
-        type Both = Val<"Both", { id: string }, Greetable & Sized>;
-        expectTypeOf<VerdictOf<Both>>().toEqualTypeOf<
-          Invalid<"no value fits every declaration of `name`">
-        >();
       });
     });
 

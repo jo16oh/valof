@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
-import type { AnyEnum, DeclarableShared, DeclarableVariants } from "./enum.ts";
+import type { AnyEnum, DeclarableVariants } from "./enum.ts";
 import {
   Enum,
   Trait,
@@ -401,10 +401,10 @@ describe("Trait", () => {
       >();
     });
 
-    test("leaves no field without a value", () => {
-      // @ts-expect-error no value fits `x`
-      type Clash = Trait<"Clash", { x: string & number }>;
-      expectTypeOf<Clash>().not.toBeNever();
+    test("has no field typed `any`", () => {
+      type Fault = Invalid<"`x` is `any`; write its type">;
+      // oxlint-disable-next-line no-explicit-any -- the case under test
+      expectTypeOf<DeclarableShape<{ x: any }>>().toEqualTypeOf<Fault>();
     });
 
     test("cannot be `unknown`", () => {
@@ -723,13 +723,6 @@ describe("dyn", () => {
     expect(boxed.hasOwnProperty("value")).toBe(false);
   });
 
-  test("a box's traits cannot disagree on a member's signature", () => {
-    type Loud = Trait<"Loud", { name: string }, { greet: (self: Self) => number }>;
-    // @ts-expect-error `greet` would need to return a string and a number
-    type Clash = Dyn<Greetable & Loud>;
-    expectTypeOf<Clash>().not.toBeNever();
-  });
-
   test("passes as a function, with the trait named", () => {
     const boxes = [USER].map(User.dyn<Greetable>);
     expectTypeOf(boxes).toEqualTypeOf<Dyn<Greetable>[]>();
@@ -806,11 +799,10 @@ describe("dyn", () => {
   });
 
   describe("the members", () => {
-    test("cannot be `any` or `never`", () => {
-      type Fault = Invalid<"a trait's members cannot be `any` or `never`; write them">;
+    test("cannot be `any`", () => {
+      type Fault = Invalid<"a trait's members cannot be `any`; write them">;
       // oxlint-disable-next-line no-explicit-any -- the case under test
       expectTypeOf<VerdictOf<Trait<"Loose", { x: string }, any>>>().toEqualTypeOf<Fault>();
-      expectTypeOf<VerdictOf<Trait<"Empty", { x: string }, never>>>().toEqualTypeOf<Fault>();
     });
 
     // `any` satisfies the members' constraint, so the verdict alone reports it.
@@ -913,6 +905,15 @@ describe("dyn", () => {
       type Fault = Invalid<"the payload does not hold what the trait requires">;
       type Variants = { A: { length: number }; B: { b: number } };
       expectTypeOf<DeclarableVariants<Variants, Wire>>().toExtend<Fault>();
+    });
+
+    test("an enum's field typed `any` is named, in a variant and in the shared fields", () => {
+      /* oxlint-disable no-explicit-any -- the case under test */
+      type Own = DeclarableVariants<{ A: { a: any }; B: { n: number } }, Record<never, never>>;
+      expectTypeOf<Own>().toExtend<Invalid<"`a` is `any`; write its type">>();
+      type Shared = DeclarableVariants<{ A: { a: 1 }; B: { n: number } }, { s: any }>;
+      expectTypeOf<Shared>().toExtend<Invalid<"`s` is `any`; write its type">>();
+      /* oxlint-enable no-explicit-any */
     });
   });
 });
@@ -1106,33 +1107,6 @@ describe("nesting", () => {
     expectTypeOf<ValVerdictOf<Card>>().toEqualTypeOf<
       Invalid<"a payload cannot declare a trait; pass it as Val's third type argument">
     >();
-  });
-
-  test("traits whose shapes contradict each other are rejected, naming the contradiction", () => {
-    type Ex = Trait<"Ex", { t: "x" }>;
-    type Why = Trait<"Why", { t: "y" }>;
-    type Str = Trait<"Str", string>;
-    type Num = Trait<"Num", number>;
-    type Fault = Invalid<"the traits' shapes contradict each other; no payload holds them all">;
-    // @ts-expect-error the traits' shapes contradict each other
-    type Fields = Val<"Fields", { a: string }, Ex & Why>;
-    expectTypeOf<ValVerdictOf<Fields>>().toEqualTypeOf<Fault>();
-    // @ts-expect-error the traits' shapes contradict each other
-    type Prim = Val<"Prim", string, Str & Num>;
-    expectTypeOf<ValVerdictOf<Prim>>().toEqualTypeOf<Fault>();
-    // Literal shapes intersect the traits' declarations themselves to `never`.
-    type LitX = Trait<"LitX", "x">;
-    type LitY = Trait<"LitY", "y">;
-    // @ts-expect-error the traits' shapes contradict each other
-    type Lit = Val<"Lit", "x", LitX & LitY>;
-    expectTypeOf<ValVerdictOf<Lit>>().toEqualTypeOf<Fault>();
-    // Contradicting traits that a variant declares, not the enum.
-    type Own = { A: { a: number } & Ex & Why; B: { b: number } };
-    expectTypeOf<DeclarableVariants<Own, Record<never, never>>>().toExtend<Fault>();
-    // @ts-expect-error the traits' shapes contradict each other
-    type Variants = Enum<"Variants", { A: { a: number }; B: { b: number } }, Ex & Why>;
-    expectTypeOf<DeclarableShared<Ex & Why>>().toEqualTypeOf<Fault>();
-    expectTypeOf<Variants>().not.toExtend<AnyEnum>();
   });
 
   test("a field cannot be typed with the trait itself", () => {

@@ -7,10 +7,6 @@ type Money = Val<"Money", { yen: number }>;
 type UserId = Val<"UserId", string>;
 type Named = Trait<"Named", { name: string }, { greet: (self: Self) => string }>;
 type Text = Trait<"Text", string>;
-type AtX = Trait<"AtX", { at: "x" }>;
-type AtY = Trait<"AtY", { at: "y" }>;
-
-type Contradiction = "the traits' shapes contradict each other; no payload holds them all";
 
 /** What `VariantFault` gives for one variant, in an enum whose third type argument is empty. */
 type FaultOf<P> = VariantFault<{ A: P }, never, "_tag", never>;
@@ -77,10 +73,6 @@ describe("VariantFault", () => {
   test("an `Impl` or a function has no fault, because the payload rules report it", () => {
     expectTypeOf<FaultOf<Impl<Text>>>().toBeNever();
     expectTypeOf<FaultOf<() => void>>().toBeNever();
-  });
-
-  test("traits whose shapes contradict each other are reported before a fault in the payload's fields", () => {
-    expectTypeOf<FaultOf<{ _tag: 1 } & AtX & AtY>>().toEqualTypeOf<Contradiction>();
   });
 
   test("a payload cannot hold the tag, a shared field or the enum's trait", () => {
@@ -152,12 +144,6 @@ describe("SharedFault", () => {
   test("a trait intersected with a primitive or an array is not a record of fields", () => {
     expectTypeOf<SharedFaultOf<string & Named>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<SharedFaultOf<string[] & Named>>().toEqualTypeOf<NotRecord>();
-  });
-
-  test("traits whose shapes contradict each other are reported alone", () => {
-    expectTypeOf<
-      SharedFault<{ _tag: 1 } & AtX & AtY, { _tag: 1 }, AtX & AtY, "_tag">
-    >().toEqualTypeOf<Contradiction>();
   });
 
   test("the keys cannot be any string, the tag or a field of the enum's trait", () => {

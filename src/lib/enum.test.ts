@@ -1461,12 +1461,15 @@ describe("a broken declaration", () => {
     expectTypeOf<NameOf<Open & AnyEnum>>().toEqualTypeOf<Fault & string>();
   });
 
-  test("a variant field no value fits is rejected at the declaration", () => {
-    // @ts-expect-error no value fits `a`
-    type Own = Enum<"Own", { A: { a: never }; B: { n: number } }>;
-    // @ts-expect-error no value fits `a`
-    type Both = Enum<"Both", { A: { a: string } & { a: number }; B: { n: number } }>;
-    expectTypeOf<Own | Both>().not.toBeNever();
+  test("a field typed `any` is rejected at the declaration, in a variant and in the shared fields", () => {
+    /* oxlint-disable no-explicit-any -- the case under test */
+    // @ts-expect-error `a` is `any`
+    type Own = Enum<"Own", { A: { a: any }; B: { n: number } }>;
+    // @ts-expect-error `s` is `any`
+    type Both = Enum<"Both", { A: { a: 1 }; B: { n: number } }, { s: any }>;
+    /* oxlint-enable no-explicit-any */
+    expectTypeOf<Own>().not.toExtend<AnyEnum>();
+    expectTypeOf<Both>().not.toExtend<AnyEnum>();
   });
 
   test("a variant cannot declare a shared field, whatever its type", () => {
