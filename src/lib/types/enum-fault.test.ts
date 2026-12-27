@@ -1,13 +1,13 @@
 import { describe, expectTypeOf, test } from "vite-plus/test";
 
-import type { Impl, Rec, Self, Trait, Val } from "../index.ts";
+import type { Enum, Impl, Rec, Self, Trait, Val } from "../index.ts";
+import type { RecordOf } from "../val.ts";
 import type { SharedFault, VariantFault } from "./enum-fault.ts";
 
 type Money = Val<"Money", { yen: number }>;
 type UserId = Val<"UserId", string>;
 type Named = Trait<"Named", { name: string }, { greet: (self: Self) => string }>;
 type Text = Trait<"Text", string>;
-type Count = Trait<"Count", number>;
 type AtX = Trait<"AtX", { at: "x" }>;
 type AtY = Trait<"AtY", { at: "y" }>;
 
@@ -39,22 +39,41 @@ describe("VariantFault", () => {
     expectTypeOf<FaultOf<string & { format?: "uuid" }>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<FaultOf<unknown>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<FaultOf<undefined>>().toEqualTypeOf<NotRecord>();
-    expectTypeOf<FaultOf<{ a: 1 } | null>>().toEqualTypeOf<NotRecord>();
   });
 
-  test("a payload of two kinds has the fault that is checked first", () => {
+  test("a payload that is `any` or `never` has a fault of its own", () => {
+    type Loose = "a variant's payload cannot be `any` or `never`; write its fields";
+    // oxlint-disable-next-line typescript/no-explicit-any -- the case under test
+    expectTypeOf<FaultOf<any>>().toEqualTypeOf<Loose>();
+    expectTypeOf<FaultOf<never>>().toEqualTypeOf<Loose>();
+  });
+
+  test("a union of several kinds has one fault", () => {
+    expectTypeOf<FaultOf<{ a: 1 } | null>>().toEqualTypeOf<NotRecord>();
+    expectTypeOf<FaultOf<Money | string>>().toEqualTypeOf<NotRecord>();
+    expectTypeOf<FaultOf<{ a: 1 } | (`x${string}` & {})>>().toEqualTypeOf<NotRecord>();
+  });
+
+  test("a payload of two kinds has the fault of the kind `kindOf` gives", () => {
     expectTypeOf<FaultOf<UserId>>().toEqualTypeOf<AVal>();
-    expectTypeOf<FaultOf<Rec<Money> & Money>>().toEqualTypeOf<AVal>();
+    expectTypeOf<FaultOf<Rec<Money> & Money>>().toEqualTypeOf<ARec>();
     expectTypeOf<FaultOf<Rec<string> & string>>().toEqualTypeOf<ARec>();
     expectTypeOf<FaultOf<Rec<Money> & Named>>().toEqualTypeOf<ARec>();
-    // An `Impl` of a trait whose shape is a primitive extends the primitive.
-    expectTypeOf<FaultOf<Impl<Text>>>().toEqualTypeOf<NotRecord>();
+  });
+
+  test("a trait or a collection intersected with a primitive or an array is not a record of fields", () => {
     expectTypeOf<FaultOf<string & Named>>().toEqualTypeOf<NotRecord>();
+    expectTypeOf<FaultOf<string[] & Named>>().toEqualTypeOf<NotRecord>();
+    expectTypeOf<FaultOf<string[] & RecordOf<string, number>>>().toEqualTypeOf<NotRecord>();
+  });
+
+  test("an `Impl` or a function has no fault, because the payload rules report it", () => {
+    expectTypeOf<FaultOf<Impl<Text>>>().toBeNever();
+    expectTypeOf<FaultOf<() => void>>().toBeNever();
   });
 
   test("traits whose shapes contradict each other are reported before a fault in the payload's fields", () => {
     expectTypeOf<FaultOf<{ _tag: 1 } & AtX & AtY>>().toEqualTypeOf<Contradiction>();
-    expectTypeOf<FaultOf<string & Text & Count>>().toEqualTypeOf<Contradiction>();
   });
 
   test("a payload cannot hold the tag, a shared field or the enum's trait", () => {
@@ -101,14 +120,30 @@ describe("SharedFault", () => {
     expectTypeOf<SharedFaultOf<string>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<SharedFaultOf<string & {}>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<SharedFaultOf<string & { format?: "uuid" }>>().toEqualTypeOf<NotRecord>();
+    expectTypeOf<SharedFaultOf<undefined>>().toEqualTypeOf<NotRecord>();
+    expectTypeOf<SharedFaultOf<unknown>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<SharedFaultOf<string[]>>().toEqualTypeOf<NotRecord>();
   });
 
-  test("shared fields of two kinds have the fault that is checked first", () => {
+  test("a union is reported as a union, except for an enum", () => {
+    type AUnion = "the shared fields cannot be a union";
+    type Shape = Enum<"Shape", { Circle: { r: number }; Square: { side: number } }>;
+    expectTypeOf<SharedFaultOf<{ a: 1 } | { b: 1 }>>().toEqualTypeOf<AUnion>();
+    expectTypeOf<SharedFaultOf<{ a: 1 } | (`x${string}` & {})>>().toEqualTypeOf<AUnion>();
+    expectTypeOf<SharedFaultOf<Money | null>>().toEqualTypeOf<AUnion>();
+    expectTypeOf<SharedFaultOf<Shape>>().toEqualTypeOf<AVal>();
+  });
+
+  test("shared fields of two kinds have the fault of the kind `kindOf` gives", () => {
     expectTypeOf<SharedFaultOf<UserId>>().toEqualTypeOf<AVal>();
-    expectTypeOf<SharedFaultOf<Rec<Money> & Money>>().toEqualTypeOf<AVal>();
-    expectTypeOf<SharedFaultOf<Rec<string> & string>>().toEqualTypeOf<NotRecord>();
-    expectTypeOf<SharedFaultOf<Impl<Text>>>().toEqualTypeOf<NotRecord>();
+    expectTypeOf<SharedFaultOf<Rec<Money> & Money>>().toEqualTypeOf<ARec>();
+    expectTypeOf<SharedFaultOf<Rec<string> & string>>().toEqualTypeOf<ARec>();
+  });
+
+  test("a trait or a collection intersected with a primitive or an array is not a record of fields", () => {
+    expectTypeOf<SharedFaultOf<string & Named>>().toEqualTypeOf<NotRecord>();
+    expectTypeOf<SharedFaultOf<string[] & Named>>().toEqualTypeOf<NotRecord>();
+    expectTypeOf<SharedFaultOf<string[] & RecordOf<string, number>>>().toEqualTypeOf<NotRecord>();
   });
 
   test("traits whose shapes contradict each other are reported alone", () => {
