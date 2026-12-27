@@ -8,7 +8,7 @@ import { Result as R } from "@praha/byethrow";
 import { ErrorFactory } from "@praha/error-factory";
 import { minifySync, build, type Rolldown } from "vite";
 
-import { Val } from "#valof";
+import { Val, type Private } from "#valof";
 
 import { flow, pipe } from "../../../../../src/shared/pipe/index.ts";
 import { REPOSITORY } from "../../../../shared/repository.ts";
@@ -61,15 +61,18 @@ export async function measure(
 
 type Code = Val<"Code", string>;
 const Code = Val.companion<Code>()
+  .option<Private<"minify">>()
   .impl(({ seal }) => ({
     minify: (code) =>
       R.try({
         try: () => seal(minifySync("bundle.mjs", code).code),
         catch: (cause) => new MinifyError({ detail: String(cause), cause }),
       }),
+  }))
+  .impl(({ minify }) => ({
     sizes: (code): R.Result<Sizes, MinifyError> =>
       pipe(
-        Code.minify(code),
+        minify(code),
         R.map((minified) => {
           const bytes = Buffer.from(minified, "utf8");
           return Sizes.seal({

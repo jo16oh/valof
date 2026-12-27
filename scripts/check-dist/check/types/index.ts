@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Result as R } from "@praha/byethrow";
 import { ErrorFactory } from "@praha/error-factory";
 
-import { Val, type Dyn } from "#valof";
+import { Val, type Dyn, type Private } from "#valof";
 
 import { output, REPOSITORY, writeJson } from "../../../shared/repository.ts";
 import { tsc, version, type Tsc } from "../../../shared/typescript-lines.ts";
@@ -110,7 +110,12 @@ export type TypesReport = Val<
   Report
 >;
 export const TypesReport = Val.companion<TypesReport>()
-  .implTrait(Report, () => ({
+  .option<Private<"problems">>()
+  .impl(() => ({
+    /** Each budget over its limit. */
+    problems: ({ budgets }): string[] => budgets.filter(Budget.over).map(Budget.overLine),
+  }))
+  .implTrait(Report, ({ problems }) => ({
     /** The counts, then the budgets, then what each column means. */
     render: (report): string => {
       const { typescript, baseline, fixtures, declarations, budgets } = report;
@@ -141,14 +146,10 @@ export const TypesReport = Val.companion<TypesReport>()
         "instantiations: type arguments applied, where a conditional running away shows.",
         "types: distinct types the checker made. printed only, and it tracks the first.",
         ...declarations.map(({ name, description }) => `${name}: ${description}`),
-        ...problemLines(TypesReport.problems(report)),
+        ...problemLines(problems(report)),
       ].join("\n");
     },
-    passed: (report): boolean => TypesReport.problems(report).length === 0,
-  }))
-  .impl(() => ({
-    /** Each budget over its limit. */
-    problems: ({ budgets }): string[] => budgets.filter(Budget.over).map(Budget.overLine),
+    passed: (report): boolean => problems(report).length === 0,
   }))
   .build();
 
@@ -162,6 +163,7 @@ export type TypesCheck = Val<
   Check
 >;
 export const TypesCheck = Val.companion<TypesCheck>()
+  .option<Private<"seal">>()
   .implCreate(({ budgets, line }: { budgets: TypesBudgets; line: string }) => ({
     name: "types",
     budgets,

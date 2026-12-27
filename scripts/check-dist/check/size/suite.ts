@@ -1,7 +1,7 @@
 import { Result as R } from "@praha/byethrow";
 import { ErrorFactory } from "@praha/error-factory";
 
-import { Val } from "#valof";
+import { Val, type Private } from "#valof";
 
 import { flow, pipe } from "../../../../src/shared/pipe/index.ts";
 import { Budget } from "../budget.ts";
@@ -50,6 +50,7 @@ export const Measurement = Val.companion<Measurement>()
 
 export type Suite = Val<"Suite", Bundle[]>;
 export const Suite = Val.companion<Suite>()
+  .option<Private<"base">>()
   .impl(() => ({
     base: (suite): R.Result<Imports, NoBaseError> => {
       const [first, ...others] = suite
@@ -59,8 +60,10 @@ export const Suite = Val.companion<Suite>()
         ? R.succeed(others.reduce((merged, imports) => Imports.merge(merged, imports), first))
         : R.fail(new NoBaseError());
     },
+  }))
+  .impl(({ base }) => ({
     measure: async (suite: Suite): R.ResultAsync<Measurement, MeasureError> => {
-      const baseImports = Suite.base(suite);
+      const baseImports = base(suite);
       if (R.isFailure(baseImports)) return baseImports;
 
       const measured = await R.sequence(
@@ -76,18 +79,18 @@ export const Suite = Val.companion<Suite>()
       const results = measured.value;
 
       const [only, ...more] = results.filter(({ bundle }) => bundle.base);
-      const base =
+      const baseBuild =
         only !== undefined && more.length === 0
           ? R.succeed(only.build)
           : await measure(baseImports.value);
-      if (R.isFailure(base)) return base;
-      const separateBase = base.value === only?.build ? [] : [base.value];
+      if (R.isFailure(baseBuild)) return baseBuild;
+      const separateBase = baseBuild.value === only?.build ? [] : [baseBuild.value];
 
       const bundles = results.map(({ bundle, build }) =>
-        BundleSize.create(bundle, build, base.value),
+        BundleSize.create(bundle, build, baseBuild.value),
       );
 
-      return R.succeed(Measurement.seal({ base: base.value, bundles, separateBase }));
+      return R.succeed(Measurement.seal({ base: baseBuild.value, bundles, separateBase }));
     },
   }))
   .build();
