@@ -93,7 +93,7 @@ a field, in an enum's variants and shared fields, and in a trait's shape, with "
 - **A key every object has is not a tag.** `string & Object` and `string & { constructor: Function }` fit a plain `string`
 - **`string & {}` is a `string`.** It holds no key beyond those of `string`, and it keeps an editor offering the literals of
   `"a" | (string & {})`. At the root, `Allowed` checked the methods of such a type as fields. It now accepts any primitive that `Validate` accepts
-- **A validator that reads tags from a type, as typia does, checks the tagged type in the seal.** The payload holds the plain type: `.implSeal((input: unknown, seal) => seal(typia.assert<UserInput>(input)))`. A
+- **A validator that reads tags from a type, as typia does, checks the tagged type in the seal.** The payload holds the plain type: `.implSeal((input, seal) => seal(typia.assert<UserInput>(input)))`. A
   tagged value fits the plain payload
 - **Rejected: export a type that strips the tags** (user, 2026-12-22). Only typia's users need it, and each can write it
 - **The check runs only where the type includes a primitive.** Run on every value, it added 157 instantiations to core, not 23
@@ -272,7 +272,7 @@ const narrow: { name: string } = full;
 Shop.seal(narrow); // home is typed City, and City.seal never ran
 ```
 
-A required key cannot be left out of the static type, so no key can be hidden from the seal. Every field's value is checked against its type.
+A required key cannot be left out of the static type, so no key can be hidden from the seal. Every field's value is checked against its type. Since 2026-12-24, the parameter of a custom seal cannot have an optional key either (§6.7).
 
 - **A key holding `undefined` is better than a type that does not match the value.** `Object.keys` lists the key and `in` finds it, which matches
   the type. With the key absent, `"k" in v` would narrow to `never` on the branch the runtime takes (user, 2026-11-17)
@@ -339,7 +339,7 @@ erased, and at run time a record's input looks like an array Val's.
   `seal(the payload of v)` was rejected. A public seal that took the object would reopen the hole above
   - `.implSeal` stays. The function it registers receives the object the entries fold into, so a check counts a repeated key
     once. `fromEntries`, `create`, `set` and `delete` go through it
-  - **`fromEntries` takes any string-keyed entries where the seal takes any string-keyed object** (user, 2026-11-18).
+  - **Withdrawn 2026-12-24: `fromEntries` takes any string-keyed entries where the seal takes any string-keyed object** (user, 2026-11-18). `fromEntries` now takes the record's typed entries, because a companion's `seal` takes the payload (§6.7). An `.implAssoc` member checks data from outside and passes the entries to `fromEntries`. The earlier reasoning:
     A seal registered as `(input: Record<string, unknown>, seal) => …` or `(input: object, …)` has to check every value at run time, so `fromEntries` takes `Iterable<readonly [string, unknown]>`, and data from outside reaches that seal with
     no cast. A Val's public `seal` widens with its registered seal the same way. With the default seal, or one that
     takes the record's own object, `fromEntries` takes the record's typed entries alone. Keys are typed `string` rather than `K`, because the entries come from outside and the seal checks a branded `K` at run time

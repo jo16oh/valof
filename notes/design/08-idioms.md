@@ -45,14 +45,14 @@ This demonstrates the core feature, a brand plus a smart constructor. The README
 
 ## 8.3 Using a schema library alongside
 
-With validation in the seal, both the update path (`patch`) and the creation path (`create`) go through it (§6.2 / §6.8). The seal may take anything up to `Record<string, unknown>`. `SealImpl<V>` only requires that the seal **can accept** the payload. `unknown` fails, because it also accepts `string` (§6.7).
+With validation in the seal, both the update path (`patch`) and the creation path (`create`) go through it (§6.2 / §6.8). A seal's parameter is the payload (§6.7, 2026-12-24).
 
 ```ts
 export const User = Val.companion<User>()
-  .implSeal((input: Record<string, unknown>, seal): Result<User, readonly StandardSchemaV1.Issue[]> => {
-    const result = UserSchema["~standard"].validate(input);
+  .implSeal((user, seal): Result<User, readonly StandardSchemaV1.Issue[]> => {
+    const result = UserSchema["~standard"].validate(user);
     if (result instanceof Promise) throw new TypeError("the schema must be synchronous");
-    return result.issues ? err(result.issues) : ok(seal(input as SeedOf<User>));
+    return result.issues ? err(result.issues) : ok(seal(user));
   })
   .impl({ greet(u) { … } });
 ```

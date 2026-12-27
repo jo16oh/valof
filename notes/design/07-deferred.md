@@ -150,7 +150,7 @@ They did not go to the same place. `equals` moved to `implEquals`. `patch` **wen
 
 The type error has its own message (`JSON.stringify throws on a bigint; use a decimal string`). The type was accepted up to v0.11, so the message points migrating users to the replacement. A bigint in a union (`number | bigint`) gets the same message. The check sits in the last branch of `ValidateValue`, so an allowed payload never reaches it. symbol and the other primitives still get "not a plain value".
 
-No run-time check is added. The development check looks only at objects with a prototype, not at symbols or functions, and it ignores bigint too. A custom seal may take something wider than the payload (§6.7), so a seal that takes `string | bigint` and turns it into a string can be written.
+No run-time check is added. The development check looks only at objects with a prototype, not at symbols or functions, and it ignores bigint too. A custom seal could take something wider than the payload (§6.7) until 2026-12-24, as `string | bigint`. An `.implAssoc` member can take a bigint and turn it into a string.
 
 **The cost.** Since the number is stored as a string, the user pays for the following.
 

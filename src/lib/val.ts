@@ -932,7 +932,7 @@ type ReadonlyKey<T, K extends keyof T> = Equal<Pick<T, K>, Readonly<Pick<T, K>>>
  * first.
  */
 // Exported, as `Sync` and `Drafts` are, so a user's `.d.ts` references it through `valof/internal/val`.
-export type Nocopy<V extends AnyVal> = (value: SeedOf<V>) => V;
+export type Nocopy<V extends AnyVal, R = V> = (value: SeedOf<V>) => R;
 
 /**
  * The recipe `patch` takes: a function that assigns to a {@link Draft} of the payload.
@@ -1095,35 +1095,15 @@ type Constructed<V extends AnyVal, F> = F extends (...args: never[]) => infer R 
 type SealImpl<V extends AnyVal> = (value: SeedOf<V>, seal: (value: SeedOf<V>) => V) => unknown;
 
 /**
- * The seal's parameter may be wider than the payload, so a schema library can validate it,
- * but not so wide that it accepts a wire format. `patch` hands a payload back to the seal, so one
- * written to decode a JSON string breaks as soon as a value is derived from another.
- *
- * {@link SealImpl} fixes the lower bound at `SeedOf<V>`. This is the upper one: the parameter
- * must not accept a string. That rules out `unknown` and `{}`. {@link ReadsAny} rules out
- * `object`, leaving `Record<string, unknown>`. The types cannot tell a payload with a string
- * member from a wire format, so its seal is exempt.
+ * The seal must take the payload and return synchronously. {@link OfPayload} rejects a parameter
+ * wider than the payload.
  *
  * Resolves to `unknown` where the seal passes, because `implSeal` intersects this with the seal's
  * own type.
  */
 type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
   ((...args: A) => R) extends SealImpl<V>
-    ? Synchronous<
-        R,
-        [Extract<SeedOf<V>, string>] extends [never]
-          ? [string] extends [A[0]]
-            ? Invalid<"a seal takes the payload, not a wire format; decode before sealing">
-            : ReadsAny<A[0]> extends true
-              ? // Each message recommends a parameter type the payload fits. An empty payload has no value to read, so its seal passes.
-                [SeedOf<V>] extends [Record<string, unknown>]
-                ? Invalid<"type the parameter `Record<string, unknown>`, so each value reads as `unknown`">
-                : [SeedOf<V>] extends [readonly unknown[]]
-                  ? Invalid<"type the parameter `readonly unknown[]`, so each value reads as `unknown`">
-                  : unknown
-              : unknown
-          : unknown
-      >
+    ? Synchronous<R, OfPayload<A, SeedOf<V>>>
     : // Not `SealImpl<V>`. An overload with one fitting signature is assignable to it, and so is
       // a seal whose second parameter has only optional keys.
       (
@@ -1132,17 +1112,72 @@ type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
       ) => Invalid<"a seal is one function taking the payload, and the default seal alone after it">;
 
 /**
- * Whether a seal's parameter accepts every `object` and reads each of its values as `any`, as
- * `object` and `Record<string, any>` do. `Object.entries` of either gives `any`. A record's own
- * object accepts every `object` too, but reads each value as the record's value type.
+ * `unknown`, or the message for a seal whose first parameter is not the payload `S`. A wider
+ * parameter could read a key the payload lacks, and a variable that fits the payload can hide any
+ * value there.
  */
-export type ReadsAny<P> = [object] extends [P]
-  ? [P] extends [{ readonly [key: string]: infer T }]
-    ? 0 extends 1 & T
-      ? true
-      : false
-    : true
-  : false;
+export type OfPayload<A extends readonly unknown[], S> = [A] extends [readonly []]
+  ? unknown
+  : [A[0], Undeclared<A[0], S>] extends [S, never]
+    ? unknown
+    : Invalid<"a seal's parameter is the payload; remove its annotation, or write the payload's type">;
+
+// `true` where `P` has a key that `S` lacks, at any depth. Assignability alone accepts
+// `{ a: 1; b?: 2 }` for `{ a: 1 }`. Each member of a union `P` is compared with its counterparts in
+// `S`, because the keys of all of `S` together would accept a key of one member added to another.
+// `any` is accepted.
+type Undeclared<P, S, Seen = never> = 0 extends 1 & P
+  ? never
+  : P extends Primitive | undefined
+    ? never
+    : UndeclaredIn<P, Counterpart<P, S>, Seen>;
+
+// The members of `S` that are assignable to `P`. There is more than one where `P` merges them, as
+// `{ k: "a" | "b" }` does. Where `P` is narrower than a member, as `{ k: "a" }` is narrower than
+// `{ k: "a" | "b" }`, no member is assignable to `P`, and the wider member is the counterpart.
+type Counterpart<P, S> = [FittingIn<S, P>] extends [never]
+  ? S extends unknown
+    ? [P] extends [S]
+      ? S
+      : never
+    : never
+  : FittingIn<S, P>;
+type FittingIn<S, P> = S extends P ? S : never;
+
+// `KeyOf<S>` gives the keys that every counterpart has. The counterparts have to accept `P` too,
+// since one can declare a key that is optional in `P`. A one-element `[P] extends [S]` would make a
+// builder's emitted declaration differ from its source.
+//
+// `Seen` holds each pair of `P` and `S` already compared, so the comparison ends for a payload that
+// references itself without `Rec`. Each is held as a function type, which TypeScript compares by
+// identity. The function type is written out twice, because with an alias TypeScript would compare
+// by assignability, and miss an optional key. A Val ends the comparison before the check against
+// `Seen`, which would be expensive for an enum with many fields that hold a Val.
+type UndeclaredIn<P, S, Seen> = [P, KeyOf<P>] extends [S, KeyOf<S>]
+  ? [S] extends [AnyVal]
+    ? never
+    : (<T>() => T extends [P, S] ? 1 : 2) extends Seen
+      ? never
+      : {
+          [K in Entry<S>]: Undeclared<ValueIn<P, K>, ValueIn<S, K>, Seen | Compared<P, S>>;
+        }[Entry<S>]
+  : true;
+
+// An array is left out, because TypeScript can treat a deeply nested array as identical to the
+// arrays inside it, as with `A<A<A<A<A<T>>>>>` where `A<T>` is `readonly T[]`.
+type Compared<P, S> = P extends readonly unknown[] ? never : <T>() => T extends [P, S] ? 1 : 2;
+
+// The keys to compare values under: an object's, a tuple's positions, or `number` for an array.
+type Entry<S> = S extends readonly unknown[]
+  ? number extends S["length"]
+    ? number
+    : keyof S & `${number}`
+  : keyof S;
+
+// For a string index signature, `keyof` gives `string | number`, or `string` alone where a mapped
+// type declares it, so `number` is added to both.
+type KeyOf<T> = string extends keyof T ? keyof T | number : keyof T;
+type ValueIn<T, K> = K extends keyof T ? T[K] : never;
 
 export type Synchronous<R, Checked> =
   // `any` is exempt. It matches a promise as it matches everything, so it shows nothing.
@@ -1228,31 +1263,19 @@ type SealMethod<V extends AnyVal, F> = {
    * that a `create` registered with `.implCreate.noseal` skips it in production. Without
    * `.implSeal`, it brands the payload and copies it.
    */
-  seal: [F] extends [undefined]
-    ? ((value: SeedOf<V>) => V) & {
-        /** Brands the payload without copying it. The caller answers for nothing else holding it. */
-        nocopy: Nocopy<V>;
-      }
-    : WithoutDefaultSeal<F> & {
-        /** Runs the same custom seal without copying its terminal payload. */
-        nocopy: WithoutDefaultSeal<F>;
-      };
+  seal: ((value: SeedOf<V>) => Constructed<V, F>) & {
+    /**
+     * Runs `seal` without copying the payload. The caller must ensure that nothing else
+     * changes it.
+     */
+    nocopy: Nocopy<V, Constructed<V, F>>;
+  };
 };
 
 /**
  * `patch` derives by sealing the new payload. With a custom seal it propagates whatever the seal
  * returns. Without one the default seal is the copy, so it returns the Val.
  */
-
-/**
- * Drops the trailing default-seal parameter from a registered seal: callers pass the payload and
- * nothing else.
- */
-type WithoutDefaultSeal<F> = F extends (...args: infer A) => infer R
-  ? A extends [infer Value, unknown]
-    ? (value: Value) => R
-    : F
-  : F;
 
 /** Type-only carrier for {@link Unpatchable}. */
 export declare class UnpatchablePhantom<K extends string> {
@@ -1376,20 +1399,9 @@ type FromEntriesMethod<V extends AnyVal, F> = {
   /**
    * Folds the entries into an object and seals it, so it returns whatever the seal returns. A
    * later entry replaces an earlier one with the same key.
-   *
-   * Takes entries of any string key and value where the seal registered with `.implSeal` takes
-   * any string-keyed object, such as `Record<string, unknown>`, since that seal checks
-   * each one.
    */
-  fromEntries: (entries: EntriesFor<V, F>) => Constructed<V, F>;
+  fromEntries: (entries: Gathered<Declared<V>>) => Constructed<V, F>;
 };
-
-/** What `fromEntries` takes: the record's entries, or any where the seal takes any object. */
-type EntriesFor<V extends AnyVal, F> = F extends (value: infer P, ...rest: never[]) => unknown
-  ? [Record<string, unknown>] extends [P]
-    ? Iterable<readonly [string, unknown]>
-    : Gathered<Declared<V>>
-  : Gathered<Declared<V>>;
 
 /** The members a {@link ValRecord} companion carries. Each that builds a record goes through the seal. */
 type CollectionMethods<V extends AnyVal, F> =
@@ -1609,9 +1621,8 @@ type FirstHalf<V extends AnyVal, N, F, O extends Options, D extends Taken> = ("i
   ? unknown
   : {
       /**
-       * Replaces the seal. Its parameter may be wider than the payload, so a schema library can
-       * validate it. It may not accept a string unless the payload is one. Decode a wire format
-       * before sealing.
+       * Replaces the seal. Its parameter is the payload. To take any other input, add an `.implAssoc`
+       * member that checks or decodes it and calls `seal`.
        */
       // `A` and `R` are separate, so that TypeScript infers a generic helper's type parameters here.
       // Inferred as one function type, the helper stays generic, and its return is read as
@@ -1786,8 +1797,8 @@ type SealSnapshot = Primitive | undefined | object | typeof unsnapshotable;
 
 /**
  * Returns a plain, inert view of what a custom seal can observe. This is deliberately best-effort:
- * wider seal inputs may be class instances, cyclic, or backed by traps that throw. Those inputs
- * still go to the custom seal, with this development check skipped.
+ * a class instance, a cyclic object and one whose getters throw can all fit the payload's type.
+ * Those inputs still go to the custom seal, with this development check skipped.
  *
  * `Object.keys` and ordinary reads match the copy's observable surface. In particular, a Proxy is
  * not rejected merely for being a Proxy; stable reactive proxies snapshot like plain objects.
