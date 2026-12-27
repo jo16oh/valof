@@ -393,6 +393,9 @@ describe("Trait", () => {
       expectTypeOf<Code>().toExtend<Impl<Prefixed>>();
       type Either = Trait<"Either", (`x${string}` & {}) | (string & {})>;
       Trait.companion<Either>();
+      expectTypeOf<DeclarableShape<(`x${string}` & {}) | { a: string }>>().toEqualTypeOf<
+        Invalid<"not a plain value">
+      >();
       expectTypeOf<DeclarableShape<string & { x: never }>>().toEqualTypeOf<
         Invalid<"a primitive cannot be intersected with an object type; write the plain type">
       >();
