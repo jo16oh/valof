@@ -257,30 +257,21 @@ type OptionalKeys<T> = {
 }[keyof T];
 
 /**
- * Read by key, never by assignability: comparing `Rec<Tree>` against `Rec<unknown>` reads the
- * type argument, and that is the resolution `Rec` exists to defer. A string or symbol index
- * signature matches every key of its kind, so both are excluded first.
+ * Tests for the key alone. Comparing `Rec<Tree>` against `Rec<unknown>` reads the type argument,
+ * and that is the resolution `Rec` exists to defer.
  */
-export type IsRec<T> =
-  // `keyof` of `` `x${string}` & {} `` stays unresolved, so `IsRec` reads a primitive's object part alone.
-  [T] extends [string | number | bigint | boolean]
-    ? [T] extends [never]
-      ? false
-      : [ObjectPartIsRec<T>] extends [true]
-        ? true
-        : false
-    : RecKeys<T>;
-
-// Distributes, because `infer` over a union with `` `x${string}` & {} `` gives the whole union.
-type ObjectPartIsRec<T> = T extends Plain<T> & (infer X) ? RecKeys<X> : false;
-
-type RecKeys<T> = string extends keyof T
-  ? false
-  : symbol extends keyof T
+// Not `keyof T`, which stays unresolved for `` `x${string}` & {} ``.
+export type IsRec<T> = [T] extends [HasRecKey]
+  ? [T] extends [never]
     ? false
-    : keyof Rec<unknown> extends keyof T
-      ? true
-      : false;
+    : // `any` is not a `Rec`.
+      unknown extends T
+      ? false
+      : true
+  : false;
+
+// Named, because an inline mapped type is instantiated for each `T`.
+type HasRecKey = { readonly [K in keyof Rec<unknown>]: unknown };
 
 // The messages that several checks give.
 type RootNull = "a top-level payload cannot include null; null cannot carry a Val brand";
@@ -379,8 +370,8 @@ type Kinds<T> = T extends AnyEnum
 type EnumName<K> = { readonly enum: K };
 type ValBrand<B> = { readonly val: B };
 
-// A union of several kinds. A Val holding a primitive extends `object` too, so a union whose members all
-// extend `Primitive` does not go to `Clash`.
+// A union of several kinds. `string & {}` extends `object` too, so a union with a primitive in it
+// does not go to `Clash`.
 type ValidateMixed<T, Root extends boolean> = [Root, null] extends [true, T]
   ? Invalid<RootNull>
   : // A Val implementing a trait extends its `Impl`, so the two together are reported as the `Impl`.
@@ -390,7 +381,7 @@ type ValidateMixed<T, Root extends boolean> = [Root, null] extends [true, T]
       // passes (notes §9).
       [T] extends [ReadonlyArray<unknown>]
       ? ValidateArray<T>
-      : [T, [T] extends [Primitive] ? 0 : 1] extends [object, 1]
+      : [T, Extract<kindOf<T>, "primitive" | "tagged">] extends [object, never]
         ? Clash<T>
         : [Tagged<T>] extends [never]
           ? Beside<T, Root>
@@ -444,7 +435,13 @@ export type Tagged<T> = T extends object ? TaggedObject<T> : never;
 
 // A separate alias, because in the branch of `T extends object`, a check of `T` against a primitive
 // reads `string & object`, which is `never`.
-type TaggedObject<T> = T extends Primitive ? Tag<T> : never;
+type TaggedObject<T> = T extends Primitive
+  ? // A function type adds no key for `Tag` to find.
+    // oxlint-disable-next-line no-unsafe-function-type
+    T extends Function
+    ? T
+    : Tag<T>
+  : never;
 
 // The object part is the tag where it holds a key neither the primitive nor `Object` has, or
 // narrows one the primitive has, as `string & { length: 5 }` does. `string & {}` does neither, so it
@@ -684,17 +681,14 @@ type DeepReadonlyValue<
   Inner extends Position = Arg extends false ? false : "field",
 > = [T] extends [AnyVal]
   ? T
-  : [T] extends [Primitive]
-    ? T
-    : // The numeric key, not `[T] extends [ReadonlyArray<unknown>]`: that reads a property named
+  : [Extract<T, Primitive>] extends [never]
+    ? // The numeric key, not `[T] extends [ReadonlyArray<unknown>]`: that reads a property named
       // after an array member, `entries` or `values`, and a `Rec` in one would resolve the type
-      // still being declared. Only an array or a string payload has a numeric key.
+      // still being declared. Only an array has a numeric key.
       number extends keyof T
-      ? [T] extends [object]
-        ? number extends T["length" & keyof T]
-          ? ReadonlyArray<DeepReadonly<T[number], Inner>>
-          : { readonly [I in keyof T]: DeepReadonly<T[I], Inner> }
-        : Mixed<T, Arg, Split>
+      ? number extends T["length" & keyof T]
+        ? ReadonlyArray<DeepReadonly<T[number], Inner>>
+        : { readonly [I in keyof T]: DeepReadonly<T[I], Inner> }
       : [T] extends [Collection]
         ? Collected<T, Inner>
         : [T] extends [object]
@@ -711,9 +705,10 @@ type DeepReadonlyValue<
                   | DeepReadonly<Exclude<T[K], undefined>, Inner>
                   | Extract<T[K], undefined>;
               } & (Arg extends "field" ? NotVal : unknown)
-          : [Extract<T, Primitive>] extends [never]
-            ? T
-            : Mixed<T, Arg, Split>;
+          : T
+    : [T] extends [Primitive]
+      ? T
+      : Mixed<T, Arg, Split>;
 
 /**
  * `null` or a primitive beside one other kind, which only a field can hold. The rest is not split
@@ -955,23 +950,23 @@ type Opened<T> = [T] extends [never]
             [Extract<T, AnyVal>] extends [never]
             ? T
             : Exclude<T, AnyVal> | Opened<Declared<Extract<T, AnyVal>>>
-          : number extends keyof T
-            ? // Rebuilds an array with `Array`, whose type argument is deferred. A mapped type over the array would resolve a `Rec` of the Val being opened.
-              // Reads each member of a union separately. A tuple with a rest element has a `number` length too, but only an array satisfies `E[] extends T`.
-              T extends unknown
-              ? (
-                  T extends readonly (infer E)[] ? (E[] extends T ? true : false) : false
-                ) extends true
-                ? "push" extends keyof T
-                  ? Opened<T[number & keyof T]>[]
-                  : readonly Opened<T[number & keyof T]>[]
-                : { [I in keyof T]: Opened<T[I]> }
-              : never
-            : [T] extends [object]
-              ? { [K in keyof T]: Opened<Exclude<T[K], undefined>> | Extract<T[K], undefined> }
-              : [Extract<T, Primitive>] extends [never]
-                ? T
-                : Extract<T, Primitive> | Opened<Exclude<T, Primitive>>;
+          : [Extract<T, Primitive>] extends [never]
+            ? number extends keyof T
+              ? // Rebuilds an array with `Array`, whose type argument is deferred. A mapped type over the array would resolve a `Rec` of the Val being opened.
+                // Reads each member of a union separately. A tuple with a rest element has a `number` length too, but only an array satisfies `E[] extends T`.
+                T extends unknown
+                ? (
+                    T extends readonly (infer E)[] ? (E[] extends T ? true : false) : false
+                  ) extends true
+                  ? "push" extends keyof T
+                    ? Opened<T[number & keyof T]>[]
+                    : readonly Opened<T[number & keyof T]>[]
+                  : { [I in keyof T]: Opened<T[I]> }
+                : never
+              : [T] extends [object]
+                ? { [K in keyof T]: Opened<Exclude<T[K], undefined>> | Extract<T[K], undefined> }
+                : T
+            : Extract<T, Primitive> | Opened<Exclude<T, Primitive>>;
 
 /**
  * The payload as constructors, `Val.of` and a custom seal accept it.
@@ -1040,7 +1035,12 @@ export type Without<D, X> = [X] extends [never]
     ? D
     : Omit<D, X & string>;
 
-type Drafted<T> = T extends AnyVal | ReadonlyArray<unknown> ? T : T extends object ? Draft<T> : T;
+// `string & {}` extends `object`, so a primitive is tested first.
+type Drafted<T> = T extends AnyVal | Primitive | ReadonlyArray<unknown>
+  ? T
+  : T extends object
+    ? Draft<T>
+    : T;
 
 /**
  * `patch`, data-first and data-last. The recipe is a type parameter so its return type can be
