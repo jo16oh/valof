@@ -51,6 +51,11 @@ finding, but say so.
 
 These are by design. Do not report them as holes:
 
+- Valof accepts a meaningless declaration where it does no harm and rejecting it would not prevent a
+  common mistake, because each check adds to the cost of type checking (pattern 14). Harm is, for
+  example, a value that does not match its type, or a companion's function that throws or returns a
+  wrong result. `(string[] & Named) | string[]`, with `Named` a trait, passes in a field, does no
+  harm, and is not something a user writes by mistake.
 - `seal` accepts a Val as its whole argument, since sealing a Val again returns it. Below the root,
   a field declared as a plain object accepts no Val, in a `seal` argument or a recipe.
 - In a recipe's draft, every plain object field is writable, at any depth. A nested Val and an array
@@ -69,7 +74,8 @@ These are by design. Do not report them as holes:
 
 ## Patterns
 
-Try every pattern on every type in scope.
+Try every pattern on every type in scope. A declaration that should be rejected is a finding only
+under the first principle above.
 
 ### 1. A union or a wide type where one is expected
 
@@ -98,7 +104,7 @@ Each of them in every position pattern 1 tries.
 
 **What breaks.** Both satisfy every constraint, so a constraint alone cannot reject them. They are
 outside what Valof guarantees (see Principles), so report only where one makes another check's
-message misleading, or where a check that costs little would report the fault.
+message misleading.
 
 **Fix.** Check them in the type itself, in the private field that every use reads.
 
@@ -250,6 +256,7 @@ Measure each proposed fix with `vp run check-dist --types`.
 
 ## Report
 
-One line per finding: the probe, what `tsc` does, what it should do, the pattern, and its fix. Mark
-the ones `main` already has, and give each fix's instantiation and `.d.ts` size change from
+One line per finding: the probe, what `tsc` does, what it should do, the pattern, and its fix. For a
+declaration that should be rejected, add the harm it does or the mistake a user would make. Mark the
+ones `main` already has, and give each fix's instantiation and `.d.ts` size change from
 `vp run check-dist --types`. End with the totals: probes run, findings per pattern.
