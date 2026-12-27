@@ -470,6 +470,9 @@ type IsRec<T> = string extends keyof T ? false : keyof Rec<unknown> extends keyo
 An index signature matches every key, so it is excluded first. Otherwise `Record<string, Money>` is detected as `Rec`
 and passes through unvalidated.
 
+Since 2026-12-27, `IsRec` instead tests whether `T` is assignable to `HasRecKey`, which is `{ readonly [K in keyof Rec<unknown>]: unknown }` (§3). This is still a test for the key alone. The key's value is `unknown`,
+so the test does not read the type argument. An index signature does not fit a required key, so it needs no exclusion.
+
 ### Drop `undefined` from optional keys before descending
 
 An optional key's type arrives in the form `{ at: Rec<Tree> } | undefined`. As a union, the walk stops one level

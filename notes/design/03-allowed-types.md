@@ -104,13 +104,24 @@ a field, in an enum's variants and shared fields, and in a trait's shape, with "
   - **A Val holding a primitive, intersected with a tag,** as `UserId & { format?: "uuid" }`. `Validate` read a Val by its brand alone, and `Tag` left every Val out. Now `Validate` tests a Val holding a primitive with `Tagged` too. `Tag` reads as a tag a key the Val's public members lack, or a member the object part narrows. For a Val, `Tag` skips the test of whether the plain primitive fits the object part, since the brand is an object part no primitive fits
   - **`` `x${string}` & {} `` at the root,** which was rejected with the expanded constraint of `Allowed`. `keyof` of such a type
     stays unresolved, so the conditional type in `IsRec` stayed deferred. `IsRec` now reads the object part of a primitive alone
-    - **A union of such a type with another string type, 2026-12-27,** as ``(`x${string}` & {}) | "a"``, was still rejected at the root. `infer` over the union gave the whole
-      union, not its object part. `IsRec` now infers the object part of each member, and is `true` only if every object part is a `Rec`
+    - **2026-12-27: `IsRec` no longer reads `keyof`.** ``(`x${string}` & {}) | "a"`` was still rejected at the root, and a union with an object left `keyof` unresolved.
+      `IsRec` now tests whether `T` is assignable to an object with the key of `Rec` and a value of `unknown`. That does not read the type argument
+      of the `Rec`, so a type that references itself still resolves
   - **A tagged key of a `Val.Record`.** `Val.Record` now constrains its key with `RecordKey`, which tests it with `Tagged`. An alias whose key is a type parameter, such as `type G<K extends string> = Val.Record<"G", Record<K, number>>`, is now rejected, as an alias whose value is a type parameter already was
   - **An enum's variant whose payload is `string & {}`.** `VariantsFault` tested `[P] extends [object]` first, and such a type
     extends `object`. It now tests `Primitive` first, so the declaration is rejected with "a variant's payload must be a record of fields"
   - **Cost.** core 13,114 → 13,294, trait 27,492 → 27,820, enum 58,460 → 59,438 instantiations, `index.d.ts` 122.38 →
     123.09 kB. Testing every primitive with `Tagged` in `IsRec` added about 4,000 to trait. Inferring the object part instead adds a tenth of that
+- **A primitive intersected with `{}` was read as an object in other places, 2026-12-27.** `string & {}` extends both `Primitive` and `object`, and `keyof` of
+  `` `x${string}` & {} `` stays unresolved, so a check must test `Primitive` first
+  - **In a field, `(string & {}) | string[]` and `(string & {}) | { a: string }` were rejected** as unions of objects. `ValidateMixed` now reads such a union as a primitive beside one other
+    kind, and `DeepReadonlyValue` and `Opened` separate the primitive from the rest before they read a key. At the root, such a union is still rejected, now with "not a plain value"
+  - **A recipe could not read a field of `string & {}` as a string,** because `Drafted` mapped it as an object. It could not assign a field of `` `x${string}` & {} `` either
+  - **A plugin that required `` `x${string}` & {} `` could not read `self.length`.** `InferKind` read `keyof`, so the plugin's kind stayed unresolved. A union of that type with an object is still rejected as a requirement, now with "not a plain value"
+  - **`` `x${string}` & (() => void) `` and `"x" & (() => void)` were accepted,** because a function type adds no key for `Tag` to find. `TaggedObject` now tests for a function first
+  - **Rejected: testing `[T] extends [AnyVal | Primitive]` at the top of `DeepReadonlyValue`.** The tests' type check did not finish on TypeScript 7
+  - Cost: core 14,389 → 14,325, trait 28,375 → 28,380, enum 65,384 → 65,358, plugin 69,410 → 69,193 instantiations. Giving a name, `HasRecKey`, to the type that `IsRec`
+    compares with saved 86 in core
 
 ## 3.5 `null` and `undefined`
 
