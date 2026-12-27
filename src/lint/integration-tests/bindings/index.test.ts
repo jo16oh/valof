@@ -1,6 +1,12 @@
 import { expect, test } from "vite-plus/test";
 
-import { DuplicateBrand, UnusedMember, fixtures } from "../support.ts";
+import {
+  BrandMismatch,
+  DuplicateBrand,
+  ReadonlyPayload,
+  UnusedMember,
+  fixtures,
+} from "../support.ts";
 
 const { lint } = fixtures(import.meta.url);
 
@@ -32,6 +38,19 @@ test("a namespace import in a type position steps past the namespace", async () 
       rule: DuplicateBrand,
       at: "namespaced-type/orders.ts:3:13",
     },
+  ]);
+});
+
+test("a namespace import beside other imports bound to Val and Enum is still Valof's", async () => {
+  expect(await lint("namespace-beside-named")).toEqual([
+    { rule: DuplicateBrand, at: "namespace-beside-named.ts:6:13" },
+    { rule: ReadonlyPayload, at: "namespace-beside-named.ts:6:66" },
+    { rule: BrandMismatch, at: "namespace-beside-named.ts:7:13" },
+    { rule: DuplicateBrand, at: "namespace-beside-named.ts:7:13" },
+    { rule: ReadonlyPayload, at: "namespace-beside-named.ts:7:50" },
+    { rule: DuplicateBrand, at: "namespace-beside-named.ts:9:13" },
+    { rule: BrandMismatch, at: "namespace-beside-named.ts:10:13" },
+    { rule: DuplicateBrand, at: "namespace-beside-named.ts:10:13" },
   ]);
 });
 

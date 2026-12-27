@@ -1,5 +1,5 @@
 import { Val } from "../../lib/index.ts";
-import { ImportMap, type Scan } from "../scan/index.ts";
+import type { Scan } from "../scan/index.ts";
 import { Kind, Finding, Rule } from "./rule.ts";
 
 /**
@@ -24,11 +24,10 @@ export const DuplicateBrand = Val.companion<DuplicateBrand>()
  */
 function findings({ kind }: DuplicateBrand, scans: readonly Scan[]): Finding[] {
   const claims = new Map<string, Finding[]>();
-  for (const { file, brands, imported, enumAliases } of scans) {
+  for (const { file, brands, enumAliases } of scans) {
     /** The variants each enum in this file declared, for the brands they derive. */
     const declared = new Map(enumAliases.map(({ alias, variants }) => [alias, variants]));
-    for (const { typeName, brand, alias, at } of brands) {
-      const owner = ImportMap.nameOf(imported, typeName);
+    for (const { owner, brand, alias, at } of brands) {
       if (owner !== "Val" && owner !== "Trait" && owner !== "Enum") continue;
       const claim = (name: string, claimed: string, how: string): void => {
         const together = claims.get(name) ?? [];
