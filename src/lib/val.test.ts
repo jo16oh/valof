@@ -616,6 +616,7 @@ describe("Val", () => {
       expectTypeOf<PayloadOf<Open>>().toEqualTypeOf<"a" | (string & {})>();
       expectTypeOf<Val<"Prefixed", { a: `x${string}` & {} }>>().toExtend<AnyVal>();
       expectTypeOf<Val<"PrefixedRoot", `x${string}` & {}>>().toExtend<AnyVal>();
+      expectTypeOf<Val<"PrefixedUnion", (`x${string}` & {}) | "a">>().toExtend<AnyVal>();
       expectTypeOf<Val<"NumericRoot", `${number}` & {}>>().toExtend<AnyVal>();
       expectTypeOf<Val<"Flags", { a: boolean & Record<never, never> }>>().toExtend<AnyVal>();
       // An object part that restates a member at the primitive's own type narrows nothing.

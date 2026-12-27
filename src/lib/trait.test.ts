@@ -386,6 +386,18 @@ describe("Trait", () => {
       }>();
     });
 
+    // A primitive intersected with `{}` extends `object`, but its shape is checked as a primitive's.
+    test("can be a primitive intersected with `{}`, but not with an object that has fields", () => {
+      type Prefixed = Trait<"Prefixed", `x${string}` & {}>;
+      type Code = Val<"ShapeCode", `x${string}`, Prefixed>;
+      expectTypeOf<Code>().toExtend<Impl<Prefixed>>();
+      type Either = Trait<"Either", (`x${string}` & {}) | (string & {})>;
+      Trait.companion<Either>();
+      expectTypeOf<DeclarableShape<string & { x: never }>>().toEqualTypeOf<
+        Invalid<"a primitive cannot be intersected with an object type; write the plain type">
+      >();
+    });
+
     test("leaves no field without a value", () => {
       // @ts-expect-error no value fits `x`
       type Clash = Trait<"Clash", { x: string & number }>;
