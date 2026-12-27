@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
 import type { LooseArity } from "./dual/index.ts";
-import type { Payload, PayloadOf, Private, Rec, SeedOf, Unpatchable } from "./index.ts";
+import type { Payload, PayloadOf, Private, Rec, SeedOf, Tag, Unpatchable } from "./index.ts";
 import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./index.ts";
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
@@ -1159,6 +1159,22 @@ describe("Val", () => {
       // @ts-expect-error keys must be strings
       type NumberKey = Val<"Bad", { 1: string }>;
       expectTypeOf<NumberKey>().not.toExtend<AnyVal>();
+    });
+
+    test("a `Tag`, which only an enum reads", () => {
+      // @ts-expect-error write `Tag` in an enum's third type argument
+      type Tagged = Val<"Tagged", Tag<"kind"> & { a: 1 }>;
+      expectTypeOf<VerdictOf<Tagged>>().toEqualTypeOf<
+        Invalid<"write `Tag` in an enum's third type argument">
+      >();
+      // @ts-expect-error nor in a field
+      type Field = Val<"Field", { a: Tag<"kind"> }>;
+      // @ts-expect-error nor in a trait's shape
+      type Shape = Trait<"Shape", Tag<"kind"> & { a: 1 }>;
+      expectTypeOf<TraitVerdictOf<Shape>>().toEqualTypeOf<{
+        readonly Shape: Invalid<"write `Tag` in an enum's third type argument">;
+      }>();
+      expectTypeOf<Field>().not.toBeNever();
     });
   });
 

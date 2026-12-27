@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, test } from "vite-plus/test";
 
-import type { Enum, Impl, Rec, Self, Trait, Val } from "../index.ts";
+import type { Enum, Impl, Rec, Self, Tag, Trait, Val } from "../index.ts";
 import type { RecordOf } from "../val.ts";
 import type { SharedFault, VariantFault } from "./enum-fault.ts";
 
@@ -39,6 +39,15 @@ describe("VariantFault", () => {
     expectTypeOf<FaultOf<string & { format?: "uuid" }>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<FaultOf<unknown>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<FaultOf<undefined>>().toEqualTypeOf<NotRecord>();
+  });
+
+  test("a `Tag` in the variants or in a payload is reported as misplaced", () => {
+    type Misplaced = "write `Tag` in an enum's third type argument";
+    expectTypeOf<FaultOf<Tag<"kind"> & { m: 1 }>>().toEqualTypeOf<Misplaced>();
+    expectTypeOf<FaultOf<Tag<"kind"> & Named>>().toEqualTypeOf<Misplaced>();
+    expectTypeOf<
+      VariantFault<{ A: { n: 1 } } & Tag<"kind">, never, "_tag", never>
+    >().toEqualTypeOf<Misplaced>();
   });
 
   test("a payload that is `any` or `never` has a fault of its own", () => {
@@ -112,6 +121,8 @@ describe("SharedFault", () => {
   test("a record of fields has no fault, with a trait or without", () => {
     expectTypeOf<SharedFaultOf<{ id: string; up: Rec<Money> | null }>>().toBeNever();
     expectTypeOf<SharedFaultOf<{ id: string } & Named>>().toBeNever();
+    expectTypeOf<SharedFaultOf<{ id: string } & Tag<"kind">>>().toBeNever();
+    expectTypeOf<SharedFaultOf<Named & Tag<"kind">>>().toBeNever();
   });
 
   test("shared fields of another kind have the fault of their kind", () => {

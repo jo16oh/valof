@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, test } from "vite-plus/test";
 
-import type { Dyn, Enum, Impl, Rec, Self, Trait, Val } from "../index.ts";
+import type { Dyn, Enum, Impl, Rec, Self, Tag, Trait, Val } from "../index.ts";
 import type { Invalid, RecordOf, Refused } from "../val.ts";
 import type { kindOf } from "./kind.ts";
 
@@ -50,6 +50,13 @@ describe("kindOf", () => {
     // `Wire`'s shape is a primitive.
     expectTypeOf<kindOf<Impl<Wire>>>().toEqualTypeOf<"impl">();
     expectTypeOf<kindOf<RecordOf<string, number>>>().toEqualTypeOf<"collection">();
+  });
+
+  test("a `Tag`, alone or intersected with an object type", () => {
+    expectTypeOf<kindOf<Tag<"kind">>>().toEqualTypeOf<"tag">();
+    expectTypeOf<kindOf<Tag<"kind"> & { a: 1 }>>().toEqualTypeOf<"tag">();
+    expectTypeOf<kindOf<Tag<"kind"> & string[]>>().toEqualTypeOf<"array">();
+    expectTypeOf<kindOf<Tag<"kind"> & (() => void)>>().toEqualTypeOf<"function">();
   });
 
   test("what a broken `Payload` leaves", () => {
