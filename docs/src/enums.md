@@ -304,9 +304,9 @@ On a variant, `Private` removes `create`, `fromRaw` or one of the variant's own 
 its tag.
 
 On the enum, `Private<"seal">` removes `Order.seal` and every variant's `seal`, and
-`Private<"fromRaw">` removes every variant's `fromRaw`. `Private<"create">` removes every variant's
-`create`, including the default ones. On the enum, `Private` with a member's name removes the enum's
-own member, and not a variant's member of the same name.
+`Private<"create">` removes every variant's `create`, including the default ones. `Private` with any
+other name, including `"fromRaw"`, removes that member from the enum and from every variant that
+registers it, except a variant's trait member.
 
 Each variant's default `create` takes every field except the tag, `id` included, so
 `Private<"seal">` alone does not stop callers from choosing an `id`. Remove `create` too, with

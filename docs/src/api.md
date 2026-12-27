@@ -142,8 +142,8 @@ that the variant's earlier steps registered.
 ## Enum Companion Options
 
 The enum's `option` accepts the [companion options](#val-companion-options). They apply to the enum
-and every variant, except that `Private` with a member's name removes only the enum's own member. A
-variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not `"seal"`.
+and every variant. A variant's `option` accepts `Unpatchable<K>`, and `Private<K>` where `K` is not
+`"seal"`.
 
 ## Enum Companion
 

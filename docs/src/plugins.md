@@ -109,9 +109,10 @@ User.patch(user, (u) => {
 });
 ```
 
-In a plugin, `Private` takes `"seal"`, `"create"`, `"fromRaw"` and the names of the members that the
-plugin registers. `.use` rejects a plugin whose `Private` lists any other name. It also rejects a
-type that lacks a key listed in `Unpatchable`.
+In a plugin, `Private` takes any name the companion can hide, including members registered by the
+chain or another plugin. `.use` rejects a plugin whose `Unpatchable` lists a key the type lacks, or
+whose `Private` lists a name the companion cannot hide. `.build` rejects a name in `Private` that no
+step registered.
 
 Write `.option` before the plugin's other steps. Only the plugin's own steps count for this order,
 so a plugin can add options after another plugin registered the seal:
