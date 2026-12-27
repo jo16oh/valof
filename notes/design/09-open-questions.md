@@ -72,7 +72,7 @@
       tells them apart by `E[] extends T`
 
 - [ ] **A `Dyn` as a trait's shape is rejected with a message about a field (2026-12-22, §15.1).** `Trait<"T", Dyn<G>>` is rejected
-      with "a field cannot hold an `Impl`", through the payload rules. `ShapeFault` could test for a `Dyn` as it does for an `Impl`
+      with "a field cannot hold an `Impl`", through the payload rules. `kindOf` has no kind for a `Dyn`, as it has for an `Impl`
 
 - [ ] **`Rec`, left open by the type hunt of 2026-12-21 (§3.7).**
   - **An enum cannot declare a trait whose member references the enum.** With `m: (self: Self) => X` in the trait that the
@@ -1192,15 +1192,19 @@
 
 - [ ] **`kindOf` in the declaration checks (2026-12-27).** `ShapeFault` returns the message for a trait's shape. `DeclarableShape` and the trait's verdict both
       read it, so each message is written once. `SharedFault` and `VariantFault` return the messages for an enum's shared fields and variants
-  - **In an enum, the kind decides the message, through one table, `ByKind` (user).** A kind that the table lacks is a type error. The shared fields and the
-    variants pass their own messages to it. A union of several kinds gets one message, "the shared fields cannot be a union" or "a variant's payload must be a record of fields"
-    - **Withdrawn: `kindOf` as a shortcut for a plain object, with the conditionals that were there before for every other type.** It kept every message, but the
-      conditionals alone gave the same result, so `kindOf` decided nothing
-    - **For a trait and a collection, the table also tests for a primitive or an array.** `string & Named` is a `"trait"`. Without the test, it passed the enum's own check as the shared fields, and `string[] & RecordOf<string, number>` was accepted as a variant's payload (a test audit)
+  - **The kind decides the message, through a table named `ByKind` in each file (user).** A kind that the table lacks is a type error. An enum's shared fields and
+    variants pass their own messages to the enum's table. In an enum, a union of several kinds gets one message, "the shared fields cannot be a union" or "a variant's payload must be a record of fields"
+    - **Withdrawn: `kindOf` as a shortcut for an object, with the conditionals that were there before for every other type.** It kept every message, but `kindOf` decided almost nothing
+    - **For a trait and a collection, the enum's table also tests for a primitive or an array.** `string & Named` is a `"trait"`. Without the test, it passed the enum's own check as the shared fields, and `string[] & RecordOf<string, number>` was accepted as a variant's payload (a test audit). The table of a trait's shape tests a collection for an array, an `Impl` or a trait. Without the test, `RecordOf<string, number> & Named` was accepted as a shape (a test audit)
     - **`kindOf` computes a trait's verdict here,** because it compares the trait with `AnyTrait`. Declarations that already fail with TS2615 get different errors, and no
       other declaration was found to fail
-  - **In a trait's shape, `kindOf` accepts an object or a primitive, and detects `any` and `never`. The conditionals that were there before check every other type, in the same order.**
-    A Val that declares a trait extends the trait's `Impl` too, so as a shape it is reported as an `Impl`. `kindOf` gives only one kind, `"val"`. Open: whether the kind decides the message here too
+    - **A shape that is a union of two faulty kinds gets one message,** "a trait's shape must be a record of fields or a primitive". With two messages, the error printed `Invalid<ShapeFault<…>>` and no message
+    - **A shape that is a name TypeScript cannot find has no fault.** `kindOf` is `any` there, and the table then gave `Invalid<any>`, which added errors at the companions of the trait and of the Vals that declare it
+  - **Messages that changed in a trait's shape**
+    - A Val that declares a trait was reported as an `Impl`, because it extends the trait's `Impl` too. `Money & Named` was reported as a trait. Both are now reported as a Val
+    - `Rec<Money> & Money` was reported as a Val, and `Rec<Money> & Named` as a trait. Both are now reported as a `Rec`
+    - A union of a record of fields or a primitive with one faulty kind (a Val, a `Rec`, an `Impl`, a trait or an array), as `Money | { a: 1 }`, got the payload rules' message, and now gets the message of the faulty kind
+    - A union of two faulty kinds now gets "a trait's shape must be a record of fields or a primitive". `Money | Named` got the payload rules' message, and `User | Impl<Named>`, with `User` a Val that declares `Named`, was reported as an `Impl`
   - **Messages that changed in an enum**
     - `Rec<Money> & Money` was reported as a Val, and `Rec<string> & string` as the shared fields as not a record of fields. Both are now reported as a `Rec`
     - Shared fields that are a union of a primitive and an array, as `string | string[]`, got "the shared fields must be a record of fields", and now get "the shared fields cannot be a union"
@@ -1213,7 +1217,7 @@
   - **How it was checked.** The same declarations were compiled against the old and the new library: 1,760 types, each as a trait's shape, a variant's payload and the shared fields.
     Both accept and reject the same ones on TypeScript 5.9, 6.0 and 7.0. On TypeScript 7.0, they also agree on 2,456 more declarations that reference
     themselves, and on about 42,000 combinations of three types. The emitted `.d.ts` files are identical
-  - **Cost.** core 14,325 unchanged, trait 28,380 → 28,388, enum 65,358 → 65,481, plugin 69,193 → 69,237 instantiations, `index.d.ts` 154.02 → 154.83 kB
+  - **Cost.** core 14,325 unchanged, trait 28,380 → 28,387, enum 65,358 → 65,475, plugin 69,193 → 69,237 instantiations, `index.d.ts` 154.02 → 155.14 kB
 
 - [ ] **An enum cannot hold a trait whose member takes an `Impl` of the same trait, where the trait's shape references the enum (2026-12-27, §15.1).**
 
@@ -1233,6 +1237,7 @@
 
 - [ ] **A bare `RecordOf<string, number>` is accepted as a variant's payload (2026-12-27, a test audit, §15.2).** So is one intersected with an `Impl`. `valof` does not
       export `RecordOf`, and `PayloadOf` and `SeedOf` of a `Val.Record` give a plain record, which is rejected
+  - A trait's shape accepts `RecordOf<string, number>` and `string & RecordOf<string, number>` too
 
 - [ ] **A function type intersected with a trait is ignored in an enum (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: Named & (() => void) }>`, with `Named` a trait, is
       accepted, and so is `Named & (() => void)` as the third type argument. Without the trait, a function type is rejected with "functions are not allowed"
