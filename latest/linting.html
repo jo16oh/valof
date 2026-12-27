@@ -38,10 +38,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4fbc8c0b.js";
+            window.path_to_searchindex_js = "searchindex-dd838842.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-f1210d80.js"></script>
+        <script src="toc-ce6cfea4.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -201,7 +201,6 @@
 <tr><td><code>no-duplicate-brand</code></td><td>a brand string claimed by more than one top-level alias</td><td>error</td></tr>
 <tr><td><code>no-brand-mismatch</code></td><td>a brand whose last segment is not the name of the type it brands</td><td>error</td></tr>
 <tr><td><code>no-unnecessary-alias</code></td><td>a type alias that is a second name for a Val, a Trait or an Enum</td><td>error</td></tr>
-<tr><td><code>no-unimplemented-trait</code></td><td>a Trait a Val, an Enum or a variant declares that its companion does not implement</td><td>error</td></tr>
 <tr><td><code>no-companion-mismatch</code></td><td>a companion, or a variant, bound to a name other than its own</td><td>error</td></tr>
 <tr><td><code>no-split-companion</code></td><td>a companion for a type that another file declares</td><td>error</td></tr>
 <tr><td><code>no-bypassed-companion</code></td><td>a <code>Val.of</code> for a type whose companion is declared</td><td>error</td></tr>
@@ -220,9 +219,9 @@
 </div>
 <ul>
 <li><strong>Warning</strong>: the code around the finding still works.</li>
-<li><strong>Error</strong>: a Val is broken—two types the checker stops distinguishing, a name that has to agree
+<li><strong>Error</strong>: a Val is broken: two types the checker stops distinguishing, a name that has to agree
 with another and does not, a <code>Val.of</code> that skips the seal a companion declares, or a member that
-the types promise but that runs differently or is missing.</li>
+runs differently from what its type promises.</li>
 </ul>
 <p>Two rules error for reasons of their own:</p>
 <ul>
@@ -240,8 +239,10 @@ not tree-shaken, and knip does not report it when it becomes unused.</p>
 <p><code>no-data-type-outside-valof</code> reports a named data type declared outside Valof: an object type, an
 array, a tuple, a primitive, a utility type such as <code>Pick</code>, or an <code>interface</code>. A union of Vals and a
 function type pass. It is off until a project turns it on.</p>
-<p>Mark a type meant for a payload with <code>Payload</code>. It may appear inside a Valof type, and in the
-function passed to <code>implSeal</code> or <code>implCreate</code>.</p>
+<p>Mark a type meant for a payload with <code>Payload</code>. It may appear inside a Valof type, in the first type
+argument of <code>CompanionPlugin.create</code>, and in the function passed to <code>implSeal</code> or <code>implCreate</code>.
+<a href="patterns.html#return-payloads-across-serialization-boundaries"><code>PayloadOf</code></a> removes the brand and
+<code>readonly</code> from a Val, so <code>Payload</code> accepts it:</p>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">import</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75"> Payload</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75"> PayloadOf</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> } </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">from</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "valof"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">;</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> User</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"User"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">id</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">name</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> }&gt;;</span></span>

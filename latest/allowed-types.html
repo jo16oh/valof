@@ -38,10 +38,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4fbc8c0b.js";
+            window.path_to_searchindex_js = "searchindex-dd838842.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-f1210d80.js"></script>
+        <script src="toc-ce6cfea4.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -206,7 +206,7 @@
 </table>
 </div>
 <p>A record keyed by any string, such as <code>Record&lt;string, Money&gt;</code>, is not a payload. Declare a
-<a href="patterns.html#map--set"><code>Val.Record</code></a> for it.</p>
+<a href="records.html"><code>Val.Record</code></a> for it.</p>
 <p>Since <a href="utilities.html#equals"><code>equals</code></a> compares structurally, a field has these limits:</p>
 <ul>
 <li>A field holding a Val may be a union only with <code>null</code> or <code>undefined</code>, as <code>User | null</code>.</li>
@@ -252,7 +252,7 @@ which is what <code>unwrap</code> exists to avoid.</p>
 
 <h2 id="classes-and-functions"><a class="header" href="#classes-and-functions">Classes and functions</a></h2>
 <p>Neither a class instance nor a function can be a payload. <code>Date</code>, the <code>Temporal</code> types, <code>Map</code> and
-<code>Set</code> are all classes. See <a href="patterns.html#dates">Dates</a> and <a href="patterns.html#map--set">Map / Set</a> instead.</p>
+<code>Set</code> are all classes. See <a href="patterns.html#dates">Dates</a> and <a href="records.html">Records</a> instead.</p>
 <p>Because TypeScript is structurally typed, the type checker cannot reject every class. <code>seal</code> accepts
 an instance of any class whose fields match the payload, and a payload type can name a class with no
 methods as a field’s type. The copy that <code>seal</code> and <code>patch</code> make would drop a getter, and the types

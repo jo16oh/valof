@@ -38,10 +38,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4fbc8c0b.js";
+            window.path_to_searchindex_js = "searchindex-dd838842.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-f1210d80.js"></script>
+        <script src="toc-ce6cfea4.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -187,13 +187,16 @@
                         <h1 id="the-default-companion"><a class="header" href="#the-default-companion">The Default Companion</a></h1>
 <p><code>Val.companion&lt;V&gt;().build()</code> returns the default companion: <a href="val.html#construct-values"><code>seal</code></a>, and
 <code>patch</code> for a Val that holds an object payload.</p>
-<p>The steps between <code>Val.companion</code> and <code>.build()</code> replace <code>seal</code> or add functions to the companion.
-Write <code>.implSeal</code> first, then <code>.implCreate</code>. <code>.impl</code>, <code>.implTrait</code> and <code>.implAssoc</code> come next, in
-any order. <code>.impl</code> may appear only once.</p>
+<p>The steps between <code>Val.companion</code> and <code>.build()</code> replace <code>seal</code>, add functions to the companion, or
+restrict it. Write <code>.option</code> first, then <code>.implSeal</code>, then <code>.implCreate</code>. <code>.impl</code>, <code>.implTrait</code> and
+<code>.implAssoc</code> come next, in any order.</p>
 <ul>
 <li><a href="adding-functions.html">Adding Functions to the Companion</a> covers <code>.impl</code> and <code>.implAssoc</code>.</li>
 <li><a href="custom-constructors.html">Custom Constructors and Invariants</a> covers <code>.implSeal</code> and <code>.implCreate</code>.</li>
 <li><a href="traits.html">Traits</a> covers <code>.implTrait</code>.</li>
+<li><a href="plugins.html">Plugins</a> covers <code>.use</code>, which applies a reusable set of steps.</li>
+<li><a href="custom-constructors.html#restrict-the-companion-with-options">Restrict the companion with options</a>
+covers <code>.option</code>.</li>
 </ul>
 <h2 id="derive-a-changed-value-with-patch"><a class="header" href="#derive-a-changed-value-with-patch">Derive a changed value with <code>patch</code></a></h2>
 <p>Without Valof, changing a deeply readonly <code>shop</code> means rebuilding every object on the path:</p>
