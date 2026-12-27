@@ -39,7 +39,7 @@ export const Directive = Val.companion<Directive>()
  * A directive silences the report, not the fact behind it: the other alias claiming a duplicate
  * brand is still reported, since silencing it is its own line's decision.
  */
-export type DirectiveMap = Val.Record<"DirectiveMap", FilePath, Directive[]>;
+export type DirectiveMap = Val.Record<"DirectiveMap", { [path: FilePath]: Directive[] }>;
 export const DirectiveMap = Val.Record.companion<DirectiveMap>()
   .implAssoc(({ fromEntries }) => ({
     from: (scans: readonly Scan[]): DirectiveMap =>
@@ -113,7 +113,7 @@ export function directives(
  * The names one disable comment lists, as a set. A name is what the author wrote, which no rule may
  * have: `no-unused-disable` reports such a name, so it is kept rather than checked against the rules.
  */
-type NameSet = Val.Record<"NameSet", string, true>;
+type NameSet = Val.Record<"NameSet", { [name: string]: true }>;
 const NameSet = Val.Record.companion<NameSet>().build();
 
 /** What a directive silences: the names it listed, or every kind there is. */

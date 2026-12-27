@@ -83,6 +83,8 @@ path (§15.3) would force a raise anyway.
   disappear. Squeezing only whitespace makes the declarations unreadable when go-to-definition opens
   them
 
+**The declaration budget goes to 146 kB, from 144 kB, 2026-12-24.** `Val.Record.From` (§8.3) takes `index.d.ts` from 143.93 to 145.51 kB.
+
 ## 18.4 The `internal/*` that users' declaration output references, 2026-10-25
 
 **With `declaration: true`, exporting a companion was enough to make a user's declaration output

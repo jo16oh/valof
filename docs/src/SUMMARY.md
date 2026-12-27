@@ -9,6 +9,7 @@
   - [The Default Companion](default-companion.md)
   - [Adding Functions to the Companion](adding-functions.md)
   - [Custom Constructors and Invariants](custom-constructors.md)
+  - [Records](records.md)
 - [Enums](enums.md)
 - [Traits](traits.md)
 - [Other Functions](utilities.md)

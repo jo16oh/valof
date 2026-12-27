@@ -45,11 +45,11 @@ export const Enabled = Val.companion<Enabled>()
   .build();
 
 /** The resolved paths a run reports on. */
-export type Targets = Val.Record<"Targets", string, true>;
+export type Targets = Val.Record<"Targets", { [path: string]: true }>;
 export const Targets = Val.Record.companion<Targets>().build();
 
 /** Source to read in place of the file on disk, keyed by resolved path. */
-export type Overlay = Val.Record<"Overlay", string, string>;
+export type Overlay = Val.Record<"Overlay", { [path: string]: string }>;
 export const Overlay = Val.Record.companion<Overlay>().build();
 
 /** How a run reads and reports. Paths are resolved, so any spelling of a file finds it. */
