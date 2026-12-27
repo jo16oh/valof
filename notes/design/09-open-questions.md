@@ -1232,8 +1232,9 @@
 
   - `Dyn<Linked>` in place of `Impl<Linked>` fails too, and so does the trait as the third type argument. A Val that declares such a trait resolves
 
-- [ ] **A `Tag` anywhere but an enum's third type argument is ignored (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: { n: 1 }; B: Tag<"kind"> & { m: 1 } }>`
-      is accepted, and the tag of `B` stays `_tag`. `Trait<"T", Tag<"kind">>` and `Val<"V", Tag<"kind"> & { a: 1 }>` are accepted too
+- [ ] **A `Tag` is still ignored in a few places (2026-12-27, type hunt, §15.2).** §15.2 records the check that rejects a misplaced `Tag`. The declarations below pass, because `kindOf` gives another kind before it looks for a `Tag`. They are left as is, because nobody has a reason to write them, and a meaningless declaration that does no harm needs no check (user)
+  - A `Tag` intersected with a trait in `Val`'s third type argument, as in `Val<"V", { a: 1 }, Named & Tag<"kind">>`
+  - A `Tag` intersected with a Val, a `Rec` or a `RecordOf` in a field, as in `{ a: Tag<"kind"> & Money }`
 
 - [ ] **A bare `RecordOf<string, number>` is accepted as a variant's payload (2026-12-27, a test audit, §15.2).** So is one intersected with an `Impl`. `valof` does not
       export `RecordOf`, and `PayloadOf` and `SeedOf` of a `Val.Record` give a plain record, which is rejected
