@@ -1,6 +1,6 @@
 import { Result as R } from "@praha/byethrow";
 
-import { Val, type Dyn } from "#valof";
+import { Val, type Dyn, type Private } from "#valof";
 
 import { REPOSITORY } from "../../../shared/repository.ts";
 import { Budget } from "../budget.ts";
@@ -19,16 +19,6 @@ export type SizeReport = Val<
   Report
 >;
 export const SizeReport = Val.companion<SizeReport>()
-  .implTrait(Report, () => ({
-    render: (report): string =>
-      [
-        Measurement.render(report.measurement),
-        "",
-        Claims.render(report.claims, report.write),
-        ...problemLines(SizeReport.problems(report)),
-      ].join("\n"),
-    passed: (report): boolean => SizeReport.problems(report).length === 0,
-  }))
   .impl(() => ({
     /** What the measurement found, each bundle over its budget, then each stale claim. */
     problems: ({ measurement, claims, release, write }): string[] => [
@@ -36,6 +26,16 @@ export const SizeReport = Val.companion<SizeReport>()
       ...measurement.bundles.map(BundleSize.budget).filter(Budget.over).map(Budget.overLine),
       ...Claims.problems(claims, { release, write }),
     ],
+  }))
+  .implTrait(Report, ({ problems }) => ({
+    render: (report): string =>
+      [
+        Measurement.render(report.measurement),
+        "",
+        Claims.render(report.claims, report.write),
+        ...problemLines(problems(report)),
+      ].join("\n"),
+    passed: (report): boolean => problems(report).length === 0,
   }))
   .build();
 
@@ -45,6 +45,7 @@ export type SizeCheck = Val<
   Check
 >;
 export const SizeCheck = Val.companion<SizeCheck>()
+  .option<Private<"seal">>()
   .implCreate(
     (options: { suite: Suite; claimed: ClaimedFile[]; release: boolean; write: boolean }) => ({
       name: "size",

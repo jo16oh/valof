@@ -1,4 +1,4 @@
-import { Val } from "#valof";
+import { Val, type Private } from "#valof";
 
 import { pipe } from "../../../../../src/shared/pipe/index.ts";
 import { Budget } from "../../budget.ts";
@@ -68,6 +68,7 @@ export type BundleSize = Val<
   }
 >;
 export const BundleSize = Val.companion<BundleSize>()
+  .option<Private<"seal">>()
   .implCreate((bundle: Bundle, build: BuildResult, base: BuildResult) => ({
     bundle,
     build,

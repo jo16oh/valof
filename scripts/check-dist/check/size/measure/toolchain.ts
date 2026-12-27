@@ -61,15 +61,10 @@ export async function measure(
 
 type Code = Val<"Code", string>;
 const Code = Val.companion<Code>()
-  .impl(({ seal }) => ({
-    minify: (code) =>
-      R.try({
-        try: () => seal(minifySync("bundle.mjs", code).code),
-        catch: (cause) => new MinifyError({ detail: String(cause), cause }),
-      }),
+  .impl(() => ({
     sizes: (code): R.Result<Sizes, MinifyError> =>
       pipe(
-        Code.minify(code),
+        minify(code),
         R.map((minified) => {
           const bytes = Buffer.from(minified, "utf8");
           return Sizes.seal({
@@ -197,5 +192,12 @@ function attempt<A>(
   return R.try({
     try: run,
     catch: (cause) => new CompileError({ mode, step, detail: String(cause), cause }),
+  });
+}
+
+function minify(code: Code): R.Result<Code, MinifyError> {
+  return R.try({
+    try: () => Code.seal(minifySync("bundle.mjs", code).code),
+    catch: (cause) => new MinifyError({ detail: String(cause), cause }),
   });
 }

@@ -5,7 +5,7 @@ import { Result as R } from "@praha/byethrow";
 import { ErrorFactory } from "@praha/error-factory";
 import * as ts from "typescript-5";
 
-import { Val } from "#valof";
+import { Val, type Private } from "#valof";
 
 import { pipe } from "../../../../src/shared/pipe/index.ts";
 import { output, writeJson } from "../../../shared/repository.ts";
@@ -50,6 +50,7 @@ export type RoundTrip = Val<
   }
 >;
 export const RoundTrip = Val.companion<RoundTrip>()
+  .option<Private<"seal">>()
   .implAssoc(({ seal }) => ({
     /**
      * Writes the program to `project`, for the declarations of `exports` emitted to `dts` at the
@@ -128,6 +129,7 @@ export const RoundTrip = Val.companion<RoundTrip>()
 /** The exports of some modules under one directory. */
 export type SourceExports = Val<"SourceExports", { directory: string; modules: ModuleExports[] }>;
 export const SourceExports = Val.companion<SourceExports>()
+  .option<Private<"seal">>()
   .implAssoc(({ seal }) => ({
     /**
      * Reads the exports of `files`, modules under `directory`. Every TypeScript line returns the
@@ -219,7 +221,7 @@ const ModuleExports = Val.companion<ModuleExports>()
   .build();
 
 /** Each export's name, such as `fixture-builders.ts: traitImpl`, keyed by the line that compares it. */
-type ExportNames = Val.Record<"ExportNames", string, string>;
+type ExportNames = Val.Record<"ExportNames", { [line: string]: string }>;
 const ExportNames = Val.Record.companion<ExportNames>().build();
 
 type Export = Val<

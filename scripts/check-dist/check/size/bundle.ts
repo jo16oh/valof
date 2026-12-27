@@ -1,7 +1,7 @@
 import { Val } from "#valof";
 
 /** The names a bundle imports, keyed by the module they come from. */
-export type Imports = Val.Record<"Imports", string, string[]>;
+export type Imports = Val.Record<"Imports", { [module: string]: string[] }>;
 export const Imports = Val.Record.companion<Imports>()
   .impl(({ values, entries, fromEntries }) => ({
     names: (imports) => values(imports).flat(),
