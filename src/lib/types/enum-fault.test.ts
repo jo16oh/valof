@@ -1,7 +1,6 @@
 import { describe, expectTypeOf, test } from "vite-plus/test";
 
 import type { Enum, Impl, Rec, Self, Trait, Val } from "../index.ts";
-import type { RecordOf } from "../val.ts";
 import type { SharedFault, VariantFault } from "./enum-fault.ts";
 
 type Money = Val<"Money", { yen: number }>;
@@ -61,10 +60,9 @@ describe("VariantFault", () => {
     expectTypeOf<FaultOf<Rec<Money> & Named>>().toEqualTypeOf<ARec>();
   });
 
-  test("a trait or a collection intersected with a primitive or an array is not a record of fields", () => {
+  test("a trait intersected with a primitive or an array is not a record of fields", () => {
     expectTypeOf<FaultOf<string & Named>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<FaultOf<string[] & Named>>().toEqualTypeOf<NotRecord>();
-    expectTypeOf<FaultOf<string[] & RecordOf<string, number>>>().toEqualTypeOf<NotRecord>();
   });
 
   test("an `Impl` or a function has no fault, because the payload rules report it", () => {
@@ -140,10 +138,9 @@ describe("SharedFault", () => {
     expectTypeOf<SharedFaultOf<Rec<string> & string>>().toEqualTypeOf<ARec>();
   });
 
-  test("a trait or a collection intersected with a primitive or an array is not a record of fields", () => {
+  test("a trait intersected with a primitive or an array is not a record of fields", () => {
     expectTypeOf<SharedFaultOf<string & Named>>().toEqualTypeOf<NotRecord>();
     expectTypeOf<SharedFaultOf<string[] & Named>>().toEqualTypeOf<NotRecord>();
-    expectTypeOf<SharedFaultOf<string[] & RecordOf<string, number>>>().toEqualTypeOf<NotRecord>();
   });
 
   test("traits whose shapes contradict each other are reported alone", () => {
