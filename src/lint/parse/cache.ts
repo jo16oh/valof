@@ -6,10 +6,10 @@ import { Parser } from "./parser.ts";
  * a run.
  */
 export class ParseCache {
-  #trees = new Map<string, { source: string; parsed: ReturnType<Parser["exec"]> }>();
+  #trees = new Map<string, { source: string; parsed: Parsed }>();
 
   /** The file's tree, parsed again only once its text changes. */
-  tree(parser: Parser, file: FilePath, source: string): ReturnType<Parser["exec"]> {
+  tree(parser: Parser, file: FilePath, source: string): Parsed {
     const found = this.#trees.get(file);
     if (found?.source === source) return found.parsed;
 
@@ -28,3 +28,5 @@ export class ParseCache {
     }
   }
 }
+
+type Parsed = ReturnType<Parser["exec"]>;
