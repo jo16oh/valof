@@ -204,7 +204,7 @@ type Single<Tr> = {
 type UnionMessage =
   "a union of traits is not a trait; write `Impl<A> | Impl<B>` for a value implementing either";
 
-/** One trait, not several intersected, as {@link companion} and `implTrait` take it. */
+/** One trait, not several intersected, as `companion` and `implTrait` take it. */
 export type LoneTrait<Tr> = Kind<Tr> & AnyTrait & Lone<Tr> & Single<Tr>;
 
 // The key is the error message. For an intersection, the checker reports the key as missing from it.
@@ -243,7 +243,7 @@ export type FieldsOf<Tr> =
 export type BrandsOf<Tr> = Tr extends TraitDeclaration<{ readonly brands: infer B }> ? B : never;
 
 /**
- * The trait's name mapped to its members, with an `Invalid` in place of each one {@link Declarable}
+ * The trait's name mapped to its members, with an `Invalid` in place of each one `Declarable`
  * rejects. Unconstrained, so that a broken declaration, which does not satisfy {@link AnyTrait}, can
  * be read out.
  */
@@ -274,7 +274,7 @@ export type NamesOf<Tr extends AnyTrait> = keyof BrandsOf<Tr>;
 /** The members the trait declares. */
 export type MembersOf<Tr extends AnyTrait> = BrandsOf<Tr>[keyof BrandsOf<Tr>];
 
-/** The ones declared {@link Final}: the trait's to implement, and no Val's to replace. */
+/** The ones declared `Final`: the trait's to implement, and no Val's to replace. */
 export type FinalsOf<Tr extends AnyTrait> = {
   [K in keyof MembersOf<Tr>]: MembersOf<Tr>[K] extends { readonly [FinalMark]: true } ? K : never;
 }[keyof MembersOf<Tr>];
@@ -286,7 +286,7 @@ export type Unbound<M, S> = {
     : never;
 };
 
-/** The same members on a {@link Dyn}, where the receiver is already bound. */
+/** The same members on a `Dyn`, where the receiver is already bound. */
 export type Bound<M> = {
   [K in keyof M]: M[K] extends (self: Self, ...args: infer A) => infer R
     ? (...args: A) => R
@@ -337,7 +337,7 @@ type HasSelfBranch<T, Depth extends unknown[]> = 0 extends 1 & T
  * What wants to return a `Self` is a constructor, and a trait has no brand to seal with. Take
  * the field out through a member instead.
  *
- * Taken over the shape rather than the trait, so {@link Trait} can read it while defining
+ * Taken over the shape rather than the trait, so `Trait` can read it while defining
  * itself. Every check here reads the declaration alone, which is what lets it live in the verdict.
  */
 type Declarable<Shape, M extends Members> = {
