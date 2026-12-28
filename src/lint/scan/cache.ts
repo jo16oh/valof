@@ -15,7 +15,7 @@ import type { ScanStore } from "./store.ts";
 export class ScanCache {
   readonly #parses = new ParseCache();
   readonly #store: ScanStore | undefined;
-  #scans = new Map<string, { source: string; scan: Scan }>();
+  #scans = new Map<string, Kept>();
 
   /** A cache that also looks in `store`, and keeps in it each scan it walks. */
   constructor(store?: ScanStore) {
@@ -44,7 +44,7 @@ export class ScanCache {
       parser = loaded.value;
     }
 
-    const scans = new Map<string, { source: string; scan: Scan }>();
+    const scans = new Map<string, Kept>();
     const scanned = sources.map(([file, source], index) => {
       const scan = kept[index] ?? this.#walk(parser!, file, source, modules);
       scans.set(file, { source, scan });
@@ -62,6 +62,9 @@ export class ScanCache {
     return scan;
   }
 }
+
+/** A scan and the text it was walked from. */
+type Kept = { source: string; scan: Scan };
 
 /** Whether every module the scan resolved still resolves to the same thing among `modules`. */
 function resolvesAlike(scan: Scan, file: FilePath, modules: Modules): boolean {
