@@ -113,6 +113,19 @@ test("spares a payload type in a plugin's type arguments, and not in another cal
   ]);
 });
 
+test("spares a payload type under `val` in a plugin's state, and not under another key or outside the state", async () => {
+  const outside =
+    "Named is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate";
+  expect(await reported({}, "plugin-state")).toEqual([
+    `11:57 ${outside}`,
+    `12:13 ${data("Bare")}`,
+    `12:27 ${outside}`,
+    `13:24 ${data("NotState")}`,
+    `13:49 ${outside}`,
+    `14:46 ${outside}`,
+  ]);
+});
+
 test("reads a nested object in a variant, beside an intersected base, in an array and in a mapped type", async () => {
   const nests = (name: string): string =>
     `${name} nests an object that is not a Val; nest a Val instead`;
