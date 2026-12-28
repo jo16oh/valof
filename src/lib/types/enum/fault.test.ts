@@ -83,7 +83,7 @@ describe("VariantFault", () => {
       VariantFault<{ A: { a: 1 } & Named }, never, "name", never>
     >().toEqualTypeOf<Tag>();
     expectTypeOf<
-      VariantFault<{ A: { id: string } }, never, "_tag", "id">
+      VariantFault<{ A: { id: string; n: 1 } }, never, "_tag", "id" | "at">
     >().toEqualTypeOf<"a variant cannot redeclare the shared field `id`; give the variant's field another key">();
     expectTypeOf<
       VariantFault<{ A: { a: 1 } & Named }, Named, "_tag", never>
@@ -147,6 +147,7 @@ describe("SharedFault", () => {
   });
 
   test("the keys cannot be any string, the tag or a field of the enum's trait", () => {
+    type Titled = Trait<"Titled", { name: string; title: string }>;
     expectTypeOf<
       SharedFaultOf<Record<string, number>>
     >().toEqualTypeOf<"the shared fields cannot be keyed by any string; hold a `Val.Record` in a field">();
@@ -154,7 +155,12 @@ describe("SharedFault", () => {
       SharedFaultOf<{ _tag: 1 }>
     >().toEqualTypeOf<"the tag cannot take the name of a shared field">();
     expectTypeOf<
-      SharedFault<{ name: 1 } & Named, { name: string }, Named, "_tag">
+      SharedFault<
+        { id: 1; name: 1 } & Titled,
+        { id: 1; name: string; title: string },
+        Titled,
+        "_tag"
+      >
     >().toEqualTypeOf<"the shared fields cannot redeclare the trait's field `name`; the trait already adds it">();
   });
 
