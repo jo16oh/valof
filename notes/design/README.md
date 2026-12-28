@@ -75,7 +75,15 @@ Before changing the code on the left, read the sections on the right. A path mat
 | --------------------------------------------------------------------------- | -------------------------- |
 | `src/lib/val.ts`, `src/lib/namespace/val.ts`, `src/lib/namespace/record.ts` | §2–6, §8.3, §11            |
 | `src/lib/types/`                                                            | §3, §9, §11                |
-| `src/lib/types/mismatched.ts`                                               | §6.7                       |
+| `src/lib/types/shared/mismatched.ts`                                        | §6.7                       |
+| `src/lib/types/shared/create.ts`                                            | §6.7, §6.11                |
+| `src/lib/types/shared/deep-readonly.ts`                                     | §4                         |
+| `src/lib/types/shared/options.ts`                                           | §6.12, §6.10, §8.4         |
+| `src/lib/types/shared/patch.ts`                                             | §6.2, §6.10                |
+| `src/lib/types/shared/record.ts`                                            | §8.3                       |
+| `src/lib/types/shared/seal.ts`                                              | §6.7                       |
+| `src/lib/types/shared/steps.ts`                                             | §6.5, §6.12, §15.4         |
+| `src/lib/types/shared/verdict.ts`                                           | §15.1                      |
 | `src/lib/types/shape-fault.ts`                                              | §15.1                      |
 | `src/lib/types/enum-fault.ts`                                               | §15.2                      |
 | `src/lib/plugin.ts`                                                         | §21, §6.12, §3             |

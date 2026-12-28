@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, test } from "vite-plus/test";
 
-import type { Dyn, Enum, Impl, Rec, Self, Tag, Trait, Val } from "../index.ts";
-import type { Invalid, RecordOf, Refused } from "../val.ts";
+import type { Dyn, Enum, Impl, Rec, Self, Tag, Trait, Val } from "../../index.ts";
+import type { Invalid, RecordOf, Refused } from "../../val.ts";
 import type { kindOf } from "./kind.ts";
 
 type UserId = Val<"UserId", string>;

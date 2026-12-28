@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, test } from "vite-plus/test";
 
-import type { Enum, Impl, Trait, Val } from "../index.ts";
-import type { Invalid } from "../val.ts";
+import type { Enum, Impl, Trait, Val } from "../../index.ts";
+import type { Invalid } from "../../val.ts";
 import type { RecArgument } from "./rec-argument.ts";
 
 type Money = Val<"Money", { yen: number }>;
