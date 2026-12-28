@@ -16,6 +16,8 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      claim: ${{ steps.claim.outputs.patch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,8 +38,53 @@ jobs:
       # release ships, and fails until the scripts are updated to the current API, so they are
       # updated before a release, not after it.
       - run: vp run check-dist ${RELEASE:+"$RELEASE"}
+        id: check-dist
         env:
           RELEASE: ${{ startsWith(github.head_ref, 'chore/release-') && '--release' || '' }}
+
+      # The patch is empty where the claim is current. Where a bundle is over its budget, this step
+      # fails before it sets the patch. The `claim` job runs in neither case.
+      - name: Update the bundle-size claim
+        id: claim
+        if: failure() && steps.check-dist.outcome == 'failure'
+        run: |
+          vp run check-dist --size --write
+          # A random delimiter, so no line of the patch can end the output early.
+          delimiter="EOF_$(openssl rand -hex 16)"
+          { echo "patch<<$delimiter"; git diff -- docs/src/introduction.md; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+
+  # Commits the updated claim to the PR's branch. A job of its own, so the token that can push
+  # never reaches the PR's code or its dependencies.
+  claim:
+    needs: ci
+    # Not on a fork, where the token cannot push. Not on a PR stacked on another, because its commit
+    # would conflict with the one on the branch below (notes §16.5).
+    if: >-
+      failure() && needs.ci.outputs.claim != '' && github.event.pull_request.head.repo.full_name ==
+      github.repository && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # the commit is pushed to the PR's branch
+    steps:
+      # The branch itself, not its merge with main. The push fails if the branch moved since.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Commit the claim
+        run: |
+          git apply --include=docs/src/introduction.md <<< "$PATCH"
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --message "docs: update the bundle-size claim" -- docs/src/introduction.md
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$HEAD_REF"
+          echo "::warning::Updated the bundle-size claim. Select \"Approve workflows to run\" on the PR to start CI on the new commit."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+          PATCH: ${{ needs.ci.outputs.claim }}
 
   workflows:
     runs-on: ubuntu-latest
