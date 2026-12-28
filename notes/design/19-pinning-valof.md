@@ -43,8 +43,7 @@ git diff --quiet "$pin" -- src tsconfig.json tsconfig.build.json
 
 **ts-compatibility reads the scripts as fixtures only when they match.** It runs the scripts that
 import `#valof` through type checking and declaration output on each line. When they do not match, it
-only logs that it skipped them, without failing. Only a release PR (`chore/release-*`) requires the
-match, with `--require-pin`. That makes the scripts catch up before the release.
+only logs that it skipped them, without failing. Only a release PR (`chore/release-*`) and the release workflow require the match, with `--release`. That makes the scripts catch up before the release.
 
 - Copy the scripts into a work directory, with a `package.json` of
   `{"imports": {"#valof": "valof"}}`. `#valof` resolves through `exports` to `node_modules/valof` in
@@ -72,6 +71,19 @@ time, but install goes from 0.16 s to 1.1 s. The cost is that the hash ships in 
 **The name includes `pinned` and `for-scripts`.** This pin is what every `#valof` resolves to, in
 `vp check` and bundle-size as well as ts-compatibility. `pinned` says that the scripts run on a valof
 other than the current `src`.
+
+### `bump-version` moves the pin, 2026-12-28
+
+**`vp run bump-version` runs `pin-valof origin/main`, so the release commit carries the pin.** Before, the pin moved in a PR of its own
+ahead of every release, even when the scripts needed no change.
+
+- **The checks run before the version changes.** The order is the pin, `vp check`, `check-dist --release --write`, then `bumpp`. A step that fails can leave uncommitted changes on `main`, in `package.json`, `README.md` and `docs/src/introduction.md`. The script prints how to undo them
+- **Where the scripts fail on the new pin, the script stops.** The pin and the fix then go in a PR of their own, as before. That PR starts from a clean `main`, because the claims in `README.md` and `package.json` that `check-dist` rewrote belong to the release
+- **`bump-version` runs all of `check-dist`, not `--size` alone.** The compat check type-checks the scripts against `dist` on every TypeScript line. Without it,
+  a script that fails on one TypeScript line stops the release PR in CI, after the push
+- **`pin-valof <rev>` keeps a pin that builds the same `dist` as `<rev>`.** The commit that writes a pin moves `main` past it, so the pin never equals
+  `origin/main`. Without the comparison, every release would change the hash, even with no change to the runtime
+- **`vp install` runs after the pull.** Without it, the checks could fail because the installed dependencies are older than the ones `main` uses
 
 ### Rejected options
 
