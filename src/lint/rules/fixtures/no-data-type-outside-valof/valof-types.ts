@@ -9,7 +9,8 @@ export type Points = Val.Record<"Points", { [key: string]: Point }>;
 export const limit = 3;
 export const count = (): number => limit;
 export type Limited = Val<"Limited", { limit: typeof limit }> | null;
-export type Counted = Enum<"Counted", { A: { n: ReturnType<typeof count> }; B: { m: number } }>;
+export type Counted = Enum<"Counted", { A: { n: ReturnType<typeof count> }; B: { m: number } }> | null;
 
 export type Spaced = valof.Enum<"Spaced", { A: { n: number }; B: { m: number } }>;
 export type Named = valof.Trait<"Named", { name: string }>;
+export type Wrapped = valof.Payload<{ x: number }>;
