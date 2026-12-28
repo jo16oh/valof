@@ -139,7 +139,7 @@ export type IsWholeEnum<E> = [E] extends [AnyEnum]
     : false
   : false;
 
-/** The declaration's own keys, which are the variants and nothing else. {@link Fault} rejects a numeric or symbol key. */
+/** The declaration's own keys, which are the variants and nothing else. `Fault` rejects a numeric or symbol key. */
 export type VariantKeys<D> = Extract<keyof D, string | number>;
 
 /** A variant's fields, with the ones its traits require. */
@@ -568,7 +568,7 @@ type CreateMethod<E extends AnyEnum, N extends keyof VariantsOf<E>, C, R> = [C] 
  * The seal takes the tag, which `create` writes. `patch` cannot reach it, the way `Unpatchable`
  * excludes a key from `patch`.
  *
- * {@link Private} removes `seal`, `fromRaw`, `create` or one of the variant's own members. `create`
+ * `Private` removes `seal`, `fromRaw`, `create` or one of the variant's own members. `create`
  * may be the default one or one `.implCreate` registered.
  *
  * What the seal produces arrives as `R` rather than being read off `F` at each member: one
