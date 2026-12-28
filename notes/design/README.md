@@ -39,7 +39,7 @@ grep -rnE '^#+ .*(Rejected|Withdrawn)|^ *(- )?\*\*(Rejected|Withdrawn)' notes/de
 - **§7 Deferred** ([07-deferred.md](07-deferred.md)) freeze (adopted in dev only), Map/Set, Date/Temporal, TaggedEnum, Result, dispatching equals, putting the wiring target on `.impl`, bigint (removed on 2026-10-28, the rejected "keep it" option, the JSON round-trip hole that is not guaranteed, allowed again on 2026-11-18)
 - **§8 Idioms** ([08-idioms.md](08-idioms.md)) Set/Map via Record, dates, using a schema library alongside (`Val.Record<B, R>`, which takes a record type and replaced `Val.Record<B, K, V>` and the withdrawn `Val.Record.From` (2026-12-24), the API for schema libraries, rejected and then adopted as `schema` (§22), why the book recommends ArkType over the other schema libraries, and why the seal does not drop undeclared keys, 2026-12-23), fields excluded from the update path, framework state containers (§8.5, not reproduced in dev), integers above 2^53 (§8.6, decimal integer strings for a JSON route)
 - **§9 Open / to verify** ([09-open-questions.md](09-open-questions.md)) The next work is here
-- **§10 v1 scope** ([10-v1-scope.md](10-v1-scope.md)) 10.1 supported TypeScript (the last release of each line onward, checking `dist` installed the way npm installs it, through `exports`, declaration round-trips)
+- **§10 v1 scope** ([10-v1-scope.md](10-v1-scope.md)) 10.1 supported TypeScript (the last release of each line onward, checking `dist` installed the way npm installs it, through `exports`, declaration round-trips, a time limit for each compiler run (2026-12-28))
 - **§11 Where to surface type errors** ([11-type-error-placement.md](11-type-error-placement.md)) The parameter position (A) and the verdict position (B, `Verdict`). A check that reads only type arguments goes in B; a check that reads the call site's state goes in A. Three bugs that placed the check in neither
 - **§12 Naming** ([12-naming.md](12-naming.md)) The package name `valof`, the type name `Val`, the trademark search
 - **§13 Deciding the API shape** ([13-api-shape.md](13-api-shape.md)) Six rejected designs before two-step currying (the builder in §13.6 was adopted on 2026-10-23)
@@ -92,6 +92,7 @@ Before changing the code on the left, read the sections on the right. A path mat
 | `src/lint/integration-tests/`, the `*.test.ts` files under `src/lint/`      | §14.10–14.11               |
 | `scripts/check-dist/`                                                       | §16, §18                   |
 | `scripts/check-dist/check/compat/`, `scripts/shared/typescript-lines.ts`    | §10.1, §18.5               |
+| `scripts/shared/repository.ts`                                              | §10.1                      |
 | `scripts/pin-valof/`                                                        | §19                        |
 
 A lint rule still being planned is in §9.

@@ -22,6 +22,10 @@ const SCRIPTS = join(DIRECTORY, "scripts");
 // more than Node's default limit.
 const HEAP = 8192;
 
+// How long one compiler may run, in milliseconds. The slowest run, a round trip, takes 45 s, and
+// some mistakes in a type make a run never end (notes §10.1).
+const LIMIT = 180_000;
+
 export class StalePinError extends ErrorFactory({
   name: "StalePinError",
   message: ({ pin }) =>
@@ -280,7 +284,7 @@ async function typecheck(
   exports: SourceExports,
   current: boolean,
 ): Promise<string[]> {
-  const run = tsc(alias, HEAP);
+  const run = tsc(alias, { memory: HEAP, limit: LIMIT });
   const dts = join(DIRECTORY, "dts", alias);
   const own = join(SCRIPTS, "dts", alias);
   try {
