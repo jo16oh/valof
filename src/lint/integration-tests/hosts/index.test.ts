@@ -70,7 +70,11 @@ test("eslint runs the same plugin", () => {
 
 // Neither host checks a plugin's settings, and each handles an error from a rule in its own way.
 test.each([
-  { host: "oxlint", args: ["--threads", "1", "--config", "unknown-setting.oxlint.json"] },
+  // The format is set, because the one Oxlint picks on GitHub Actions leaves the message out.
+  {
+    host: "oxlint",
+    args: ["--threads", "1", "--format", "stylish", "--config", "unknown-setting.oxlint.json"],
+  },
   { host: "eslint", args: ["--no-config-lookup", "--config", "unknown-setting.eslint.config.mjs"] },
 ])(
   "$host fails on a setting the plugin does not take, where the rule only warns",
