@@ -1,13 +1,5 @@
 import { Enum, Val, type VariantOf } from "../../lib/index.ts";
-import {
-  annotationOf,
-  keyName,
-  Lines,
-  typeParams,
-  unparenthesized,
-  type Node,
-  type Position,
-} from "../parse/ast.ts";
+import { keyName, Lines, unparenthesized, type Node, type Position } from "../parse/ast.ts";
 import { Bindings } from "./bindings.ts";
 import { stepOf } from "./chains.ts";
 
@@ -55,7 +47,6 @@ export type Shape = Enum<
     Data: {};
     Primitive: {};
     Interface: {};
-    NestedObject: {};
     Class: {};
     Constraint: {};
     Extraction: {};
@@ -142,54 +133,14 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
     return inside.type === "Other" && PRIMITIVE.has(inside.nodeType);
   };
 
-  /** An object below the top of a payload: `Val<"A", { total: { amount: number } }>`. */
-  const nested = (payload: Node | null | undefined, alias: string): void => {
-    const top = unparenthesized(payload);
-    const literals = top?.type === "TSIntersectionType" ? top.types.map(unparenthesized) : [top];
-    for (const literal of literals) {
-      // `Record<K, V>` is another spelling of an object type whose values are `V`.
-      if (literal?.type === "TSTypeReference" && nameOf(literal, bound) === "Record") {
-        nestedValue(typeParams(literal.typeArguments)[1], alias);
-        continue;
-      }
-      if (literal?.type !== "TSTypeLiteral") continue;
-      for (const member of literal.members) {
-        nestedValue(annotationOf(member), alias);
-      }
-    }
-  };
-
-  /** An object written as the value of a payload's key, or as the element of an array there. */
-  const nestedValue = (value: Node | null | undefined, alias: string): void => {
-    const type = bare(value);
-    const element = type?.type === "TSArrayType" ? bare(type.elementType) : type;
-    if (element?.type === "TSTypeLiteral" || element?.type === "TSMappedType") {
-      report("NestedObject", alias, element);
-    }
-  };
-
   const alias = (declaration: VariantOf<Node, "TSTypeAliasDeclaration">): void => {
     const { id, typeAnnotation: rhs } = declaration;
     if (id.type !== "Identifier") return;
     const { name } = id;
     const top = bare(rhs);
     const valof = top && nameOf(top, bound);
-    const args = top?.type === "TSTypeReference" ? typeParams(top.typeArguments) : [];
     if (valof === "Payload") {
       payloadAliases.push(name);
-      return;
-    }
-    if (valof === "Val") {
-      nested(args[1], name);
-      return;
-    }
-    if (valof === "Enum") {
-      const record = unparenthesized(args[1]);
-      if (record?.type === "TSTypeLiteral") {
-        for (const variant of record.members) {
-          nested(annotationOf(variant), name);
-        }
-      }
       return;
     }
     if (valof && VALOF.has(valof)) return;
