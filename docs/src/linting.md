@@ -26,7 +26,7 @@ pnpm add -D oxc-parser   # valof does not install it for you
 | `no-detached-variant`            | a variant bound to a local name without the name of its enum                                                                                     | warning |
 | `no-readonly-payload`            | `readonly`, `Readonly<…>` or `ReadonlyArray<…>` in a Val's or a variant's payload                                                                | warning |
 | `no-hidden-optional`             | a default or rest parameter that a member's type annotation hides                                                                                | error   |
-| `no-data-type-outside-valof`     | a data type declared outside Valof                                                                                                               | off     |
+| `no-data-type-outside-valof`     | an exported data type declared outside Valof                                                                                                     | off     |
 | `no-vague-disable`               | a disable comment leaving out the rules it silences, or its scope                                                                                | error   |
 | `no-unused-disable`              | a disable comment naming a rule that reports nothing there                                                                                       | warning |
 
@@ -51,34 +51,35 @@ not tree-shaken, and knip does not report it when it becomes unused.
 
 ## Enforcing Valof for data types
 
-`no-data-type-outside-valof` reports a named data type declared outside Valof: an object type, an
-array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. A union of Vals, a
-function type and an object nested in a payload pass. It is off until a project turns it on.
+`no-data-type-outside-valof` reports an exported data type declared outside Valof: an object type,
+an array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. An unexported data
+type passes, even in the signature of an exported function. A union of Vals, a function type and an
+object nested in a payload pass. It is off until a project turns it on.
 
-Mark a type meant for a payload with `Payload`. It may appear inside a Valof type, in the first type
-argument of `CompanionPlugin.create`, as the type of `val` or `readPayload` in an intersection with
-`CompanionBuilderState`, and in the function passed to `implSeal` or `implCreate`.
+Mark an exported type meant for a payload with `Payload`. It may appear inside a Valof type, in the
+first type argument of `CompanionPlugin.create`, as the type of `val` or `readPayload` in an
+intersection with `CompanionBuilderState`, and in the function passed to `implSeal` or `implCreate`.
 [`PayloadOf`](patterns.md#return-payloads-across-serialization-boundaries) removes the brand and
 `readonly` from a Val, so `Payload` accepts it:
 
 ```ts
 import { Val, type Payload, type PayloadOf } from "valof";
 
-type User = Val<"User", { id: string; name: string }>;
-type Fields = Payload<Omit<PayloadOf<User>, "id">>;
+export type User = Val<"User", { id: string; name: string }>;
+export type Fields = Payload<Omit<PayloadOf<User>, "id">>;
 
-const User = Val.companion<User>()
+export const User = Val.companion<User>()
   .implCreate((fields: Fields) => ({ ...fields, id: crypto.randomUUID() }))
   .build();
 ```
 
 Three settings, each off by default, make the rule report more:
 
-| setting       | reports                                                                     |
-| ------------- | --------------------------------------------------------------------------- |
-| `classes`     | a class, declared or as an expression                                       |
-| `constraints` | a data shape in a type parameter's constraint, `<T extends { id: string }>` |
-| `extraction`  | a type taken out of a value: `typeof`, `ReturnType`, `Awaited` and the like |
+| setting       | reports                                                                               |
+| ------------- | ------------------------------------------------------------------------------------- |
+| `classes`     | an exported class, declared or as an expression                                       |
+| `constraints` | a data shape in a type parameter's constraint, `<T extends { id: string }>`           |
+| `extraction`  | an exported type taken out of a value: `typeof`, `ReturnType`, `Awaited` and the like |
 
 ## Disable comments
 
