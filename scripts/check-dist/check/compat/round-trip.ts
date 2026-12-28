@@ -1,5 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
 
 import { Result as R } from "@praha/byethrow";
 import { ErrorFactory } from "@praha/error-factory";
@@ -61,17 +61,31 @@ export const RoundTrip = Val.companion<RoundTrip>()
      * exports it. A type alias or an interface the module declares compares equal to the one its
      * declaration declares again. An enum, a `unique symbol`, or a class with a private member does
      * not.
+     *
+     * A value compares with its declaration in a copy whose type aliases refer to the module's own.
+     * The two types then share their type arguments, which `Equal` would otherwise expand and
+     * compare in full. Each alias still compares with the one its declaration declares.
      */
     write: async (exports: SourceExports, dts: string, project: string): Promise<RoundTrip> => {
       const imports: string[] = [];
+      const links: Promise<void>[] = [];
       const comparisons: Comparison[] = [];
 
       for (const [index, { file, symbols }] of exports.modules.entries()) {
         const path = relative(exports.directory, file);
         const module = path.replace(/\.ts$/, ".js");
+        const linked = path.replace(/\.ts$/, ".linked");
         imports.push(
           `import type * as S${index} from "${relative(project, join(exports.directory, module))}";`,
           `import type * as D${index} from "${relative(project, join(dts, module))}";`,
+          `import type * as L${index} from "${relative(project, join(dts, `${linked}.js`))}";`,
+        );
+        links.push(
+          link(
+            join(dts, path.replace(/\.ts$/, ".d.ts")),
+            join(dts, `${linked}.ts`),
+            join(exports.directory, module),
+          ),
         );
         for (const { name, value, parameters } of symbols) {
           if (value) {
@@ -91,6 +105,7 @@ export const RoundTrip = Val.companion<RoundTrip>()
       ];
       const lines = comparisons.map(Comparison.line);
 
+      await Promise.all(links);
       await mkdir(project, { recursive: true });
       await writeFile(join(project, "index.ts"), `${[...head, ...lines].join("\n")}\n`);
       await writeJson(join(project, "tsconfig.json"), {
@@ -167,8 +182,9 @@ export const SourceExports = Val.companion<SourceExports>()
   .build();
 
 /**
- * One export of module `S${index}`, compared with its declaration in `D${index}`, under `name`,
- * such as `fixture-builders.ts: traitImpl`.
+ * One export of module `S${index}`, compared with its declaration, under `name`, such as
+ * `fixture-builders.ts: traitImpl`. `D${index}` holds the declarations as emitted, and `L${index}`
+ * the copy {@link link} writes.
  */
 type Comparison = Val<"Comparison", { name: string; source: string; declaration: string }>;
 const Comparison = Val.companion<Comparison>()
@@ -178,7 +194,7 @@ const Comparison = Val.companion<Comparison>()
       seal({
         name: `${path}: ${name}`,
         source: `typeof S${index}.${name}`,
-        declaration: `typeof D${index}.${name}`,
+        declaration: `typeof L${index}.${name}`,
       }),
     /** A type the module at `path` exports, which takes `parameters` type parameters. */
     type: (path: string, index: number, name: string, parameters: number): Comparison => {
@@ -267,3 +283,28 @@ const Export = Val.companion<Export>()
     },
   }))
   .build();
+
+/**
+ * Copies the declaration file `emitted` to `linked`, with each type alias it exports pointing at the
+ * one the module at `source` exports.
+ *
+ * `linked` ends in `.ts`, not `.d.ts`. Under `skipLibCheck`, a reference that does not resolve in a
+ * `.d.ts` raises no error and compares equal to every type.
+ */
+async function link(emitted: string, linked: string, source: string): Promise<void> {
+  const text = await readFile(emitted, "utf8");
+  const module = relative(dirname(linked), source);
+  const aliases = ts
+    .createSourceFile(emitted, text, ts.ScriptTarget.Latest)
+    .statements.filter(ts.isTypeAliasDeclaration)
+    .filter(({ modifiers }) => modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword));
+
+  // From the last one, so the positions of those before it stay valid.
+  const copy = aliases.reduceRight((rest, { name, typeParameters = [], type }) => {
+    const list = typeParameters.map((parameter) => parameter.name.text).join(", ");
+    const target = `import("${module}").${name.text}${list && `<${list}>`}`;
+    return `${rest.slice(0, type.pos)} ${target}${rest.slice(type.end)}`;
+  }, text);
+
+  await writeFile(linked, copy);
+}

@@ -197,9 +197,9 @@ inferred type. If declaration output changes an export's type, the check fails t
 (§10.1 "Declaration round trip"). At first the check searched the `.d.ts` for the string
 `/*elided*/`.
 
-**7.1 stays out of the ts-compatibility lines.** It is in beta. Once a stable release ships, the
-`typescript` devDependency moves to it as the current line (§10.1). The spots that 7.1 turns into
-TS7056 appear as `/*elided*/` on the earlier lines, so the check above catches them.
+**7.1 has been in the compatibility check since 2026-12-28.** The `typescript` devDependency, which the check runs as its 7.x
+line (§10.1), moved from 7.0.2 to 7.1.2 (#398). Until then, the check left it out, at first because 7.1 was in beta. The spots
+that 7.1 turns into TS7056 appear as `/*elided*/` on the earlier lines, so the check above caught them.
 
 ## 18.6 `AnyVal`, `AnyEnum` and `AnyTrait` are no longer exported from the entry, 2026-11-12
 

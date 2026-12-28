@@ -18,12 +18,13 @@ const DIRECTORY = join(ROOT, "docs/.generated/ts-compatibility");
 
 const SCRIPTS = join(DIRECTORY, "scripts");
 
-// The heap of one compiler, in megabytes. The round trip expands every builder in full, which takes
-// more than Node's default limit.
-const HEAP = 8192;
+// The heap of one compiler, in megabytes. The round trip takes 2.6 GB, and Node's default limit
+// depends on the machine.
+const HEAP = 4096;
 
-// How long one compiler may run, in milliseconds. The slowest run, a round trip, takes 45 s, and
-// some mistakes in a type make a run never end (notes §10.1).
+// How long one compiler may run, in milliseconds. The slowest run, a round trip, takes 11 s on
+// an idle machine and over 60 s on a busy one. Some mistakes in a type make a run never end (notes
+// §10.1).
 const LIMIT = 180_000;
 
 export class StalePinError extends ErrorFactory({
@@ -288,7 +289,7 @@ async function typecheck(
   const dts = join(DIRECTORY, "dts", alias);
   const own = join(SCRIPTS, "dts", alias);
   try {
-    await run(["-p", DIRECTORY]);
+    // Typechecks the modules as well as emitting their declarations.
     await run(["-p", join(DIRECTORY, "tsconfig.declaration.json"), "--outDir", dts]);
     if (current) {
       await run(["-p", SCRIPTS, "--outDir", own]);
