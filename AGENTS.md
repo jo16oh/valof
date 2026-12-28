@@ -191,7 +191,8 @@ The README carries what a reader needs before writing code. What they need only 
 wrong goes in the JSDoc of the thing it describes, where the hover arrives together with the type
 error that raised the question.
 
-Do not name an example type `Box`. Valof reserves it for a planned built-in type.
+Do not name an example type `Box`. Readers can confuse it with the box that `dyn` makes, the
+equivalent of Rust's `Box<dyn Trait>`.
 
 A GitHub callout needs `<!-- prettier-ignore -->` above it:
 
