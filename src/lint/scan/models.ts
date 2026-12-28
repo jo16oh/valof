@@ -35,6 +35,9 @@ const EXTRACTION: ReadonlySet<string> = new Set([
   "ConstructorParameters",
 ]);
 
+/** The keys of `CompanionBuilderState` under which a plugin states the payload it requires. */
+const STATE_PAYLOAD: ReadonlySet<string> = new Set(["val", "readPayload"]);
+
 /** The keyword types that, written alone, name a primitive. A literal type is one too. */
 const PRIMITIVE: ReadonlySet<string> = new Set([
   "TSStringKeyword",
@@ -235,7 +238,7 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       }
       case "TSIntersectionType":
         if (isPluginState(node, bound)) {
-          // `val` states the payload a plugin requires, so a payload type is written there.
+          // A payload type may be written under the keys in `STATE_PAYLOAD`.
           for (const one of node.types) {
             visitState(one, allowed);
           }
@@ -274,7 +277,7 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
     for (const member of state.members) {
       const key =
         member.type === "TSPropertySignature" ? keyName(member.key, member.computed) : undefined;
-      visit(member, allowed || key === "val");
+      visit(member, allowed || (key !== undefined && STATE_PAYLOAD.has(key)));
     }
   };
   visit(program, false);
