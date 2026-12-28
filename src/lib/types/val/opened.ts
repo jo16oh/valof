@@ -18,7 +18,7 @@ export type Opened<T> = T extends unknown
         : T
       : kindOf<T> extends "collection"
         ? T extends RecordOf<infer K, infer V>
-          ? { [P in OpenedKey<K>]?: Opened<V> }
+          ? { [P in OpenedKey<K>]: Opened<V> }
           : never
         : kindOf<T> extends "array"
           ? // Rebuilds an array with `Array`, whose type argument is deferred. A mapped type over the array would resolve a `Rec` of the Val being opened.
