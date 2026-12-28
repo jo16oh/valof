@@ -4,17 +4,26 @@ import {
   type Duals,
   type LooseArity,
   type Looses,
-  type Omission,
 } from "./dual/index.ts";
 import { Shared, Traits } from "./keys.ts";
 import type { InvalidKey, RefusedKey, TraitBrands, TraitTypes } from "./keys.ts";
 import * as Trait from "./namespace/trait.ts";
+import type { Memberless } from "./types/implemented.ts";
+import type { LoneTrait, OneTrait } from "./types/one-trait.ts";
 import type { ShapeFault } from "./types/shape-fault.ts";
+import type {
+  BrandsOf,
+  FinalsOf,
+  MembersOf,
+  NamesOf,
+  ShapeOf,
+  TraitsOf,
+} from "./types/trait-declaration.ts";
+import type { AnyMembers, Declarable, OneMembers } from "./types/trait-members.ts";
+import type { Bound, Unbound } from "./types/unbound.ts";
 import {
-  type AnyVal,
   type AssocMembers,
   type Checked,
-  type DeepReadonly,
   type Grown,
   type Own,
   type Invalid,
@@ -22,12 +31,25 @@ import {
   type OneLiteral,
   type Primitive,
   type IsUnion,
-  type Reserved,
   type AnyField,
   type AnyKeys,
   type UnionToIntersection,
   type Wired,
 } from "./val.ts";
+
+export type { LoneTrait, OneTrait } from "./types/one-trait.ts";
+export type {
+  BrandsOf,
+  FieldsOf,
+  FinalsOf,
+  MembersOf,
+  NamesOf,
+  ShapeOf,
+  TraitsOf,
+  VerdictOf,
+} from "./types/trait-declaration.ts";
+export type { Bound, Unbound } from "./types/unbound.ts";
+export type { Build, MissingOf, Promised, Undone } from "./types/implemented.ts";
 
 declare const SelfMark: unique symbol;
 
@@ -44,7 +66,7 @@ export type Self = { readonly [SelfMark]: true };
 
 type AnyMember = (self: never, ...args: never[]) => unknown;
 
-declare const FinalMark: unique symbol;
+export declare const FinalMark: unique symbol;
 
 /**
  * Marks a member the trait implements permanently. `implTrait` may not replace it, and rejects the
@@ -86,7 +108,7 @@ export declare class TraitPhantom<B> {
  */
 // The key is the error message. When a value's type is a trait, the checker reports the key as
 // missing from the value.
-declare class TraitDeclaration<D> {
+export declare class TraitDeclaration<D> {
   protected readonly "a trait is only a declaration; type a value implementing it with `Impl<Trait>`": D;
 }
 
@@ -171,14 +193,6 @@ export type DeclarableShape<Shape> = [Shape] extends [infer S]
     : Invalid<ShapeFault<S>>
   : unknown;
 
-type AnyMembers<M> = { [K in keyof M]-?: 0 extends 1 & M[K] ? K : never }[keyof M];
-
-type OneMembers<M, Shape> = [M] extends [infer X extends Members]
-  ? IsUnion<X> extends true
-    ? Invalid<"a trait's members must be one object type, not a union">
-    : Declarable<Shape, X>
-  : Members;
-
 /**
  * A value implementing the trait: any Val declaring it. A {@link Dyn} is not one; pass `box.value`
  * instead. Write several traits as one intersection, `Impl<Greetable & Serializable>`, as in a
@@ -186,68 +200,8 @@ type OneMembers<M, Shape> = [M] extends [infer X extends Members]
  */
 export type Impl<Tr extends OneTrait<Tr>> = ShapeOf<Tr> & TraitPhantom<BrandsOf<Tr>>;
 
-/** A trait, or several intersected, but not a union of them. */
-export type OneTrait<Tr> = Kind<Tr> & AnyTrait & Single<Tr>;
-
-// The key is the error message. Without it, the checker reports the key of `AnyTrait`, which is
-// written for a trait used as a value's type.
-type Kind<Tr> = {
-  readonly [K in "not a trait" as [Tr] extends [AnyTrait] ? never : K]: never;
-};
-
-// The key is the error message. For a union, the checker reports the key as missing from each trait
-// in it.
-type Single<Tr> = {
-  readonly [K in UnionMessage as [Tr] extends [UnionToIntersection<Tr>] ? never : K]: never;
-};
-
-type UnionMessage =
-  "a union of traits is not a trait; write `Impl<A> | Impl<B>` for a value implementing either";
-
-/** One trait, not several intersected, as `companion` and `implTrait` take it. */
-export type LoneTrait<Tr> = Kind<Tr> & AnyTrait & Lone<Tr> & Single<Tr>;
-
-// The key is the error message. For an intersection, the checker reports the key as missing from it.
-type Lone<Tr> = {
-  readonly [
-    K in LoneMessage as [Tr] extends [UnionToIntersection<Tr>]
-      ? [BrandNames<Tr>] extends [UnionToIntersection<BrandNames<Tr>>]
-        ? never
-        : K
-      : K
-  ]: never;
-};
-
-type BrandNames<Tr> = keyof BrandsOf<Tr>;
-
-type LoneMessage = "`Trait.companion` and `implTrait` take one trait; write one for each trait";
-
 /** Any value implementing a trait, as a constraint. */
 export type AnyImpl = TraitPhantom<unknown>;
-
-/** The fields a trait requires, read-only. */
-export type ShapeOf<Tr extends AnyTrait> = DeepReadonly<FieldsOf<Tr>>;
-
-/** The fields a trait requires, as the declaration wrote them. */
-export type FieldsOf<Tr> =
-  Tr extends TraitDeclaration<infer D>
-    ? // Literal shapes that contradict intersect the declarations to `never`, and inferring the shape from `never` gives `unknown`.
-      [D] extends [never]
-      ? never
-      : D extends { readonly shape: infer S }
-        ? S
-        : never
-    : never;
-
-/** The trait's name mapped to its members, as declared. */
-export type BrandsOf<Tr> = Tr extends TraitDeclaration<{ readonly brands: infer B }> ? B : never;
-
-/**
- * The trait's name mapped to its members, with an `Invalid` in place of each one `Declarable`
- * rejects. Unconstrained, so that a broken declaration, which does not satisfy {@link AnyTrait}, can
- * be read out.
- */
-export type VerdictOf<Tr> = Tr extends TraitDeclaration<{ readonly verdict: infer V }> ? V : never;
 
 /**
  * The trait brands a Val carries, or nothing when it declares none.
@@ -259,119 +213,6 @@ export type VerdictOf<Tr> = Tr extends TraitDeclaration<{ readonly verdict: infe
 export type TraitBrand<Tr extends AnyTrait> = [Tr] extends [never]
   ? unknown
   : TraitPhantom<BrandsOf<Tr>>;
-
-/**
- * The traits a Val declares, or `never` when it declares none.
- *
- * Read through a conditional rather than an index: intersecting a plain Val with
- * {@link TraitPhantom} to reach the key would return `string`, and every trait would look declared.
- */
-export type TraitsOf<V> = V extends TraitPhantom<infer B> ? keyof B : never;
-
-/** The names a trait carries: one, or several when traits were intersected. */
-export type NamesOf<Tr extends AnyTrait> = keyof BrandsOf<Tr>;
-
-/** The members the trait declares. */
-export type MembersOf<Tr extends AnyTrait> = BrandsOf<Tr>[keyof BrandsOf<Tr>];
-
-/** The ones declared `Final`: the trait's to implement, and no Val's to replace. */
-export type FinalsOf<Tr extends AnyTrait> = {
-  [K in keyof MembersOf<Tr>]: MembersOf<Tr>[K] extends { readonly [FinalMark]: true } ? K : never;
-}[keyof MembersOf<Tr>];
-
-/** A trait's members as a Val implements them: the receiver first, as in every companion. */
-export type Unbound<M, S> = {
-  [K in keyof M]: M[K] extends (self: Self, ...args: infer A) => infer R
-    ? (self: S, ...args: A) => R
-    : never;
-};
-
-/** The same members on a `Dyn`, where the receiver is already bound. */
-export type Bound<M> = {
-  [K in keyof M]: M[K] extends (self: Self, ...args: infer A) => infer R
-    ? (...args: A) => R
-    : never;
-};
-
-// The search stops at five levels, the parameter or return type itself being the first. Without the
-// bound, a type that refers to itself, such as `Promise` or a linked list, makes it fail with TS2615.
-// Self inside more than four nested types is missed.
-type HasSelf<T, Depth extends unknown[] = []> = Depth["length"] extends 5
-  ? false
-  : true extends (T extends unknown ? HasSelfBranch<T, [...Depth, unknown]> : never)
-    ? true
-    : false;
-
-// A `PromiseLike` is unwrapped rather than searched. Searched through `then`, its `T` appears at the
-// callback's parameter, two levels deeper than the unwrapped `T`, so the depth bound reaches two
-// fewer levels inside it.
-//
-// `any` is not `Self`. Without the check, a member returning `Map` is rejected because of
-// the `thisArg?: any` parameter of `forEach`.
-type HasSelfBranch<T, Depth extends unknown[]> = 0 extends 1 & T
-  ? false
-  : [T] extends [Self]
-    ? true
-    : T extends AnyVal
-      ? false
-      : T extends PromiseLike<infer U>
-        ? HasSelf<U, Depth>
-        : T extends (...args: infer A) => infer R
-          ? true extends HasSelf<R, Depth> | { [I in keyof A]: HasSelf<A[I], Depth> }[number]
-            ? true
-            : false
-          : T extends readonly unknown[]
-            ? true extends { [I in keyof T]: HasSelf<T[I], Depth> }[number]
-              ? true
-              : false
-            : T extends object
-              ? true extends { [K in keyof T]: HasSelf<T[K], Depth> }[keyof T]
-                ? true
-                : false
-              : false;
-
-/**
- * Rejects a member a Val could not carry: one with `Self` in a parameter after the first, one
- * returning `Self`, and one named after something the library reserves, the trait's own `dyn` included.
- *
- * What wants to return a `Self` is a constructor, and a trait has no brand to seal with. Take
- * the field out through a member instead.
- *
- * Taken over the shape rather than the trait, so `Trait` can read it while defining
- * itself. Every check here reads the declaration alone, which is what lets it live in the verdict.
- */
-type Declarable<Shape, M extends Members> = {
-  // `any` satisfies the shape's own constraint, so the members report it.
-  [K in keyof M]: 0 extends 1 & Shape
-    ? Invalid<"a trait's shape cannot be `any` or `never`; write its fields">
-    : string extends K
-      ? Invalid<"a trait lists its members by name; write each one">
-      : K extends "value"
-        ? Invalid<"a trait member cannot take `value`, which a box reads its value through">
-        : K extends Reserved
-          ? Invalid<"a trait member cannot take a name the library reserves">
-          : K extends symbol
-            ? Invalid<"a trait member's name must be a string">
-            : Record<never, never> extends Pick<M, K>
-              ? Invalid<"a trait member cannot be optional; declare it required">
-              : M[K] extends (self: infer S, ...args: infer A) => infer R
-                ? [Self] extends [S]
-                  ? true extends { [I in keyof A]: HasSelf<A[I]> }[number]
-                    ? Invalid<"Self can only be a member's first parameter">
-                    : HasSelf<R> extends true
-                      ? Invalid<"a trait member cannot return Self">
-                      : Omission<M[K]> extends string
-                        ? Invalid<Omission<M[K]> & string>
-                        : // `infer` reads a generic member with its type parameters filled in, which
-                          // the member itself does not accept back.
-                          [((self: S, ...args: A) => R) & { readonly [FinalMark]: true }] extends [
-                              M[K] & { readonly [FinalMark]: true },
-                            ]
-                          ? M[K]
-                          : Invalid<"a trait member cannot be generic, because a box gives each member one signature">
-                  : Invalid<"a trait member must take `Self` as its first parameter">
-                : M[K];
-};
 
 /**
  * A value paired with one Val's implementation of a trait: Rust's `Box<dyn Trait>`, with the
@@ -453,44 +294,6 @@ export type DynStep<
         : Invalid<"a trait with no members has nothing to box">
       : Invalid<"this type does not declare the trait">,
 ) => Boxed<Tr>;
-
-// The names among `Tr`'s traits that declare no members.
-type Memberless<Tr extends AnyTrait> = {
-  [K in NamesOf<Tr>]: [keyof BrandsOf<Tr>[K]] extends [never] ? K : never;
-}[NamesOf<Tr>];
-
-// The members of `V`'s traits, except those in `Done`. Only `implTrait` may register them.
-export type Promised<V, Done = never> = V extends TraitPhantom<infer B> ? Undone<B, Done> : never;
-
-// An alias of its own, which a declaration writes by name. A conditional it writes out in full
-// does not compare equal to this one.
-export type Undone<B, Done, N = keyof B> = N extends Done ? never : keyof B[N & keyof B];
-
-// Why `build` rejects a chain that registered `T`: one message for each trait of `V` with a member
-// `T` lacks, except those in `Skip`. `At` is `"Circle."` for a trait a variant declares.
-// The message is written where the trait's name is known. TypeScript compares an unresolved template
-// literal by reference, and a builder would then differ from its own declaration.
-export type MissingOf<V, T, Skip = never, At extends string = ""> =
-  V extends TraitPhantom<infer B>
-    ? {
-        [K in keyof B]: K extends Skip
-          ? never
-          : [T, keyof B[K]] extends [Requiring<keyof B[K]>, keyof T]
-            ? never
-            : `the companion does not implement the trait "${At}${K & string}"; add \`.implTrait\``;
-      }[keyof B]
-    : never;
-
-// What a companion with every member in `K` is assignable to. A record without those keys listed, as
-// `Record<string, …>`, is not, nor is one where a key is optional.
-// `keyof T` is compared too, because `{}` is assignable to `{ valueOf: unknown }`.
-// `T` is compared whole. A conditional over each key of `T` that reads the key's modifier, as
-// `{} extends Pick<T, P>`, makes a generic builder differ from its own declaration.
-type Requiring<K extends PropertyKey> = { [P in K]: unknown };
-
-// A builder's `build`, or why it is rejected.
-// A property, so the error is placed on `.build` and the companion is not returned.
-export type Build<Missing, C> = [Missing] extends [never] ? () => C : Invalid<Missing & string>;
 
 /**
  * What the trait implements itself: its own members, over the trait.
