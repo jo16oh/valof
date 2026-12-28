@@ -1,24 +1,13 @@
 import { dual, type Arity, type LooseArity } from "./dual/index.ts";
-import type {
-  EnumKey,
-  EnumTypes,
-  TagKey,
-  TagTypes,
-  VariantOptionKey,
-  VariantName,
-} from "./keys.ts";
+import type { EnumKey, EnumTypes, TagKey, TagTypes } from "./keys.ts";
 import * as Enum from "./namespace/enum.ts";
-import type { Additions, CreatedBy, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
+import type { Additions, CreatedBy, Pluggable, Plugin, StateOf } from "./plugin.ts";
 import type {
-  AnyImpl,
   AnyTrait,
-  BrandsOf,
   Implement,
   MembersOf,
-  NamesOf,
   LoneTrait,
   FieldsOf,
-  LooseTrait,
   TraitHost,
   DynStep,
   Build,
@@ -27,7 +16,44 @@ import type {
   TraitsOf,
   Unbound,
 } from "./trait.ts";
+import type {
+  Built,
+  FieldsIn,
+  Joined,
+  KeysOf,
+  Literal,
+  SharedArg,
+  SharedIn,
+  SharedKeys,
+  SharedWritten,
+  TagIn,
+  TraitNames,
+  TraitsIn,
+  Unshared,
+  VariantKeys,
+  Written,
+} from "./types/enum-declaration.ts";
 import type { SharedFault, VariantFault } from "./types/enum-fault.ts";
+import type {
+  AnyKey,
+  EnumOption,
+  OptionOn,
+  OptionsOf,
+  UnhideableOnEnum,
+  Unpatched,
+  VariantOption,
+} from "./types/enum-options.ts";
+import type { CheckedSeal, Exclusive, PluginSeal } from "./types/enum-seal.ts";
+import type {
+  At,
+  Sealed,
+  Unclaimed,
+  Ungated,
+  Unimplemented,
+  UnionTakes,
+  VariantAdded,
+} from "./types/enum-steps.ts";
+import type { EnumArms, Returned, TagArms } from "./types/match.ts";
 import type { kindOf } from "./types/shared/kind.ts";
 import {
   assertVariantPayload,
@@ -62,20 +88,27 @@ import {
   type Passes,
   type Prior,
   type PatchFn,
-  type Private,
-  type Primitive,
   type Registered as Steps,
-  type Synchronous,
-  type OfPayload,
   type Takes,
-  type UnpatchablePhantom,
-  type UnpatchableKeys,
   type First,
   type Unregistered,
   type Unhidden,
   type Unsealed,
   type Wired,
 } from "./val.ts";
+
+export type {
+  FieldsIn,
+  KeysOf,
+  Loose,
+  MemberNames,
+  TraitNames,
+  TraitsIn,
+  VariantKeys,
+} from "./types/enum-declaration.ts";
+export type { VariantOption } from "./types/enum-options.ts";
+export type { PluginSeal } from "./types/enum-seal.ts";
+export type { Unimplemented, VariantAdded } from "./types/enum-steps.ts";
 
 /**
  * The key that holds an enum companion's `match` on a tag string, and its `key`:
@@ -139,50 +172,9 @@ export type IsWholeEnum<E> = [E] extends [AnyEnum]
     : false
   : false;
 
-/** The declaration's own keys, which are the variants and nothing else. `Fault` rejects a numeric or symbol key. */
-export type VariantKeys<D> = Extract<keyof D, string | number>;
-
-/** A variant's fields, with the ones its traits require. */
-export type FieldsIn<P> = [P] extends [LooseTrait]
-  ? Unshared<Pick<P, keyof P>, KeysOf<FieldsOf<P>>> & FieldsOf<P>
-  : P;
-
 type VariantsIn<D> = { [N in VariantKeys<D>]: FieldsIn<D[N]> };
 
 type VariantTraitsIn<D> = { [N in VariantKeys<D>]: TraitsIn<D[N]> };
-
-type TagIn<X> = [X] extends [TagPhantom<infer T>] ? T : "_tag";
-
-/** `T`, or a placeholder where it is not one literal, so a broken name or tag reports its own fault. */
-type Literal<T extends string> = IsOneLiteral<T> extends true ? T : "?";
-
-/** `any` and `never`, which take every branch of a conditional or none. */
-export type Loose<T> = 0 extends 1 & T ? true : [T] extends [never] ? true : false;
-
-/** The variants to build, with a placeholder for `any` and `never`, so the brand reports them alone. */
-type Built<D> = Loose<D> extends true ? { "?": Record<never, never> } : D;
-
-/** The third type argument, with nothing in place of `any` and `never`, for the same reason. */
-type SharedArg<X> = Loose<X> extends true ? Record<never, never> : X;
-
-/** The fields every variant holds, with the ones the enum's traits require. */
-type SharedIn<X> = [TraitsIn<X>] extends [never]
-  ? SharedWritten<X>
-  : Unshared<SharedWritten<X>, KeysOf<FieldsOf<TraitsIn<X>>>> & FieldsOf<TraitsIn<X>>;
-
-/** The shared fields the declaration writes. An `Impl` stays whole, so the payload rules reject it. */
-type SharedWritten<X> = [X] extends [AnyImpl] ? X : Pick<X, keyof X>;
-
-export type TraitsIn<X> = X extends LooseTrait ? X : never;
-
-/** The traits the enum declares and the ones one variant declares, either of which may be none. */
-type Joined<A, B> = [A] extends [never] ? B : [B] extends [never] ? A : A & B;
-
-export type TraitNames<Tr> = [Tr] extends [never]
-  ? never
-  : Tr extends AnyTrait
-    ? NamesOf<Tr>
-    : never;
 
 /**
  * Why this declaration cannot stand, or `never`. Read from the type arguments alone, so it lives in
@@ -192,17 +184,6 @@ type Fault<K extends string, D, X, S, Tr extends AnyTrait, Tg extends string> =
   | (IsOneLiteral<K> extends false ? "an enum's name must be one string literal" : never)
   | SharedFault<X, S, Tr, Tg>
   | VariantFault<D, Tr, Tg, SharedKeys<SharedArg<X>>>;
-
-// `P` without the keys in `Held`, where it declares them. A declaration that redeclares a field is
-// rejected. This keeps one declaration of the field, because two would resolve each other where
-// both hold a `Rec`.
-type Unshared<P, Held extends PropertyKey> = [keyof P & Held] extends [never] ? P : Omit<P, Held>;
-
-/** The keys every variant holds: the shared fields and the ones the enum's traits require. */
-type SharedKeys<X> = keyof X | KeysOf<FieldsOf<TraitsIn<X>>>;
-
-// A primitive shape holds no field, so its members are not keys a variant could redeclare.
-export type KeysOf<T> = T extends Primitive ? never : T extends unknown ? keyof T : never;
 
 // The faults as constraints, so the type argument reports them. The brand repeats them for `any`
 // and `never`, which satisfy every constraint. Each reads its argument through `infer`, as
@@ -257,13 +238,6 @@ type Disagreement<T, Tr extends AnyTrait> = [AnyKeys<T>] extends [never]
       : never
     : never
   : AnyField<T>;
-
-/** The fields a declaration writes, without the ones its traits add. An `Impl` stays whole, so the rules reject it. */
-type Written<P> = [P] extends [AnyImpl] ? P : [P] extends [LooseTrait] ? Pick<P, keyof P> : P;
-
-/** Every trait's member names. `keyof` over their union would keep only the shared ones. */
-export type MemberNames<Tr extends AnyTrait> =
-  MembersOf<Tr> extends infer M ? (M extends unknown ? keyof M : never) : never;
 
 // The fault is placed in the brand the phantom carries, never at the top level of `Enum`. An alias
 // whose top level is a conditional loses its name once it resolves, and a consumer's `.d.ts`
@@ -325,7 +299,7 @@ type Enum<
 export { Enum };
 
 /** Read through the class, since a private key is unreachable by an index. */
-type Declared<E> =
+export type Declared<E> =
   E extends EnumPhantom<infer K, infer V, infer S, infer Tr, infer Tg, infer VT>
     ? { name: K; variants: V; shared: S; traits: Tr; tag: Tg; variantTraits: VT }
     : never;
@@ -350,7 +324,7 @@ export type SharedOf<E extends AnyEnum> = Declared<E>["shared"];
  */
 export type TagOf<E extends AnyEnum> = Declared<E>["tag"] & string;
 
-type DeclaredTraits<E extends AnyEnum> = Extract<Declared<E>["traits"], AnyTrait>;
+export type DeclaredTraits<E extends AnyEnum> = Extract<Declared<E>["traits"], AnyTrait>;
 
 type OwnTraits<E extends AnyEnum, N extends keyof VariantsOf<E>> = Extract<
   Declared<E>["variantTraits"][N],
@@ -392,66 +366,10 @@ export type SeedFor<E extends AnyEnum, N extends keyof VariantsOf<E>> = DeepRead
 
 /** One variant's payload with its tag. */
 // The tag goes in before the payload is read, so a variant with no fields is not an empty object.
-type Tagged<E extends AnyEnum, N extends keyof VariantsOf<E>> = DeepReadonly<
+export type Tagged<E extends AnyEnum, N extends keyof VariantsOf<E>> = DeepReadonly<
   VariantsOf<E>[N] & SharedOf<E> & { readonly [P in TagOf<E>]: N & string },
   true
 >;
-
-/** One handler per variant, its argument narrowed. */
-type Handlers<E extends AnyEnum> = {
-  [N in keyof VariantsOf<E>]: (value: VariantOf<E, N>) => unknown;
-};
-
-/**
- * The keys whose handler runs for the rest: `[Otherwise]`, and `_` unless a variant is named `_`.
- */
-type Wild<F> = typeof Otherwise | ("_" extends keyof F ? never : "_");
-
-/**
- * What `match` accepts. `F` holds a handler per tag. Without a {@link Wild} key, the literal needs
- * every one of them. With one, it needs only that key, which takes `Rest` and is rejected once no
- * tag is left. The literal may hold only one of them. A key `F` does not hold gets `Stray`.
- *
- * The excess property check cannot reject a stray key: the parameter intersects `H`, which is
- * inferred from the literal, so the check is placed on the parameter instead (notes §11.1).
- */
-// Only the key set `K` is inferred. Inferring the whole literal as `H` leaves `_`'s argument at
-// `never`. A union of the two forms in place of the conditional reports a forgotten variant as
-// "Property '_' is missing".
-type Arms<F, K extends PropertyKey, Rest, Stray> = [Extract<K, Wild<F>>] extends [never]
-  ? { [N in K | keyof F]: N extends keyof F ? F[N] : Stray }
-  : {
-      [N in K]: N extends keyof F
-        ? F[N]
-        : N extends Wild<F>
-          ? [Exclude<keyof F, K>] extends [never]
-            ? N extends "_"
-              ? "every variant has a handler, so `_` never runs"
-              : "every variant has a handler, so `[Otherwise]` never runs"
-            : N extends "_"
-              ? typeof Otherwise extends K
-                ? "`[Otherwise]` handles the rest already"
-                : Rest
-              : Rest
-          : Stray;
-    };
-
-type EnumArms<E extends AnyEnum, K extends PropertyKey> = Arms<
-  Handlers<E>,
-  K,
-  (rest: Exclude<E, Record<TagOf<E>, K>>) => unknown,
-  "this enum has no such variant"
->;
-
-type TagArms<T extends PropertyKey, K extends PropertyKey, Stray> = Arms<
-  { [N in T]: () => unknown },
-  K,
-  () => unknown,
-  Stray
->;
-
-/** What a registered seal hands back. The library never inspects it. */
-type Returned<F> = F extends (...args: never[]) => infer R ? R : never;
 
 /** A gate and the same gate without the copy. See `Val`'s `seal`. */
 type Creates<A extends unknown[], R> = ((...args: A) => R) & {
@@ -469,46 +387,6 @@ type VariantSealImpl<E extends AnyEnum, N extends keyof VariantsOf<E>> = (
 ) => unknown;
 
 /**
- * Checks the seal passed to `.implSeal`. `S` is the seal the step expects. See `CheckedSeal` in
- * `types/shared/seal.ts`.
- */
-type CheckedSeal<S extends (...args: never[]) => unknown, A extends readonly unknown[], R> = ((
-  ...args: A
-) => R) extends S
-  ? Synchronous<R, OfPayload<A, Parameters<S>[0]>>
-  : // See `CheckedSeal` in `types/shared/seal.ts`.
-    (
-      ...args: Parameters<S>
-    ) => Invalid<"a seal is one function taking the read-only payload, and the default seal alone after it">;
-
-/** What `option` on variant `N` added, among the enum's options. */
-export declare class VariantOption<N extends string, X> {
-  readonly [VariantOptionKey]: X;
-  readonly [VariantName]: N;
-}
-
-/** Every key some variant's seal takes. */
-type AnyKey<E extends AnyEnum> = {
-  [N in keyof VariantsOf<E>]: keyof SeedFor<E, N>;
-}[keyof VariantsOf<E>] &
-  string;
-
-/** What the enum's `option` takes. See `CompanionOption` in `types/shared/options.ts`. */
-type EnumOption<E extends AnyEnum> = Private<string> | UnpatchablePhantom<AnyKey<E>>;
-
-/** The names `Private` cannot hide on the enum. */
-type UnhideableOnEnum<E extends AnyEnum> =
-  | Unhidden
-  | "match"
-  | Exclude<keyof VariantsOf<E>, "seal" | "create">
-  | MemberNames<Declared<E>["traits"]>;
-
-/** What one variant's `option` takes. */
-type OptionOn<E extends AnyEnum, N extends keyof VariantsOf<E>> =
-  | Private<string>
-  | UnpatchablePhantom<keyof SeedFor<E, N> & string>;
-
-/**
  * The names `Private` cannot hide on one variant. `seal` is one, because the enum's `seal` builds
  * any variant from its tag.
  */
@@ -517,30 +395,10 @@ type UnhideableOn<E extends AnyEnum, N extends keyof VariantsOf<E>> =
   | "seal"
   | Promised<VariantOf<E, N>>;
 
-type OptionsOf<X, N> =
-  X extends VariantOption<N & string, unknown> ? X[typeof VariantOptionKey] : never;
-
-/** The keys `patch` leaves out on one variant: the enum's, and the variant's own. */
-type Unpatched<O extends Options, N> =
-  | UnpatchableKeys<O[number]>
-  | UnpatchableKeys<OptionsOf<O[number], N>>;
-
 /** The names hidden on variant `N`: those its own `option` hides, and the enum's, except what the variant keeps. */
 type HiddenOn<O extends Options, N extends keyof VariantsOf<E>, E extends AnyEnum> =
   | HiddenBy<OptionsOf<O[number], N>>
   | Exclude<HiddenBy<O[number]>, UnhideableOn<E, N>>;
-
-/** What one variant's builder state holds under `` `${N}:${K}` ``, or `D` where nothing does. */
-type At<VM, N extends string, K extends string, D = undefined> = `${N}:${K}` extends keyof VM
-  ? unknown extends VM[`${N}:${K}`]
-    ? D
-    : VM[`${N}:${K}`]
-  : D;
-
-/** What a variant's gates return: its seal's return, or the variant. */
-type Sealed<E extends AnyEnum, N extends keyof VariantsOf<E>, F> = [F] extends [undefined]
-  ? VariantOf<E, N>
-  : Returned<F>;
 
 /** The public face of `create`: its own arguments, and whatever the seal returns. */
 type CreateMethod<E extends AnyEnum, N extends keyof VariantsOf<E>, C, R> = [C] extends [undefined]
@@ -677,19 +535,6 @@ type EnumMissing<E extends AnyEnum, O extends Options, VM, M, A> =
     }[keyof VariantsOf<E> & string];
 
 /**
- * Rejects a name an earlier step registered, as `Grown` does, and a trait member's name, because the
- * companion and `dyn` would still call the trait's.
- */
-// One type gives both messages, because two messages intersect to `never`.
-type Unclaimed<E extends AnyEnum, M, Taken> = M & {
-  [K in keyof M]: K extends MemberNames<Declared<E>["traits"]>
-    ? Invalid<"a trait the enum declares answers to this name">
-    : K extends Taken
-      ? Invalid<"this name is already taken">
-      : unknown;
-};
-
-/**
  * What `.impl` accepts. A variant's name is reserved: a member taking one would shadow the
  * variant.
  */
@@ -705,22 +550,6 @@ export type Match<E extends AnyEnum> = {
   <K extends PropertyKey, H>(handlers: EnumArms<E, K> & H): (value: E) => Returned<H[keyof H]>;
   <K extends PropertyKey, H>(value: E, handlers: EnumArms<E, K> & H): Returned<H[keyof H]>;
 };
-
-/** Every field some variant declares. */
-type VariantFields<E extends AnyEnum> = {
-  [N in keyof VariantsOf<E>]: keyof VariantsOf<E>[N];
-}[keyof VariantsOf<E>];
-
-/**
- * A tagged payload that holds no other variant's field. TypeScript accepts an object whose tag is a
- * union wherever each of the tag's values fits, so one holding every variant's fields would pass a
- * union of {@link Tagged} and keep the fields the selected variant does not declare.
- */
-type Exclusive<E extends AnyEnum> = {
-  [N in keyof VariantsOf<E>]: Tagged<E, N> & {
-    readonly [K in Exclude<VariantFields<E>, keyof Tagged<E, N>>]?: never;
-  };
-}[keyof VariantsOf<E>];
 
 /** What an enum dispatches on a tag alone, under {@link Tag}. */
 export type ByTag<E extends AnyEnum> = {
@@ -832,12 +661,6 @@ interface VariantStep {
   closed: "members";
 }
 
-// The member names of the declared traits a plugin does not implement. The plugin may not use them
-// for its own members.
-export type Unimplemented<Tr, Done, N = TraitNames<Tr>> = N extends Done
-  ? never
-  : keyof BrandsOf<Tr>[N & keyof BrandsOf<Tr>];
-
 /** The names one variant's members and `implAssoc` took, which a later step may not take again. */
 type VariantNames<VM, N extends string> =
   | keyof At<VM, N, "members", Record<never, never>>
@@ -897,30 +720,6 @@ export type VariantState<
   never,
   "val"
 >;
-
-/** What `.implSeal`'s check says of the seal a plugin registered. `S` is as in {@link CheckedSeal}. */
-export type PluginSeal<S extends (...args: never[]) => unknown, F> = [F] extends [
-  (...args: infer A) => infer R,
-]
-  ? CheckedSeal<S, A, R>
-  : unknown;
-
-// What a plugin adds to one variant's builder state. A key holds `unknown` where the plugin did not
-// take its step, which `At` reads as absent. The condition is not `"members" extends B["steps"]`,
-// because TypeScript writes `B["members"]` under it as another type in the declaration.
-//
-// The keys do not depend on `B`. The builder's variants are a mapped type that reads them, and
-// where they depend on `B`, `use`'s return type stays unresolved and compares different from its
-// own declaration.
-export type VariantAdded<N extends string, B extends Additions> = {
-  [K in `${N}:seal`]: Or<B["seal"], unknown>;
-} & { [K in `${N}:create`]: Or<B["creator"], unknown> } & {
-  [K in `${N}:members`]: B["members"];
-} & {
-  [K in `${N}:assoc`]: B["assoc"];
-} & {
-  [K in `${N}:closed`]: [Extract<B["steps"], "members">] extends [never] ? unknown : true;
-};
 
 /**
  * One variant's steps on the builder, `.Circle.implSeal(…)`: the steps `Val.companion` takes, in
@@ -1049,19 +848,6 @@ export type VariantSteps<
           }));
 
 /**
- * What `implTrait` on the union accepts for `Tr`. A trait one variant declares is that variant's
- * to implement.
- */
-type UnionTakes<E extends AnyEnum, Tr extends AnyTrait, M, Ok> =
-  string extends NamesOf<Tr>
-    ? Takes<E, Tr, M, Ok>
-    : [NamesOf<Tr>] extends [TraitNames<DeclaredTraits<E>>]
-      ? Takes<E, Tr, M, Ok>
-      : [NamesOf<Tr>] extends [TraitsOf<E>]
-        ? "a variant declares this trait, so it implements the trait itself"
-        : Takes<E, Tr, M, Ok>;
-
-/**
  * What `Enum.companion` returns, which its steps add to and `.build()` closes.
  *
  * Inferred, not written: it is exported so your own declarations can name it.
@@ -1186,11 +972,6 @@ export type EnumBuilder<
       ...impl: Passes<Tr, G, I, EnumSupplied<E, VM, M, A>>
     ) => EnumBuilder<E, O, VM, M & Unbound<MembersOf<Tr>, E>, L, D | "members", A>;
   };
-
-// An enum has no seal or `create` to register. `Steps` holds the steps the plugin took.
-type Ungated<Steps> = [Extract<Steps, "implSeal" | "implCreate">] extends [never]
-  ? unknown
-  : Invalid<"an enum has no seal or `create` of its own; apply this plugin to a variant">;
 
 /** What the enum's own part of the builder passes to a plugin. */
 export type EnumState<E extends AnyEnum, VM> = StateOf<
