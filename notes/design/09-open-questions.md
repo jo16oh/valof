@@ -7,7 +7,7 @@
   - **Three PRs (user).**
     1. Done: `kindOf` in `src/lib/types/kind.ts`, with its tests beside it, and the `Validate` family branches on it
     2. Done, 2026-12-28: `Opened` branches on it. `Erased`, `DeepReadonly`, `Drafted`, `DeepReadonlyRequirement` and `Thawed` do not (see "`kindOf` in `Opened`" below). The checks of an enum's variants and shared fields, and of a trait's shape, already did (see "`kindOf` in the declaration checks" below)
-    3. Split the types of `val.ts` into files, then those of `enum.ts` and `trait.ts`
+    3. Split the types of `val.ts` into files (done, 2026-12-28), then those of `enum.ts` and `trait.ts`. See "Move the types that compute a result" below
   - **A type that computes has a camelCase name, as in ArkType, unless TypeScript can print the name.** TypeScript prints a type
     under the name it is declared with (§15.2, 2026-12-24), so a type whose name can appear in an error, a hover or an emitted `.d.ts` stays in
     PascalCase. `kindOf` returns only string literals, which print as themselves
@@ -128,7 +128,7 @@
   Shop.seal(narrow); // home is typed City, and City.seal never ran
   ```
   - TypeScript has no exact types, and the runtime does not know which fields hold a Val
-  - ~~Closing it takes a runtime schema.~~ Not needed (the plan below). The companion references the Val each field holds (`Val.companion<Shop>({ home: City })`),
+  - ~~Closing it takes a runtime schema.~~ Not needed (the plan above). The companion references the Val each field holds (`Val.companion<Shop>({ home: City })`),
     and the seal checks that each field holds a value that Val's seal returned. The root mark records only that some seal returned
     a node. The schema puts which Val a field holds into the runtime, which §2.1 keeps in the type alone
 
@@ -1164,7 +1164,11 @@
   - **A type that `val.ts` exports today stays exported from it after the move,** because the declarations a user emits reference `valof/internal/val`
   - **Rejected: one file of types beside each runtime file, as `val.type.ts`.** `val.type.ts` would still hold about 1,900 lines, and a type such as
     `IsUnion` serves `val.ts`, `enum.ts` and `trait.ts` alike
-  - Done: `mismatched`, `ShapeFault` (a trait's shape), and `SharedFault` and `VariantFault` (an enum's shared fields and variants). Next: `DeepReadonly`, `Opened` and `Erased`
+  - Done: `mismatched`, `ShapeFault` (a trait's shape), `SharedFault` and `VariantFault` (an enum's shared fields and variants). Done, 2026-12-28: the types of `val.ts`. Next: the types of `enum.ts`, then those of `trait.ts`
+  - **A file that imported a type from `val.ts` before the move still imports it from there.** `val.ts` and the new files import it from its own file. Rejected: import it from its own file everywhere. That adds 1.1 kB of declarations
+  - **A `{@link}` whose target is now in another file became a code span.** The link needs an import, and `no-unused-vars` rejects an import that only a comment uses
+  - **`val.ts` lists each type that it re-exports by name.** Rejected: `export type *`. It saves 0.6 kB of declarations, but also exports types that `val.ts` did not export before
+  - **Cost of the move out of `val.ts`.** core 14,076 → 14,008 instantiations, trait 27,811 → 27,760, enum 64,147 → 64,116 and plugin 68,562 → 68,515. `index.d.ts` 153.89 → 158.13 kB (§18.3)
   - **`DeclarableShape`, `DeclarableVariants` and `DeclarableShared` stay beside `Trait` and `Enum`,** because each serves one signature
   - **A type in `enum-fault.ts` or `shape-fault.ts` that an error can print has a PascalCase name,** as `VariantsFault` and `ShapeFault` do. Such a type stays unresolved
     where the declaration contains a type parameter, and TypeScript prints its name

@@ -91,6 +91,9 @@ path (§15.3) would force a raise anyway.
 exports to the declarations. `mismatched.ts` adds 156 B. Together with `src/lib/types/kind.ts` (#385), it takes `index.d.ts` to 154.04 kB, over the old
 budget. More files will follow, so the budget leaves room for them.
 
+**The declaration budget goes to 159 kB, from 156 kB, 2026-12-28.** The move of the types out of `val.ts` (§9) takes `index.d.ts` from 153.89 to 158.13 kB.
+The 15 new files add imports and exports, and no new type.
+
 ## 18.4 The `internal/*` that users' declaration output references, 2026-10-25
 
 **With `declaration: true`, exporting a companion was enough to make a user's declaration output
