@@ -77,9 +77,8 @@ export type Models = Val<
     /** The name of each exported `type X = Payload<…>`. */
     payloadAliases: string[];
     /**
-     * Type references outside a Valof type and outside a seal's or a create's function. A
-     * reference to a type, a class or a type parameter that the file declares is left out, unless its
-     * name is in `payloadAliases`.
+     * Type references outside every place a payload goes. A reference to a type, a class or a type
+     * parameter that the file declares is left out, unless its name is in `payloadAliases`.
      */
     outside: TypeUse[];
   }
