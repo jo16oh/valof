@@ -1042,6 +1042,9 @@ describe("nesting", () => {
     expectTypeOf<ValVerdictOf<Stall>>().toEqualTypeOf<{
       owner: Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
     }>();
+    // @ts-expect-error beside a Val implementing the trait, it gets the message about an Impl
+    type Bench = Val<"Bench", { owner: Impl<Greetable> | User }>;
+    expectTypeOf<ValVerdictOf<Bench>>().toEqualTypeOf<{ owner: Message }>();
     expectTypeOf<Shelf | Seat | Row | Boxed>().not.toBeNever();
   });
 
@@ -1055,6 +1058,11 @@ describe("nesting", () => {
     // @ts-expect-error a payload cannot be a box either
     type Boxed = Val<"Boxed", Dyn<Greetable>>;
     expectTypeOf<Whole | Mixed | Part | Boxed>().not.toBeNever();
+    type Message =
+      Invalid<"a payload cannot be an `Impl`; write its fields, and declare the trait instead">;
+    expectTypeOf<Allowed<Impl<Greetable>, "Val">>().toEqualTypeOf<Message>();
+    // Nor one beside a Val implementing the trait.
+    expectTypeOf<Allowed<Impl<Greetable> | User, "Val">>().toEqualTypeOf<Message>();
     // @ts-expect-error a payload cannot be an `Impl`
     type Shared = Enum<"Shared", { A: { n: number }; B: { m: number } }, Impl<Greetable>>;
     // @ts-expect-error a payload cannot be an Impl

@@ -586,6 +586,8 @@ describe("Val", () => {
       type Fields<T> = Allowed<{ f: T }, "Val"> extends { f: infer F } ? F : never;
       expectTypeOf<Fields<ArticleId & { format?: "uuid" }>>().toEqualTypeOf<Tagged>();
       expectTypeOf<Fields<(ArticleId & { length: 5 }) | null>>().toEqualTypeOf<Tagged>();
+      // Beside a Val holding a primitive, the tag is still the fault reported.
+      expectTypeOf<Fields<ArticleId | (string & { format?: "uuid" })>>().toEqualTypeOf<Tagged>();
 
       // @ts-expect-error a primitive cannot be intersected with an object type
       type Keyed = Val.Record<"Keyed", Record<string & { length: 5 }, number>>;
@@ -695,9 +697,12 @@ describe("Val", () => {
       type Null = Val<"Null", null>;
       // @ts-expect-error a top-level payload cannot include null
       type Maybe = Val<"Maybe", string | null>;
-      expectTypeOf<VerdictOf<Null>>().toEqualTypeOf<
-        Invalid<"a top-level payload cannot include null; null cannot carry a Val brand">
-      >();
+      // @ts-expect-error a top-level payload cannot include null
+      type Absent = Val<"Absent", { value: string } | null>;
+      type Fault =
+        Invalid<"a top-level payload cannot include null; null cannot carry a Val brand">;
+      expectTypeOf<VerdictOf<Null>>().toEqualTypeOf<Fault>();
+      expectTypeOf<VerdictOf<Absent>>().toEqualTypeOf<Fault>();
       expectTypeOf<Null>().not.toExtend<AnyVal>();
       expectTypeOf<Maybe>().not.toExtend<AnyVal>();
       // @ts-expect-error null cannot carry the phantom brand
@@ -1046,6 +1051,24 @@ describe("Val", () => {
       expectTypeOf<Widened | Optional>().not.toExtend<AnyVal>();
     });
 
+    test("an array that is always empty and a field typed `undefined` stay as written", () => {
+      type Written = { a: never[]; b: undefined };
+      expectTypeOf<Payload<Written>>().toEqualTypeOf<Written>();
+    });
+
+    // Each is declared before the one it holds, so the checker resolves the whole chain at once.
+    test("a chain of Vals in arrays of objects is not too deep", () => {
+      type Org = Val<"Org", { units: { unit: Unit; order: number }[] }>;
+      type Unit = Val<"Unit", { sites: { site: Site; order: number }[] }>;
+      type Site = Val<"Site", { floors: { floor: Floor; order: number }[] }>;
+      type Floor = Val<"Floor", { rooms: { room: Room; order: number }[] }>;
+      type Room = Val<"Room", { racks: { rack: Rack; order: number }[] }>;
+      type Rack = Val<"Rack", { shelves: { shelf: Shelf; order: number }[] }>;
+      type Shelf = Val<"Shelf", { crates: { crate: Crate; order: number }[] }>;
+      type Crate = Val<"Crate", { items: { item: string; order: number }[] }>;
+      expectTypeOf<Org>().toExtend<AnyVal>();
+    });
+
     test("a field no value fits is rejected", () => {
       type U = Val<"U", { u: number }>;
       type W = Val<"W", { w: number }>;
@@ -1059,6 +1082,9 @@ describe("Val", () => {
       type Deep = Val<"Deep", { m: { b: never } }>;
       // @ts-expect-error no value fits a Val holding an object intersected with a primitive
       type Hollow = Val<"Hollow", { a: U & number }>;
+      expectTypeOf<VerdictOf<Hollow>>().toEqualTypeOf<{
+        a: Invalid<"no value fits a Val holding an object intersected with a primitive">;
+      }>();
       // @ts-expect-error same, intersected in the object that holds it
       type Merged = Val<"Merged", { m: { a: U } & { a: number } }>;
       // Reported at the type argument alone, so the constraint is read rather than the verdict.

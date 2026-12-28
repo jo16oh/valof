@@ -1,5 +1,44 @@
 # 9. Open questions / to confirm
 
+- [ ] **Classify a type in one place, `kindOf` (2026-12-27, user).** Of 13 `fix(types)` commits read, 7 (#292, #299, #301–#305)
+      each fixed a hand-written check that missed a kind of type: a Val, a `Rec`, a tagged primitive, an array and so on. In `val.ts`,
+      `[T] extends [AnyVal]` was on 9 lines, `[Primitive]` on 10 and `IsRec<` on 10. A Val holding a primitive extends `Primitive` too, and several sites each
+      handled that case separately. The other 6 commits were mostly about inference and builder steps, which this does not address
+  - **Three PRs (user).**
+    1. Done: `kindOf` in `src/lib/types/kind.ts`, with its tests beside it, and the `Validate` family branches on it
+    2. `DeepReadonly`, `Opened`, `Erased` and the like branch on it. The checks of an enum's variants and shared fields, and of a trait's shape, may branch on it too
+    3. Split the types of `val.ts` into files, then those of `enum.ts` and `trait.ts`
+  - **A type that computes has a camelCase name, as in ArkType, unless TypeScript can print the name.** TypeScript prints a type
+    under the name it is declared with (§15.2, 2026-12-24), so a type whose name can appear in an error, a hover or an emitted `.d.ts` stays in
+    PascalCase. `kindOf` returns only string literals, which print as themselves
+  - **`kindOf` distributes.** `UserId | null` gives `"val" | "primitive"`, so the kind shows a Val beside `null`
+  - **`Validate` indexes a table, `ByKind`, by the kind, except for arrays and objects.** A kind that `ByKind` lacks is an error in `val.ts` (TS2536). A union of several kinds goes to
+    `ValidateMixed`, which still compares the whole union with `Primitive`, `object` and the like, so that a type gets the same message as before, apart from the changes listed below
+  - **`Validate` reads arrays and objects before the table.** Each index into the table adds instantiation depth. With the two in the table, eight Vals, each
+    holding the next in an array of objects and declared before it, gave TS2589. With the two read before the table, the limit for such a chain is 10 Vals, as before. For a chain of Vals whose fields are plain
+    arrays, as `{ n: Next[] }`, the limit fell from about 23 Vals to 18, because `kindOf` itself adds a level
+  - **A `T` in its own constraint cannot be passed to `kindOf`** (TS2313). `Allowed` now reads `T` through `infer`, as `OneLiteral` does
+  - **The order of the branches in `Validate` matters.** With objects before arrays, calls to `patch` and an enum's `match` gave TS2589. The checker compares a deferred `Validate` with `Invalid`, and `Clash` leads back to `Validate`
+    without end unless an earlier branch ends the comparison
+  - **Rejected: pass `kindOf<T>` to a helper as a type argument,** as `ValidateKind<T, kindOf<T>, …>`. With the branch for several kinds first, the same calls
+    gave TS2589, and TypeScript 5.9 overflowed its stack
+  - **No separate kind for a tuple or a tagged Val.** `Validate` checks an array and a tuple in one branch, and a union of the two as arrays.
+    A Val intersected with an object type is a `"val"`, because in a union with another object it gets the message "only null and
+    undefined can share a field with a Val"
+  - **How it was checked.** A probe compared the old and new `Validate` and `Allowed` on about 7,700 types, made of 66 types, their unions and
+    their intersections. Another compared the messages and line numbers of about 4,800 errors, on TypeScript 5.9, 6.0 and 7.0. A type hunt compared declarations under the old and new types. The differences found are listed below
+  - **Types that get a different result**
+    - A union of `null` or `string` with a template literal intersected with a trait, as ``null | (Named & `x${string}`)``, is now rejected in a field. The intersection alone was already rejected
+    - ``string | (`x${string}` & {})`` is now accepted as a payload. In a field beside a Val or an object, `` `x${string}` & {} `` now gets a message.
+      Before, it got an unresolved `Validate<…>`
+    - `(Rec<Money> & UserId) | Flag` gets another message. No value fits its member `Rec<Money> & UserId`
+    - A type that references itself without `Rec`, as `type N = string | N[]`, may get a second error beside its TS2589
+  - **Found on the way, not fixed. Each needs a PR of its own**
+    - `{ f: (string[] & Named) | string[] }`, with `Named` a trait, is accepted, though `string[] & Named` alone is rejected. `ValidateMixed` checks a union
+      of arrays by its elements
+    - `Payload<{ f: any }>` types `f` as "no value fits a Val holding an object intersected with a primitive". `any` is outside the guarantees (§1), but the message is wrong
+  - **Cost.** core 15,354 → 14,397, trait 28,351 → 28,375, enum 65,233 → 65,390, plugin 69,525 → 69,416 instantiations, `index.d.ts` 153.17 → 153.87 kB
+
 - [ ] **Seals that `implSeal` accepts, found by the type hunt of 2026-12-23 (§6.7).**
   - **A seal that declares `this` is accepted.** `this` is `undefined` at run time. `this: void` in `SealImpl` might reject it
 

@@ -1,0 +1,41 @@
+import type { AnyImpl, AnyTrait } from "../trait.ts";
+import type { AnyVal, Collection, Invalid, IsRec, Primitive, Refused, Tagged } from "../val.ts";
+
+// The kind of each member of `T`, which the payload rules branch on. `UserId | null` gives
+// `"val" | "primitive"`: a Val holding a primitive extends `Primitive` too, and is a `"val"`.
+// `kindOf<T>` in the constraint of `T` itself is circular (TS2313). Read `T` through `infer` first.
+export type kindOf<T> = 0 extends 1 & T
+  ? "any"
+  : [T] extends [never]
+    ? "never"
+    : unknown extends T
+      ? "unknown"
+      : // `T extends unknown` distributes over a union. `IsRec<T> extends true` alone does not.
+        T extends unknown
+        ? IsRec<T> extends true
+          ? "rec"
+          : T extends AnyVal
+            ? "val"
+            : T extends Collection
+              ? "collection"
+              : T extends AnyImpl
+                ? "impl"
+                : T extends AnyTrait
+                  ? "trait"
+                  : T extends Invalid<string>
+                    ? "invalid"
+                    : T extends Refused<string>
+                      ? "refused"
+                      : T extends Primitive
+                        ? [Tagged<T>] extends [never]
+                          ? "primitive"
+                          : "tagged"
+                        : T extends ReadonlyArray<unknown>
+                          ? "array"
+                          : // oxlint-disable-next-line no-unsafe-function-type
+                            T extends Function
+                            ? "function"
+                            : T extends object
+                              ? "object"
+                              : "other"
+        : never;

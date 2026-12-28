@@ -42,6 +42,7 @@ import type {
   TraitsOf,
   Unbound,
 } from "./trait.ts";
+import type { kindOf } from "./types/kind.ts";
 
 /** Primitives allowed as values. `undefined` is deliberately excluded. */
 export type Primitive = string | number | boolean | bigint | null;
@@ -276,61 +277,90 @@ type RecKeys<T> = string extends keyof T
       : false;
 
 // The messages that several checks give.
+type RootNull = "a top-level payload cannot include null; null cannot carry a Val brand";
+
 type Intersected = "a primitive cannot be intersected with an object type; write the plain type";
+
+type Unfillable = "no value fits a Val holding an object intersected with a primitive";
 
 type SharedField = "only null and undefined can share a field with a Val; declare an Enum";
 
 type Collision = "a union cannot hold objects `equals` cannot tell apart; declare an Enum of them";
 
-/**
- * Resolves an allowed payload to `T` itself, which {@link Payload} relies on. `Owner` is what the
- * payload is declared for, read at the root alone.
- */
+// Resolves an allowed payload to `T` itself, which `Payload` relies on. `Owner` is what the payload
+// is declared for, read at the root alone.
 export type Validate<T, Root extends boolean = true, Owner extends "Val" | "Payload" = "Val"> =
-  // Vals of different types with the same fields hold the same payload, so `equals` and a JSON
-  // round trip cannot distinguish them. A Val with a boolean payload is a union of two types with
-  // one brand, and an enum a union of variants with one name, so the check compares brands, or enum
-  // names. `IsRec` reads a `Rec` by its keys, so the check compares the `Rec`s themselves.
-  (IsRec<T> extends true ? 1 : [T] extends [AnyVal] ? 1 : 0) extends 1
-    ? IsUnion<Kinds<T>> extends true
-      ? Invalid<SharedField>
-      : [T] extends [Primitive]
-        ? true extends HoldsObject<T>
-          ? Invalid<"no value fits a Val holding an object intersected with a primitive">
-          : [Tagged<T>] extends [never]
-            ? T
-            : Invalid<Intersected>
-        : // `PayloadOf` reads a Val by its payload, and drops a key the object type adds.
-          IsRec<T> extends true
-          ? [Exclude<keyof T, keyof Rec<unknown>>] extends [never]
-            ? [T] extends [AnyFn]
-              ? Invalid<"a `Rec` cannot be intersected with an object type; write the `Rec` alone">
-              : T
-            : Invalid<"a `Rec` cannot be intersected with an object type; write the `Rec` alone">
-          : [Exclude<keyof T, keyof Declared<T>>] extends [never]
-            ? // A function type adds no key.
-              [T] extends [AnyFn]
-              ? Invalid<"a Val cannot be intersected with an object type; write the Val alone">
-              : T
-            : [Declared<T>] extends [Collection]
-              ? T
-              : Invalid<"a Val cannot be intersected with an object type; write the Val alone">
-    : Rest<T, Root, Owner>;
+  // Arrays and objects are read before the table, because each index into it adds instantiation
+  // depth. With the two in the table, a chain of eight Vals, each holding the next in an array of
+  // objects and declared before it, gives TS2589. With objects before arrays, a call to `patch` or
+  // `match` gives TS2589 too.
+  [kindOf<T>] extends ["array"]
+    ? ValidateArray<T>
+    : [kindOf<T>] extends ["object"]
+      ? ValidateObject<T, Root>
+      : IsUnion<kindOf<T>> extends true
+        ? ValidateMixed<T, Root>
+        : ByKind<T, Root, Owner>[kindOf<T>];
 
-// A Val holding a primitive extends `Primitive` too, and a value fits it.
-type HoldsObject<V> = V extends AnyVal & Primitive
-  ? [Declared<V>] extends [Primitive]
-    ? false
-    : true
-  : false;
+// One verdict per kind, for a `T` whose members are all of that kind.
+type ByKind<T, Root extends boolean, Owner extends "Val" | "Payload"> = {
+  // `any` written as a type is outside the guarantees, so it has no message of its own.
+  any: Invalid<Unfillable>;
+  never: T;
+  unknown: Invalid<"`unknown` is not a plain value; write the type">;
+  rec: OneType<T, Alone<T, keyof Rec<unknown>, "`Rec`">>;
+  // A record's payload does not list its keys.
+  val: OneType<T, [Declared<T>] extends [Collection] ? T : Alone<T, keyof Declared<T>, "Val">>;
+  // Only `Val.Record` declares the payload of a record, at its root.
+  // Each entry passes the seal as a typed `[key, value]`, so no value hides in it.
+  collection: T extends RecordOf<string, infer E>
+    ? [RecordValue<E>] extends [Invalid<string>]
+      ? RecordValue<E>
+      : T
+    : T;
+  // A field typed `Impl` holds any Val implementing the trait, so `equals` cannot tell which
+  // Val it holds.
+  impl: Root extends true
+    ? Invalid<"a payload cannot be an `Impl`; write its fields, and declare the trait instead">
+    : Invalid<"a field cannot hold an `Impl`; declare an Enum of the types it may hold">;
+  trait: Root extends true
+    ? Invalid<`a payload cannot declare a trait${Owner extends "Val" ? "; pass it as Val's third type argument" : ""}`>
+    : Invalid<"a field cannot hold a trait; declare an Enum of the types it may hold">;
+  invalid: [T] extends [Invalid<infer M>] ? Refused<M> : never;
+  refused: [T] extends [Refused<infer M>] ? Invalid<M> : never;
+  primitive: [Root, null] extends [true, T] ? Invalid<RootNull> : T;
+  tagged: Invalid<Intersected>;
+  // Never read, because `Validate` checks these two kinds before the table.
+  array: never;
+  object: never;
+  function: Invalid<"functions are not allowed">;
+  other: Invalid<"not a plain value">;
+};
 
-type HoldsVal<T> = T extends unknown
-  ? IsRec<T> extends true
-    ? true
-    : [T] extends [AnyVal]
-      ? true
-      : false
-  : never;
+// Vals of different types with the same fields hold the same payload, so `equals` and a JSON
+// round trip cannot distinguish them. A Val with a boolean payload is a union of two types with
+// one brand, and an enum a union of variants with one name, so the check compares brands, or enum
+// names. `IsRec` reads a `Rec` by its keys, so the check compares the `Rec`s themselves.
+type OneType<T, Then> =
+  IsUnion<Kinds<T>> extends true
+    ? Invalid<SharedField>
+    : [T] extends [Primitive]
+      ? // A Val holding a primitive extends `Primitive` too, and a value fits it.
+        [Declared<T>] extends [Primitive]
+        ? [Tagged<T>] extends [never]
+          ? T
+          : Invalid<Intersected>
+        : Invalid<Unfillable>
+      : Then;
+
+// `PayloadOf` reads a Val by its payload, and drops a key the object type adds. A function type
+// adds no key, so it is checked separately.
+type Alone<T, Keys, Name extends string> = [
+  Exclude<keyof T, Keys>,
+  [T] extends [AnyFn] ? T : never,
+] extends [never, never]
+  ? T
+  : Invalid<`a ${Name} cannot be intersected with an object type; write the ${Name} alone`>;
 
 // What tells the types in a union apart: an enum's name, a Val's brand, or a `Rec` itself.
 type Kinds<T> = T extends AnyEnum
@@ -343,95 +373,68 @@ type Kinds<T> = T extends AnyEnum
 type EnumName<K> = { readonly enum: K };
 type ValBrand<B> = { readonly val: B };
 
-// A field typed `Impl` holds any Val implementing the trait, which is the same problem.
-// Only `Val.Record` declares the payload of a record, at its root.
-type Rest<T, Root extends boolean, Owner extends "Val" | "Payload"> = [T] extends [Collection]
-  ? // Each entry passes the seal as a typed `[key, value]`, so no value hides in it.
-    T extends RecordOf<string, infer E>
-    ? [RecordValue<E>] extends [Invalid<string>]
-      ? RecordValue<E>
-      : T
-    : T
-  : [T] extends [AnyImpl]
-    ? Root extends true
-      ? Invalid<"a payload cannot be an `Impl`; write its fields, and declare the trait instead">
-      : Invalid<"a field cannot hold an `Impl`; declare an Enum of the types it may hold">
-    : [T] extends [AnyTrait]
-      ? Root extends true
-        ? Owner extends "Val"
-          ? Invalid<"a payload cannot declare a trait; pass it as Val's third type argument">
-          : Invalid<"a payload cannot declare a trait">
-        : Invalid<"a field cannot hold a trait; declare an Enum of the types it may hold">
-      : [T] extends [Invalid<infer M>]
-        ? Refused<M>
-        : [T] extends [Refused<infer M>]
-          ? Invalid<M>
-          : unknown extends T
-            ? Invalid<"`unknown` is not a plain value; write the type">
-            : Root extends true
-              ? null extends T
-                ? Invalid<"a top-level payload cannot include null; null cannot carry a Val brand">
-                : ValidateValue<T, true>
-              : ValidateValue<T>;
-
-type ValidateValue<T, Root extends boolean = false> = [T] extends [Primitive]
-  ? [Tagged<T>] extends [never]
-    ? // A Val with a primitive payload extends `Primitive` too.
-      [Extract<T, AnyVal>] extends [never]
-      ? T
-      : Beside<T, Root>
-    : Invalid<Intersected>
-  : [T] extends [ReadonlyArray<unknown>]
-    ? // Arrays are replaced whole, so a union of them passes unless their elements together break
-      // a rule about Vals.
-      [
-        IsUnion<T> extends true
-          ? [Extract<T, AnyVal>] extends [never]
-            ? Extract<Validate<T[number], false>, Invalid<SharedField> | Invalid<Collision>>
-            : Invalid<SharedField>
-          : never,
-      ] extends [infer M]
-      ? [M] extends [never]
-        ? number extends T["length"]
-          ? { [I in keyof T]: Validate<T[I], false> }
-          : // A `never` element satisfies whatever it is mapped to, so the tuple is rejected whole.
-            true extends { [I in keyof T]: [T[I]] extends [never] ? true : false }[number]
-            ? Invalid<"no value fits a tuple element">
-            : {
-                // `Required<T>` tells an optional element from one typed `undefined`, since only the
-                // optional one loses its `undefined`. JSON writes `undefined` in an array as `null`.
-                [I in keyof T]: undefined extends Required<T>[I]
-                  ? Invalid<"a tuple element cannot be undefined; use null">
-                  : undefined extends T[I]
-                    ? Invalid<"a tuple element cannot be optional; declare a union of tuples">
-                    : Validate<T[I], false>;
-              }
-        : M
-      : never
-    : // oxlint-disable-next-line no-unsafe-function-type
-      [T] extends [Function]
-      ? Invalid<"functions are not allowed">
-      : [T] extends [object]
-        ? IsUnion<T> extends true
-          ? Clash<T>
-          : // `keyof` a string index signature is `string | number`.
-            [Exclude<keyof T, string | (string extends keyof T ? number : never)>] extends [never]
-            ? Root extends true
-              ? ValidateFields<T>
-              : Fitting<T, ValidateFields<T>>
-            : // A `Date` or a `Map` has symbol keys too, and its methods say more about it.
-              [MethodKeys<T>] extends [never]
-              ? Invalid<"keys must be strings; a number or symbol key does not survive a JSON round trip">
-              : Invalid<"not a plain value">
+// A union of several kinds. A Val holding a primitive extends `object` too, so a union whose members all
+// extend `Primitive` does not go to `Clash`.
+type ValidateMixed<T, Root extends boolean> = [Root, null] extends [true, T]
+  ? Invalid<RootNull>
+  : // A Val implementing a trait extends its `Impl`, so the two together are reported as the `Impl`.
+    [T] extends [AnyImpl]
+    ? ByKind<T, Root, "Val">["impl"]
+    : // Known hole: a union of a plain array and an array intersected with a trait
+      // passes (notes §9).
+      [T] extends [ReadonlyArray<unknown>]
+      ? ValidateArray<T>
+      : [T, [T] extends [Primitive] ? 0 : 1] extends [object, 1]
+        ? Clash<T>
         : [Tagged<T>] extends [never]
           ? Beside<T, Root>
           : Invalid<Intersected>;
+
+// Arrays are replaced whole, so a union of them passes unless their elements together break
+// a rule about Vals.
+type ValidateArray<T> = [
+  IsUnion<T> extends true
+    ? [Extract<T, AnyVal>] extends [never]
+      ? Extract<Validate<T[number & keyof T], false>, Invalid<SharedField> | Invalid<Collision>>
+      : Invalid<SharedField>
+    : never,
+] extends [infer M]
+  ? [M] extends [never]
+    ? number extends T["length" & keyof T]
+      ? { [I in keyof T]: Validate<T[I], false> }
+      : // A `never` element satisfies whatever it is mapped to, so the tuple is rejected whole.
+        true extends { [I in keyof T]: [T[I]] extends [never] ? true : false }[number & keyof T]
+        ? Invalid<"no value fits a tuple element">
+        : {
+            // `Required<T>` tells an optional element from one typed `undefined`, since only the
+            // optional one loses its `undefined`. JSON writes `undefined` in an array as `null`.
+            [I in keyof T]: undefined extends Required<T>[I]
+              ? Invalid<"a tuple element cannot be undefined; use null">
+              : undefined extends T[I]
+                ? Invalid<"a tuple element cannot be optional; declare a union of tuples">
+                : Validate<T[I], false>;
+          }
+    : M
+  : never;
+
+type ValidateObject<T, Root extends boolean> =
+  IsUnion<T> extends true
+    ? Clash<T>
+    : // `keyof` a string index signature is `string | number`.
+      [Exclude<keyof T, string | (string extends keyof T ? number : never)>] extends [never]
+      ? Root extends true
+        ? ValidateFields<T>
+        : Fitting<T, ValidateFields<T>>
+      : // A `Date` or a `Map` has symbol keys too, and its methods say more about it.
+        [MethodKeys<T>] extends [never]
+        ? Invalid<"keys must be strings; a number or symbol key does not survive a JSON round trip">
+        : Invalid<"not a plain value">;
 
 /**
  * The members of `T` that intersect a primitive with an object type, such as `string & { format?:
  * "uuid" }`.
  */
-type Tagged<T> = T extends object ? TaggedObject<T> : never;
+export type Tagged<T> = T extends object ? TaggedObject<T> : never;
 
 // A separate alias, because in the branch of `T extends object`, a check of `T` against a primitive
 // reads `string & object`, which is `never`.
@@ -487,22 +490,23 @@ type Beside<
   ? Invalid<"not a plain value">
   : [Exclude<P, null>] extends [never]
     ? P | Validate<O, false>
-    : true extends HoldsVal<O>
-      ? Invalid<SharedField>
-      : P | Validate<O, false>;
+    : [Extract<kindOf<O>, "val" | "rec">] extends [never]
+      ? P | Validate<O, false>
+      : Invalid<SharedField>;
 
 /**
  * Each broken constituent's message, else the Enum message where two objects hold a value in
  * common, else the `patch` message.
  */
-type Clash<T, E = T extends unknown ? Validate<T, false> : never> =
-  true extends HoldsVal<T>
-    ? Invalid<SharedField>
-    : [Extract<E, Invalid<string>>] extends [never]
-      ? true extends Collides<Exclude<T, ReadonlyArray<unknown>>>
-        ? Invalid<Collision>
-        : Invalid<"an object payload cannot be a union; patch sets one field at a time, so it cannot switch variants">
-      : Extract<E, Invalid<string>>;
+type Clash<T, E = T extends unknown ? Validate<T, false> : never> = [
+  Extract<kindOf<T>, "val" | "rec">,
+] extends [never]
+  ? [Extract<E, Invalid<string>>] extends [never]
+    ? true extends Collides<Exclude<T, ReadonlyArray<unknown>>>
+      ? Invalid<Collision>
+      : Invalid<"an object payload cannot be a union; patch sets one field at a time, so it cannot switch variants">
+    : Extract<E, Invalid<string>>
+  : Invalid<SharedField>;
 
 /** `true` where two constituents hold a value in common once each Val is read as its payload. */
 type Collides<N, A = N> = N extends unknown
@@ -520,11 +524,11 @@ type Collides<N, A = N> = N extends unknown
 // references itself.
 type Overlaps<A, B> = A extends unknown ? (B extends unknown ? Meets<A, B> : never) : never;
 
-type Meets<A, B> = [IsRec<A>, IsRec<B>] extends [false, false]
-  ? Opens<A, B>
-  : [IsRec<A>, IsRec<B>] extends [true, true]
-    ? true
-    : never;
+type Meets<A, B> = [kindOf<A> | kindOf<B>] extends ["rec"]
+  ? true
+  : "rec" extends kindOf<A> | kindOf<B>
+    ? never
+    : Opens<A, B>;
 
 type Opens<A, B> = [A, B] extends [Primitive, Primitive]
   ? [A & B] extends [never]
@@ -608,24 +612,26 @@ type ValidateFields<T> = {
  * What {@link Val} and {@link Payload} constrain the payload with. A constraint that is
  * `Validate<T>` itself is circular (TS2313). One that reads its result in a conditional is not.
  */
-export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [AnyVal]
-  ? // Passed whole to `Val`, a Val's brand collides with the outer one, so the outer Val resolves
-    // to `never`.
-    Invalid<`a Val cannot be used as ${Owner extends "Val" ? "another Val's" : "a Payload's"} type. Define common shape using \`Payload<T>\`, and use it in Val's declaration.`>
-  : IsRec<T> extends true
-    ? Invalid<"a payload cannot be a `Rec`; write its fields, and use `Rec` in one of them">
-    : [Validate<T, true, Owner>] extends [Invalid<infer M>]
-      ? Invalid<M>
-      : // A `Payload` rejected at its top level resolves to an `Invalid`, which an `Invalid`
-        // constraint accepts.
-        [Validate<T, true, Owner>] extends [Refused<infer M>]
-        ? Refused<M>
-        : IsRecord<T> extends true
-          ? Fitting<T, ValidateFields<T>>
-          : // Mapping over `string & {}` checks the methods of `string` as fields.
-            [T] extends [Primitive]
-            ? unknown
-            : ValidateFields<T>;
+export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [infer X]
+  ? [X] extends [AnyVal]
+    ? // Passed whole to `Val`, a Val's brand collides with the outer one, so the outer Val resolves
+      // to `never`.
+      Invalid<`a Val cannot be used as ${Owner extends "Val" ? "another Val's" : "a Payload's"} type. Define common shape using \`Payload<T>\`, and use it in Val's declaration.`>
+    : IsRec<X> extends true
+      ? Invalid<"a payload cannot be a `Rec`; write its fields, and use `Rec` in one of them">
+      : [Validate<X, true, Owner>] extends [Invalid<infer M>]
+        ? Invalid<M>
+        : // A `Payload` rejected at its top level resolves to an `Invalid`, which an `Invalid`
+          // constraint accepts.
+          [Validate<X, true, Owner>] extends [Refused<infer M>]
+          ? Refused<M>
+          : IsRecord<X> extends true
+            ? Fitting<X, ValidateFields<X>>
+            : // Mapping over `string & {}` checks the methods of `string` as fields.
+              [X] extends [Primitive]
+              ? unknown
+              : ValidateFields<X>
+  : never;
 
 /**
  * A {@link Rec} opens to the Val it references. `Arg` marks an argument position, where an empty
