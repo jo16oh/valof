@@ -1,4 +1,4 @@
-import type { AnyVal, Declared, Primitive } from "../val.ts";
+import type { AnyVal, Declared, Primitive } from "../../val.ts";
 import type { kindOf } from "./kind.ts";
 
 export type OptionalKeys<T> = {

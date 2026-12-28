@@ -1,5 +1,5 @@
-import type { AnyImpl, AnyTrait } from "../trait.ts";
-import type { AnyVal } from "../val.ts";
+import type { AnyImpl, AnyTrait } from "../../trait.ts";
+import type { AnyVal } from "../../val.ts";
 import type { Invalid } from "./invalid.ts";
 import type { Tagged } from "./tagged.ts";
 import type { IsUnion } from "./union.ts";

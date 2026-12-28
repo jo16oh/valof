@@ -1,5 +1,5 @@
-import type { PhantomBrand, RecKey } from "../keys.ts";
-import type { AnyVal, Collection, Primitive, RecordOf } from "../val.ts";
+import type { PhantomBrand, RecKey } from "../../keys.ts";
+import type { AnyVal, Collection, Primitive, RecordOf } from "../../val.ts";
 import type { IsRec } from "./kind.ts";
 
 /**

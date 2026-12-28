@@ -1,6 +1,6 @@
-import type { PrivateNames, UnpatchableKey } from "../keys.ts";
-import type { Promised } from "../trait.ts";
-import type { AnyVal, Collection, Declared, RecordNames, SeedOf, Unhidden } from "../val.ts";
+import type { PrivateNames, UnpatchableKey } from "../../keys.ts";
+import type { Promised } from "../../trait.ts";
+import type { AnyVal, Collection, Declared, RecordNames, SeedOf, Unhidden } from "../../val.ts";
 import type { Invalid } from "./invalid.ts";
 import type { Same } from "./same.ts";
 

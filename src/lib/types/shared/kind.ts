@@ -1,6 +1,6 @@
-import type { TagPhantom } from "../enum.ts";
-import type { AnyImpl, AnyTrait } from "../trait.ts";
-import type { AnyVal, Collection, Invalid, Primitive, Rec, Refused, Tagged } from "../val.ts";
+import type { TagPhantom } from "../../enum.ts";
+import type { AnyImpl, AnyTrait } from "../../trait.ts";
+import type { AnyVal, Collection, Invalid, Primitive, Rec, Refused, Tagged } from "../../val.ts";
 
 // The kind of each member of `T`, which the payload rules and the declaration checks branch on.
 // `UserId | null` gives `"val" | "primitive"`: a Val holding a primitive extends `Primitive` too,

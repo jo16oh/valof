@@ -1,4 +1,4 @@
-import type { AnyVal, Homomorphic, Primitive, Same } from "../val.ts";
+import type { AnyVal, Homomorphic, Primitive, Same } from "../../val.ts";
 
 // `true` where `P` has a key that `S` lacks or a writable key, at any depth. Assignability alone
 // accepts `{ a: 1; b?: 2 }` for `{ a: 1 }`, and ignores `readonly`. Each member of a union `P` is

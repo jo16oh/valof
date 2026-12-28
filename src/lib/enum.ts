@@ -28,7 +28,7 @@ import type {
   Unbound,
 } from "./trait.ts";
 import type { SharedFault, VariantFault } from "./types/enum-fault.ts";
-import type { kindOf } from "./types/kind.ts";
+import type { kindOf } from "./types/shared/kind.ts";
 import {
   assertVariantPayload,
   attach,

@@ -1,5 +1,5 @@
-import type { AnyEnum, NameOf } from "../enum.ts";
-import type { AnyImpl } from "../trait.ts";
+import type { AnyEnum, NameOf } from "../../enum.ts";
+import type { AnyImpl } from "../../trait.ts";
 import type {
   AnyFn,
   AnyVal,
@@ -9,7 +9,7 @@ import type {
   Primitive,
   Rec,
   RecordOf,
-} from "../val.ts";
+} from "../../val.ts";
 import type { Collides, OptionalKeys } from "./collides.ts";
 import type { Code, Invalid, Refused } from "./invalid.ts";
 import type { IsRec, kindOf } from "./kind.ts";

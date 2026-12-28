@@ -1,5 +1,5 @@
-import type { NoSeal } from "../keys.ts";
-import type { AnyFn } from "../val.ts";
+import type { NoSeal } from "../../keys.ts";
+import type { AnyFn } from "../../val.ts";
 import type { Invalid } from "./invalid.ts";
 
 // Checks the return of a generic function with each type parameter as its constraint.

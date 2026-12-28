@@ -1,4 +1,4 @@
-import type { AnyVal, Primitive } from "../val.ts";
+import type { AnyVal, Primitive } from "../../val.ts";
 import type { Invalid } from "./invalid.ts";
 import type { Homomorphic, ReadonlyKey, Same } from "./same.ts";
 

@@ -1,5 +1,5 @@
-import type { AnyVal, Declared, Rec, RecordOf } from "../val.ts";
-import type { kindOf } from "./kind.ts";
+import type { AnyVal, Declared, Rec, RecordOf } from "../../val.ts";
+import type { kindOf } from "../shared/kind.ts";
 
 /** A key Val as the string it holds. */
 type OpenedKey<K> = K extends AnyVal ? Declared<K> & string : K;

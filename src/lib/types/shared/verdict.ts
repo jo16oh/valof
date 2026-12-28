@@ -1,5 +1,5 @@
-import type { AnyTrait, BrandsOf, FieldsOf, ShapeOf } from "../trait.ts";
-import type { Primitive } from "../val.ts";
+import type { AnyTrait, BrandsOf, FieldsOf, ShapeOf } from "../../trait.ts";
+import type { Primitive } from "../../val.ts";
 import type { DeepReadonly } from "./deep-readonly.ts";
 import type { Code, Invalid } from "./invalid.ts";
 import type { UnionToIntersection } from "./union.ts";

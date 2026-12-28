@@ -1,6 +1,6 @@
-import type { EnumPhantom } from "../enum.ts";
-import type { AnyImpl, LooseTrait } from "../trait.ts";
-import type { Invalid, IsUnion, Phantom } from "../val.ts";
+import type { EnumPhantom } from "../../enum.ts";
+import type { AnyImpl, LooseTrait } from "../../trait.ts";
+import type { Invalid, IsUnion, Phantom } from "../../val.ts";
 
 // What `Rec` constrains its argument with. `equals` cannot tell two Vals in one field apart.
 // It compares names, not `AnyVal`. A Val whose declaration is broken does not extend `AnyVal`, and

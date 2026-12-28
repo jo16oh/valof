@@ -1,4 +1,4 @@
-import type { InvalidKey, RefusedKey } from "../keys.ts";
+import type { InvalidKey, RefusedKey } from "../../keys.ts";
 
 /**
  * Marker surfaced in the type when a declaration violates the allowed-type rules. Its key is a

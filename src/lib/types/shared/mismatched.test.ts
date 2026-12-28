@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, test } from "vite-plus/test";
 
-import type { Rec, SeedOf, Val } from "../index.ts";
+import type { Rec, SeedOf, Val } from "../../index.ts";
 import type { mismatched } from "./mismatched.ts";
 
 type Optional = number | undefined;

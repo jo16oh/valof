@@ -10,7 +10,7 @@ import type {
 } from "../enum.ts";
 import type { AnyTrait, FieldsOf } from "../trait.ts";
 import type { Code, IsOneLiteral, IsUnion, MisplacedTag, Primitive } from "../val.ts";
-import type { kindOf } from "./kind.ts";
+import type { kindOf } from "./shared/kind.ts";
 
 // Why an enum's third type argument cannot stand, or `never`. `X` is the argument, `S` the fields
 // every variant holds, `Tr` the enum's traits and `Tg` the tag's name.

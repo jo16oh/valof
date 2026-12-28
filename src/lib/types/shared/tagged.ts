@@ -1,4 +1,4 @@
-import type { AnyVal, Primitive } from "../val.ts";
+import type { AnyVal, Primitive } from "../../val.ts";
 
 /**
  * The members of `T` that intersect a primitive with an object type, such as `string & { format?:

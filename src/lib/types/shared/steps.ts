@@ -1,4 +1,4 @@
-import type { Arity, Duals, Looses } from "../dual/index.ts";
+import type { Arity, Duals, Looses } from "../../dual/index.ts";
 import type {
   AnyTrait,
   FinalsOf,
@@ -7,7 +7,7 @@ import type {
   NamesOf,
   TraitCompanion,
   TraitsOf,
-} from "../trait.ts";
+} from "../../trait.ts";
 import type { Invalid } from "./invalid.ts";
 
 /**

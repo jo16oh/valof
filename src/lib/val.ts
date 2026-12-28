@@ -30,10 +30,14 @@ import type {
   TraitsOf,
   Unbound,
 } from "./trait.ts";
-import type { Argumentless, CheckedCreate, CheckedReturn, Unsealed } from "./types/create.ts";
-import type { DeepReadonly, Gathered } from "./types/deep-readonly.ts";
-import type { Invalid } from "./types/invalid.ts";
-import type { Opened } from "./types/opened.ts";
+import type {
+  Argumentless,
+  CheckedCreate,
+  CheckedReturn,
+  Unsealed,
+} from "./types/shared/create.ts";
+import type { DeepReadonly, Gathered } from "./types/shared/deep-readonly.ts";
+import type { Invalid } from "./types/shared/invalid.ts";
 import type {
   CompanionOption,
   HiddenBy,
@@ -44,22 +48,37 @@ import type {
   Unhideable,
   UnpatchableKeys,
   Unregistered,
-} from "./types/options.ts";
-import type { Draft, Patch, PatchFn, Without } from "./types/patch.ts";
-import type { RecArgument } from "./types/rec-argument.ts";
-import type { CheckedRecord } from "./types/record.ts";
-import type { CheckedSeal } from "./types/seal.ts";
-import type { Complete, First, Grown, Own, Passes, Prior, Taken, Takes } from "./types/steps.ts";
-import type { IsOneLiteral, IsUnion, OneLiteral } from "./types/union.ts";
-import type { Allowed, Validate } from "./types/validate.ts";
-import type { DeclarableTraits, Grounded, Holding, Verdicted } from "./types/verdict.ts";
+} from "./types/shared/options.ts";
+import type { Draft, Patch, PatchFn, Without } from "./types/shared/patch.ts";
+import type { CheckedRecord } from "./types/shared/record.ts";
+import type { CheckedSeal } from "./types/shared/seal.ts";
+import type {
+  Complete,
+  First,
+  Grown,
+  Own,
+  Passes,
+  Prior,
+  Taken,
+  Takes,
+} from "./types/shared/steps.ts";
+import type { IsOneLiteral, IsUnion, OneLiteral } from "./types/shared/union.ts";
+import type { Allowed, Validate } from "./types/shared/validate.ts";
+import type { DeclarableTraits, Grounded, Holding, Verdicted } from "./types/shared/verdict.ts";
+import type { Opened } from "./types/val/opened.ts";
+import type { RecArgument } from "./types/val/rec-argument.ts";
 
 // Re-exported, because the declarations a user emits reference these through `valof/internal/val`.
-export type { Code, Invalid, Refused } from "./types/invalid.ts";
-export type { IsOneLiteral, IsUnion, OneLiteral, UnionToIntersection } from "./types/union.ts";
-export type { Homomorphic, Same } from "./types/same.ts";
-export type { IsRec } from "./types/kind.ts";
-export type { CheckedRecord, ListedKeys, RecordKey, RecordValue } from "./types/record.ts";
+export type { Code, Invalid, Refused } from "./types/shared/invalid.ts";
+export type {
+  IsOneLiteral,
+  IsUnion,
+  OneLiteral,
+  UnionToIntersection,
+} from "./types/shared/union.ts";
+export type { Homomorphic, Same } from "./types/shared/same.ts";
+export type { IsRec } from "./types/shared/kind.ts";
+export type { CheckedRecord, ListedKeys, RecordKey, RecordValue } from "./types/shared/record.ts";
 export type {
   Allowed,
   AnyField,
@@ -67,13 +86,18 @@ export type {
   Checked,
   MisplacedTag,
   Validate,
-} from "./types/validate.ts";
-export type { Tagged } from "./types/tagged.ts";
-export type { DeepReadonly, EmptyField, NotVal } from "./types/deep-readonly.ts";
-export type { Fits } from "./types/verdict.ts";
-export type { Draft, Drafts, Patch, PatchFn, Sync, Without } from "./types/patch.ts";
-export type { OfPayload, Synchronous } from "./types/seal.ts";
-export type { Argumentless, CheckedCreate, CheckedReturn, Unsealed } from "./types/create.ts";
+} from "./types/shared/validate.ts";
+export type { Tagged } from "./types/shared/tagged.ts";
+export type { DeepReadonly, EmptyField, NotVal } from "./types/shared/deep-readonly.ts";
+export type { Fits } from "./types/shared/verdict.ts";
+export type { Draft, Drafts, Patch, PatchFn, Sync, Without } from "./types/shared/patch.ts";
+export type { OfPayload, Synchronous } from "./types/shared/seal.ts";
+export type {
+  Argumentless,
+  CheckedCreate,
+  CheckedReturn,
+  Unsealed,
+} from "./types/shared/create.ts";
 export type {
   HiddenBy,
   NoOption,
@@ -84,8 +108,8 @@ export type {
   UnpatchableKeys,
   UnpatchablePhantom,
   Unregistered,
-} from "./types/options.ts";
-export type { Complete, First, Grown, Own, Passes, Prior, Takes } from "./types/steps.ts";
+} from "./types/shared/options.ts";
+export type { Complete, First, Grown, Own, Passes, Prior, Takes } from "./types/shared/steps.ts";
 
 /** Primitives allowed as values. `undefined` is deliberately excluded. */
 export type Primitive = string | number | boolean | bigint | null;

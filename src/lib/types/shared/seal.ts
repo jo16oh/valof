@@ -1,4 +1,4 @@
-import type { AnyVal, SeedOf } from "../val.ts";
+import type { AnyVal, SeedOf } from "../../val.ts";
 import type { Invalid } from "./invalid.ts";
 import type { mismatched } from "./mismatched.ts";
 
