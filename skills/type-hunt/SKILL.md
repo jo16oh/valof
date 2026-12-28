@@ -51,15 +51,23 @@ finding, but say so.
 
 These are by design. Do not report them as holes:
 
+- Valof accepts a meaningless declaration where it does no harm and rejecting it would not prevent a
+  common mistake, because each check adds to the cost of type checking (pattern 14). Harm is, for
+  example, a value that does not match its type, or a companion's function that throws or returns a
+  wrong result. `(string[] & Named) | string[]`, with `Named` a trait, passes in a field, does no
+  harm, and is not something a user writes by mistake.
 - `seal` accepts a Val as its whole argument, since sealing a Val again returns it. Below the root,
   a field declared as a plain object accepts no Val, in a `seal` argument or a recipe.
 - In a recipe's draft, every plain object field is writable, at any depth. A nested Val and an array
   are read-only in it, and a recipe replaces them by assigning a new value.
-- `any` and `never` written as a type are outside what Valof guarantees, as a cast is. A hole that
-  only they open is not a finding. Pattern 3 says where they still matter.
+- An `any` that only the user could have written is outside what Valof guarantees, as a cast is. An
+  `any` that type inference can bring in, as a schema's output or the return type of a function that
+  calls `JSON.parse` does, is a finding, because a value of any type then passes (pattern 3).
+- `never` is not a finding, written or inferred. No value fits it, so it lets no wrong value in.
 - The types TypeScript's standard library and other libraries declare are outside what Valof
   guarantees, as a cast is. A value one of them types wrongly is not a finding, such as the entries
   `Object.entries` returns for a narrowed variable, which can bring unlisted values into a record.
+  An `any` that they bring into a payload is still a finding.
 - A cast and an upcast are outside what Valof guarantees. A write through `as`, a `delete` through a
   cast, and a write through a variable of a wider type, such as a nested Val held as a plain object,
   are not holes.
@@ -69,38 +77,43 @@ These are by design. Do not report them as holes:
 
 ## Patterns
 
-Try every pattern on every type in scope.
+Try every pattern on every type in scope. A declaration that should be rejected is a finding only
+under the principles above.
 
 ### 1. A union or a wide type where one is expected
 
-A name, a key or a type argument meant to be one thing: a union (`"A" | "B"`), `string`, a template
-(`` `X${string}` ``), an intersection of literals (`"A" & "B"`). The same for a structure: a union
-of member records, of shared fields, of a companion's type arguments.
+A name, a key or a type argument meant to be one thing: a union (`"A" | "B"`), `string`, or a
+template (`` `X${string}` ``). The same for a structure: a union of member records, of shared
+fields, of a companion's type arguments.
 
 **What breaks.** `Pick` keeps the common keys of a union, and a mapped type distributes over it, so
 the type weakens with no error.
 
 **Fix.** Require one literal (`IsOneLiteral`) or no union (`IsUnion`).
 
-### 2. An intersection that no value fits
+### 2. An intersection that drops a declaration
 
-A field typed `U & W` for two Vals, `{ a: string } & { a: number }`, a shared field and a variant
-field of the same name, two traits with a member of the same name.
+Two traits with a member of the same name, a shared field and a variant field of the same name, a
+trait and a payload that declare the same field.
 
-**What breaks.** The field becomes `never`, the declaration passes, and the error waits until a
-value is built.
+**What breaks.** The two declarations merge into one, and a companion or a value can hold only one
+of them.
 
-**Fix.** Reject the declaration.
+**Fix.** Reject the declaration. An intersection that only resolves to `never`, such as
+`{ a: string } & { a: number }`, is not a finding (see Principles).
 
-### 3. `any` and `never`
+### 3. `any`
 
-Each of them in every position pattern 1 tries.
+`any` in every position that can hold an inferred type: a payload, a field at any depth, an element
+of an array or a tuple, a `Val.Record`'s value, a trait's shape and its members, an enum's variants
+and shared fields.
 
-**What breaks.** Both satisfy every constraint, so a constraint alone cannot reject them. They are
-outside what Valof guarantees (see Principles), so report only where one makes another check's
-message misleading, or where a check that costs little would report the fault.
+**What breaks.** `any` satisfies every constraint but `never`, so a constraint rejects it only where
+a check looks for it. Otherwise a value of any type passes the seal.
 
-**Fix.** Check them in the type itself, in the private field that every use reads.
+**Fix.** Map an `any` to `never` or to a message in the constraint, where the check reads the field.
+Where the whole type argument is `any`, check it in the type itself, in the private field that every
+use reads.
 
 ### 4. An error away from the declaration
 
@@ -115,9 +128,9 @@ through `[T] extends [infer X]` instead.
 
 Some checks cannot reach the declaration. Report them only when the use site reports nothing too:
 
-- `any` and `never`, from pattern 3. When a later type argument's constraint reads the earlier one,
-  `tsc` still reports on the declaration, as at `M` in `Trait<"T", any, M>`. With no later argument,
-  as in `Val<"V", any>`, only the use site reports.
+- `any`, from pattern 3. When a later type argument's constraint reads the earlier one, `tsc` still
+  reports on the declaration, as at `M` in `Trait<"T", any, M>`. With no later argument, as in
+  `Val<"V", any>`, only the use site reports.
 - What depends on the implementation, such as a trait member left unimplemented, or an `impl` member
   with the name of a trait member. The declaration does not see the companion.
 - A check that a self-referencing declaration makes circular (pattern 10).
@@ -172,7 +185,7 @@ takes both branches, a check earlier in the chain fails first, or no message sta
 `tsc` prints only the expanded constraint.
 
 **Fix.** Run a check only on the input it is written for, as the tag-clash check only on a literal
-tag. Check `any` and `never` before the other checks. Require a key whose name states the fault.
+tag. Check `any` before the other checks. Require a key whose name states the fault.
 
 Test the message only for these inputs, where another check could reject them too. For an input that
 only one check can reject, a test that it is rejected is enough.
@@ -225,7 +238,7 @@ writes to the draft. Try every kind of `patch`: a Val's, a variant's, one with `
 and one whose payload has a `Val.Record` field. Give each one these recipes:
 
 - one whose parameter is annotated: a type with a key the payload lacks (the tag), one making an
-  `Unpatchable` key writable, `any`, `Patch<SeedOf<V>>`, and a type with fewer keys
+  `Unpatchable` key writable, `Patch<SeedOf<V>>`, and a type with fewer keys
 - each recipe as a named function, and passed before the value (`V.patch(recipe)(v)`)
 - writes into the draft: a Val into a plain object field, an object into a nested Val's field, an
   element of an array, a field of a nested Val, and a key of a `Val.Record` field
@@ -250,6 +263,7 @@ Measure each proposed fix with `vp run check-dist --types`.
 
 ## Report
 
-One line per finding: the probe, what `tsc` does, what it should do, the pattern, and its fix. Mark
-the ones `main` already has, and give each fix's instantiation and `.d.ts` size change from
+One line per finding: the probe, what `tsc` does, what it should do, the pattern, and its fix. For a
+declaration that should be rejected, add the harm it does or the mistake a user would make. Mark the
+ones `main` already has, and give each fix's instantiation and `.d.ts` size change from
 `vp run check-dist --types`. End with the totals: probes run, findings per pattern.
