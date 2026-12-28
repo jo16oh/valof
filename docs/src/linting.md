@@ -43,8 +43,8 @@ Two rules error for reasons of their own:
   in any release.
 
 The severity is what the [plugin](linting.md#plugin-for-eslint-and-oxlint) sets, and a project can
-give any rule its own. The [command](linting.md#cli) prints every finding the same way and exits 1
-on any of them.
+give any rule its own severity. The [command](linting.md#cli) prints every finding the same way and
+exits 1 on any of them.
 
 `no-unused-member` reports what other tools miss. A member registered with `.impl(() => ({…}))` is
 not tree-shaken, and knip does not report it when it becomes unused.
@@ -54,7 +54,8 @@ not tree-shaken, and knip does not report it when it becomes unused.
 `no-data-type-outside-valof` reports an exported data type declared outside Valof: an object type,
 an array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. An unexported data
 type passes, even in the signature of an exported function. A union of Vals, a function type, a
-class and an object nested in a payload pass. The rule is off until a project turns it on.
+class and an object nested in a payload pass. A data type written in a function type's signature
+passes too, as in `(row: { id: string }) => void`. The rule is off until a project turns it on.
 
 Mark an exported type meant for a payload with `Payload`. It may appear inside a Valof type, in the
 first type argument of `CompanionPlugin.create`, as the type of `val` or `readPayload` in an
@@ -75,10 +76,10 @@ export const User = Val.companion<User>()
 
 Two settings, each off by default, make the rule report more:
 
-| setting       | reports                                                                               |
-| ------------- | ------------------------------------------------------------------------------------- |
-| `constraints` | a data shape in a type parameter's constraint, `<T extends { id: string }>`           |
-| `extraction`  | an exported type taken out of a value: `typeof`, `ReturnType`, `Awaited` and the like |
+| setting       | reports                                                                            |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `constraints` | a data shape in a type parameter's constraint, `<T extends { id: string }>`        |
+| `extraction`  | an exported type taken out of a value, such as `typeof`, `ReturnType` or `Awaited` |
 
 ## Disable comments
 
@@ -161,7 +162,7 @@ A `!path` is excluded wherever it is written, and is removed from the run rather
 report.
 
 The plugin and the command cache what they learn from each file in `node_modules/.cache/valof-lint`,
-so a later run only re-parses the files that changed. Set `VALOF_LINT_CACHE=0` to disable the cache.
+so a later run re-parses only the files that changed. Set `VALOF_LINT_CACHE=0` to disable the cache.
 
 ## Spreading a Val under `no-misused-spread`
 
@@ -188,4 +189,4 @@ Oxlint accepts the same option under `typescript/no-misused-spread`.
 Oxlint still reports a spread of a value typed as a whole enum, such as `Shape`, and both linters
 report a spread of a value typed as a trait. The fields of such a value are not all known, so avoid
 spreading it. Spread the variant that [`Shape.match`](enums.md#match-on-the-tag) passes to a
-handler, and read the fields a trait declares by name.
+handler, and read by name the fields a trait declares.
