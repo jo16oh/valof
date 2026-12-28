@@ -102,7 +102,7 @@ const PROJECT = Project.seal([at("money.ts"), at("order.ts")].map((file) => File
 
 /** What the plugin asks about `file`, the buffer holding `text`. */
 function read(file: string, text = readFileSync(file, "utf8")): Query {
-  return Query.read({ filename: file, sourceCode: { text }, settings: undefined }, PROJECT);
+  return Query.read({ filename: file, sourceCode: { text } }, PROJECT, DataTypeSettings.create());
 }
 
 test("leaves out a buffer that disk holds, so the files of a batch ask the same", () => {
@@ -129,8 +129,9 @@ test("passes the buffer of a project file deleted from disk", () => {
     const file = join(dir, "a.ts");
     const listed = Project.seal([FilePath.seal(file)]);
     const query = Query.read(
-      { filename: file, sourceCode: { text: "x" }, settings: undefined },
+      { filename: file, sourceCode: { text: "x" } },
       listed,
+      DataTypeSettings.create(),
     );
     expect(query.overlay).toEqual({ [file]: "x" });
     expect(query.saved).toBe(false);

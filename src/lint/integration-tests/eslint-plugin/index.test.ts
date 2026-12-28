@@ -219,10 +219,52 @@ test("names every rule, under the plugin's own name", () => {
   });
 });
 
+test.each([
+  {
+    settings: { valof: { "no-data-type-outside-valof": { classes: true } } },
+    message:
+      'valof-lint: no setting called "classes" in settings.valof["no-data-type-outside-valof"]\n  known settings: constraints, extraction',
+  },
+  {
+    settings: { valof: { "no-data-type-outside": { constraints: true } } },
+    message:
+      'valof-lint: no setting called "no-data-type-outside" in settings.valof\n  known settings: project, no-data-type-outside-valof',
+  },
+  {
+    settings: { valof: { "no-data-type-outside-valof": { constraints: "true" } } },
+    message:
+      'valof-lint: settings.valof["no-data-type-outside-valof"].constraints must be true or false, not "true"',
+  },
+  {
+    settings: { valof: { "no-data-type-outside-valof": true } },
+    message: 'valof-lint: settings.valof["no-data-type-outside-valof"] must be an object, not true',
+  },
+  {
+    settings: { valof: { project: ["src", 1] } },
+    message: 'valof-lint: settings.valof.project must be a path or a list of paths, not ["src",1]',
+  },
+  {
+    settings: { valof: { project: null } },
+    message: "valof-lint: settings.valof.project must be a path or a list of paths, not null",
+  },
+  {
+    settings: { valof: null },
+    message: "valof-lint: settings.valof must be an object, not null",
+  },
+  {
+    settings: { valof: ["src"] },
+    message: 'valof-lint: settings.valof must be an object, not ["src"]',
+  },
+])("every rule refuses settings it cannot read: $message", ({ settings, message }) => {
+  for (const rule of Object.values(plugin.rules)) {
+    expect(() => rule.create({ ...context("money.ts"), settings })).toThrow(message);
+  }
+});
+
 test("runs no-data-type-outside-valof with the settings under its name, and not from an older run's", () => {
   const file = at("model/row.ts");
   const text = readFileSync(file, "utf8");
-  const reported = (model?: { constraints: boolean }): string[] => {
+  const reported = (model?: { constraints: boolean | undefined }): string[] => {
     const reports: string[] = [];
     plugin.rules["no-data-type-outside-valof"]!.create({
       filename: file,
@@ -237,6 +279,7 @@ test("runs no-data-type-outside-valof with the settings under its name, and not 
   };
   const row = "1:Row declares a data type outside Valof; model it as a Val, an Enum or a Trait";
   expect(reported()).toEqual([row]);
+  expect(reported({ constraints: undefined })).toEqual([row]);
   expect(reported({ constraints: true })).toEqual([
     row,
     "3:this constraint declares a data shape; write a Trait or an Enum",
