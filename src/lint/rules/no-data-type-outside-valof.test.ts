@@ -113,7 +113,7 @@ test("spares a payload type in a plugin's type arguments, and not in another cal
   ]);
 });
 
-test("spares a payload type under `val` in a plugin's state, and not under another key or outside the state", async () => {
+test("spares a payload type under `val` or `readPayload` in a plugin's state, and not under another key or outside the state", async () => {
   const outside =
     "Named is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate";
   expect(await reported({}, "plugin-state")).toEqual([
@@ -123,6 +123,7 @@ test("spares a payload type under `val` in a plugin's state, and not under anoth
     `13:24 ${data("NotState")}`,
     `13:49 ${outside}`,
     `14:46 ${outside}`,
+    `17:58 ${outside}`,
   ]);
 });
 

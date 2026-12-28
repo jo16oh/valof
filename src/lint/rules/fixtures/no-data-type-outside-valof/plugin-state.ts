@@ -14,3 +14,12 @@ export type NotState = { tag: string } & { val: Named };
 export type Direct = CompanionBuilderState & Named;
 // prettier-ignore
 export type Quoted = CompanionBuilderState & { "val": Named };
+export type Written = CompanionBuilderState & { payload: Named };
+
+export const filled = <S extends CompanionBuilderState & { readPayload: Named }>(
+  b: CompanionBuilder<S>,
+) =>
+  b.implSeal((value, sealed) => {
+    if (value.name === "") throw new Error("empty name");
+    return sealed();
+  });
