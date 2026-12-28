@@ -49,8 +49,7 @@ It enforces the conventions through types and linting.
 - **Built-in linter**: Catch convention violations through ESLint, Oxlint or the standalone command.
   [Linting](linting.md) shows the setup.
 
-- **Lightweight**: Starts from <!-- valof-minimal-bundle-size -->1.19 kB
-  gzipped<!-- /valof-minimal-bundle-size -->, with no runtime dependencies.
+- **Lightweight**: Starts from <!-- valof-minimal-bundle-size -->1.29 kB gzipped<!-- /valof-minimal-bundle-size -->, with no runtime dependencies.
 
 > For background on individual features, see
 > [TypeScript Problems Valof Addresses](typescript-problems.md).
