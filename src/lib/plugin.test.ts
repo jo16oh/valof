@@ -16,6 +16,7 @@ import {
   type Unpatchable,
   type VariantOf,
 } from "./index.ts";
+import type { Requirable } from "./plugin.ts";
 import type { Invalid } from "./val.ts";
 
 type Ok<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
@@ -945,6 +946,19 @@ describe("`CompanionPlugin.create`", () => {
     CompanionPlugin.create<User, "enum">();
     // @ts-expect-error a Val.Record is only a `"record"`
     CompanionPlugin.create<Scores, "val">();
+  });
+
+  test("a requirement may be a primitive intersected with `{}`", () => {
+    type Code = Val<"PluginCode", `x${string}`>;
+    const measured = CompanionPlugin.create<`x${string}` & {}>()((b) =>
+      b.impl(() => ({ size: (self) => self.length })),
+    );
+    const Code = Val.companion<Code>().use(measured).build();
+    expect(Code.size(Code.seal("xab"))).toBe(3);
+
+    expectTypeOf<Requirable<(`x${string}` & {}) | { a: string }>>().toEqualTypeOf<
+      Invalid<"not a plain value">
+    >();
   });
 
   test("a requirement follows the rules of a payload", () => {

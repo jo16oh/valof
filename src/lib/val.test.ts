@@ -5,7 +5,7 @@ import type { Payload, PayloadOf, Private, Rec, SeedOf, Unpatchable } from "./in
 import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./index.ts";
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
-import type { ValBuilder } from "./val.ts";
+import type { ValBuilder, NotVal } from "./val.ts";
 // `AnyVal`, `BrandOf`, `Patch` and `Draft` are not published from the entry point.
 import type {
   Patch,
@@ -433,6 +433,41 @@ describe("Val", () => {
       }>();
     });
 
+    // Such a primitive extends `object`, as the array and the object beside it do.
+    test("a primitive intersected with `{}` stands beside an array or an object in a field", () => {
+      type Mixed = Val<
+        "MixedOpen",
+        {
+          names: (string & {}) | string[];
+          at: (`x${string}` & {}) | { a: string };
+          owner: (string & {}) | { a: string[] } | null;
+        }
+      >;
+      expectTypeOf<Mixed>().toExtend<AnyVal>();
+      expectTypeOf<SeedOf<Mixed>>().toEqualTypeOf<{
+        readonly names: (string & {}) | readonly string[];
+        readonly at: (`x${string}` & {}) | ({ readonly a: string } & NotVal);
+        readonly owner: (string & {}) | ({ readonly a: readonly string[] } & NotVal) | null;
+      }>();
+
+      expectTypeOf<PayloadOf<Mixed>>().toEqualTypeOf<{
+        names: (string & {}) | string[];
+        at: (`x${string}` & {}) | { a: string };
+        owner: (string & {}) | { a: string[] } | null;
+      }>();
+
+      type NotPlain = Invalid<"not a plain value">;
+      expectTypeOf<Allowed<(string & {}) | { a: string }, "Val">>().toEqualTypeOf<NotPlain>();
+      expectTypeOf<Allowed<(`x${string}` & {}) | { a: string }, "Val">>().toEqualTypeOf<NotPlain>();
+      expectTypeOf<Allowed<(`x${string}` & {}) | string[], "Val">>().toEqualTypeOf<NotPlain>();
+      type Fields<T> = Allowed<{ f: T }, "Val"> extends { f: infer F } ? F : never;
+      type Shared =
+        Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
+      expectTypeOf<Fields<(`x${string}` & {}) | Rec<ArticleId>>>().toEqualTypeOf<Shared>();
+      // A Val holding a primitive also extends both `Primitive` and `object`.
+      expectTypeOf<Fields<ArticleId | { a: string }>>().toEqualTypeOf<Shared>();
+    });
+
     test("a tuple element no value fits is rejected", () => {
       // @ts-expect-error no value fits a tuple element
       type Clash = Val<"Clash", { pair: [string & number, string] }>;
@@ -566,6 +601,10 @@ describe("Val", () => {
       expectTypeOf<Fields<Uuid | null | { id: string }>>().toEqualTypeOf<Tagged>();
       expectTypeOf<Fields<Uuid[]>>().toEqualTypeOf<Tagged[]>();
       expectTypeOf<Fields<[Uuid]>>().toEqualTypeOf<[Tagged]>();
+      // A function type adds no key.
+      expectTypeOf<Allowed<`x${string}` & (() => void), "Val">>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<"x" & (() => void)>>().toEqualTypeOf<Tagged>();
+      expectTypeOf<Fields<1 & (new () => object)>>().toEqualTypeOf<Tagged>();
 
       // @ts-expect-error a primitive cannot be intersected with an object type
       type Variant = Enum<"Variant", { A: Uuid; B: { n: number } }>;
@@ -616,6 +655,7 @@ describe("Val", () => {
       expectTypeOf<PayloadOf<Open>>().toEqualTypeOf<"a" | (string & {})>();
       expectTypeOf<Val<"Prefixed", { a: `x${string}` & {} }>>().toExtend<AnyVal>();
       expectTypeOf<Val<"PrefixedRoot", `x${string}` & {}>>().toExtend<AnyVal>();
+      expectTypeOf<Val<"PrefixedUnion", (`x${string}` & {}) | "a">>().toExtend<AnyVal>();
       expectTypeOf<Val<"NumericRoot", `${number}` & {}>>().toExtend<AnyVal>();
       expectTypeOf<Val<"Flags", { a: boolean & Record<never, never> }>>().toExtend<AnyVal>();
       // An object part that restates a member at the primitive's own type narrows nothing.
@@ -2028,6 +2068,18 @@ describe("patch", () => {
       // @ts-expect-error an unsealed object is not a City
       s.city = { name: "Osaka", zip: undefined };
     });
+  });
+
+  test("a primitive intersected with `{}` is read and assigned as the primitive", () => {
+    type Part = Val<"Part", { code: `x${string}` & {}; unit: "kg" | (string & {}) }>;
+    const Part = Val.companion<Part>().build();
+    const part = Part.patch(Part.seal({ code: "xa", unit: "kg" }), (p) => {
+      p.unit = p.code.toUpperCase();
+      // @ts-expect-error the code starts with `x`
+      p.code = "a";
+      p.code = "xab";
+    });
+    expect(part).toEqual({ code: "xab", unit: "XA" });
   });
 
   test("an array is no draft: assign a new one", () => {

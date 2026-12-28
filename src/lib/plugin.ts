@@ -548,7 +548,7 @@ type InferKind<C> = unknown extends C
       ? "enum"
       : [C] extends [Phantom<string, Collection>]
         ? "record"
-        : true extends Indexed<keyof C>
+        : IsIndexed<C> extends true
           ? "record"
           : "val";
 
@@ -560,7 +560,7 @@ type ValidKind<C> =
       ? never
       : [C] extends [AnyVal]
         ? never
-        : true extends Indexed<keyof C>
+        : IsIndexed<C> extends true
           ? never
           : "enum");
 
@@ -571,7 +571,7 @@ export type Requirable<C> = [C] extends [infer X]
     ? unknown
     : [X] extends [AnyVal]
       ? Validate<X>
-      : true extends Indexed<keyof X>
+      : IsIndexed<X> extends true
         ? [ListedKeys<X>] extends [never]
           ? {
               [K in keyof X]-?: unknown extends RecordKey<K>
@@ -583,6 +583,13 @@ export type Requirable<C> = [C] extends [infer X]
           ? unknown
           : Allowed<Loose<X>, "Payload">
   : never;
+
+// `keyof` of `` `x${string}` & {} `` stays unresolved, so a primitive is tested first.
+type IsIndexed<C> = [Extract<C, Primitive>] extends [never]
+  ? true extends Indexed<keyof C>
+    ? true
+    : false
+  : false;
 
 // `true` where a key is `string` or a pattern. The `number` of an array or a `string` does not count.
 type Indexed<K> = K extends string
