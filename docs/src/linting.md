@@ -53,7 +53,8 @@ not tree-shaken, and knip does not report it when it becomes unused.
 
 `no-data-type-outside-valof` reports a named data type declared outside Valof: an object type, an
 array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. A union of Vals and a
-function type pass. It is off until a project turns it on.
+function type pass. The rule also reports an object type that is not a Val, nested in the payload of
+a Val or a variant, or in the record type of a `Val.Record`. It is off until a project turns it on.
 
 Mark a type meant for a payload with `Payload`. It may appear inside a Valof type, in the first type
 argument of `CompanionPlugin.create`, as the type of `val` in `CompanionBuilderState & { val: … }`,
