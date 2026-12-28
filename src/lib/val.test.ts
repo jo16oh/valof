@@ -1326,8 +1326,21 @@ describe("Val", () => {
       expectTypeOf<keyof User>().toEqualTypeOf<"id" | "name" | "nickname">();
     });
 
-    // `never` satisfies the constraint, and opening it without a guard recurses past the checker's
-    // depth limit (TS2589).
+    test("a generic function reads the payload of its type parameter's constraint", () => {
+      type Price = Val<"Price", { yen: number }>;
+      const yen = <V extends Price>(price: V): number => Val.unwrap(price).yen;
+      expect(yen(Val.of<Price>({ yen: 120 }))).toBe(120);
+
+      const wrong = <V extends Price>(price: V): { yen: string } =>
+        // @ts-expect-error `yen` is a number
+        Val.unwrap(price);
+      const branded = <V extends Price>(price: V): V =>
+        // @ts-expect-error a payload has no brand
+        Val.unwrap(price);
+      expectTypeOf(wrong).toBeFunction();
+      expectTypeOf(branded).toBeFunction();
+    });
+
     test("PayloadOf<never> resolves to never", () => {
       expectTypeOf<PayloadOf<never>>().toBeNever();
     });
