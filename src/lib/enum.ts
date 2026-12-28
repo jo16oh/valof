@@ -172,7 +172,8 @@ export type IsWholeEnum<E> = [E] extends [AnyEnum]
     : false
   : false;
 
-type VariantsIn<D> = { [N in VariantKeys<D>]: FieldsIn<D[N]> };
+// Exported, so a user's `.d.ts` can reference it where the module of the enum does not export the enum.
+export type VariantsIn<D> = { [N in VariantKeys<D>]: FieldsIn<D[N]> };
 
 type VariantTraitsIn<D> = { [N in VariantKeys<D>]: TraitsIn<D[N]> };
 
