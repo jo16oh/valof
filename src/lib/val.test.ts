@@ -1341,8 +1341,6 @@ describe("Val", () => {
       expectTypeOf(branded).toBeFunction();
     });
 
-    // `never` satisfies the constraint, and opening it without a guard recurses past the checker's
-    // depth limit (TS2589).
     test("PayloadOf<never> resolves to never", () => {
       expectTypeOf<PayloadOf<never>>().toBeNever();
     });
