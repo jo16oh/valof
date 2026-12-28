@@ -916,6 +916,65 @@ describe("`CompanionPlugin.create`", () => {
     expect(Votes.blank(Votes.fromEntries(Object.entries({ a: 1, b: null })))).toBe(1);
   });
 
+  test("a `Val.Record` as the requirement types the entries that `implSeal`'s function reads", () => {
+    const capped = CompanionPlugin.create<Scores>()((b) =>
+      b.implSeal((scores, sealed) =>
+        Object.values(scores).some((n) => n > 10) ? undefined : sealed(),
+      ),
+    );
+    const Scores = Val.Record.companion<Scores>().use(capped).build();
+
+    expect(Scores.fromEntries([["a", 1]])).toEqual({ a: 1 });
+    expect(Scores.fromEntries([["a", 11]])).toBeUndefined();
+  });
+
+  test("an index signature as the requirement types the entries that `implSeal`'s function reads", () => {
+    const capped = CompanionPlugin.create<Record<string, number>, "record">()((b) =>
+      b.implSeal((entries, sealed) =>
+        Object.values(entries).some((n) => n > 10) ? undefined : sealed(),
+      ),
+    );
+    Val.Record.companion<Scores>().use(capped);
+
+    type Id = Val<"PluginEntryId", string>;
+    Val.Record.companion<Val.Record<"PluginEntryRanks", { [key: Id]: number }>>().use(capped);
+    type Axes = Val.Record<"PluginEntryAxes", { [key: `x-${string}`]: number }>;
+    Val.Record.companion<Axes>().use(capped);
+
+    const origin = CompanionPlugin.create<Record<`x-${string}`, number>>()((b) =>
+      b.implSeal((axes, sealed) => {
+        expectTypeOf(axes["x-0"]).toEqualTypeOf<number | undefined>();
+        // @ts-expect-error the required keys start with `x-`
+        expect(axes["y-0"]).toBeUndefined();
+
+        return sealed();
+      }),
+    );
+    Val.Record.companion<Axes>().use(origin);
+
+    type Mixed = { [key: `x-${string}`]: number; [key: `y-${string}`]: string };
+    const mixed = CompanionPlugin.create<Mixed>()((b) =>
+      b.implSeal((entries, sealed) => {
+        expectTypeOf(entries["x-0"]).toEqualTypeOf<number | string | undefined>();
+
+        return sealed();
+      }),
+    );
+    Val.Record.companion<Val.Record<"PluginEntryMixed", Mixed>>().use(mixed);
+
+    type Place = Val<"PluginEntryPlace", { at: { city: string } }>;
+    const placed = CompanionPlugin.create<Record<string, { at: { city: string } }>>()((b) =>
+      b.implSeal((places, sealed) => {
+        expectTypeOf(places["a"]!.at.city).toEqualTypeOf<string>();
+        // @ts-expect-error a value is read-only at any depth
+        places["a"]!.at.city = "";
+
+        return sealed();
+      }),
+    );
+    Val.Record.companion<Val.Record<"PluginEntryPlaces", { [key: string]: Place }>>().use(placed);
+  });
+
   test('applies to an enum with `"enum"`', () => {
     const greets = CompanionPlugin.create<Impl<Greet>, "enum">()((b) =>
       b.implTrait(Greet, () => ({ greet: (self) => `I am ${self.name}` })),
