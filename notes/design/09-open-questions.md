@@ -828,14 +828,15 @@
         does not satisfy the shape. Since 2026-10-19 a Val brings in the shape, so such a declaration
         cannot occur, and the types reject a contradicting declaration at its position (§15.1, "Vals bring in the shape too")
   - `unnamed-of` / `bypassed-companion` are not extended. A trait does not change anything about construction
-- [ ] **Justify two awkward spots in the API early in the docs, one line each.** Both come from TypeScript's limits, but a first-time reader
-      reads them as redundant: the two steps of `Val.companion<User>().impl(...)` (no partial inference, §13.1), and
-      writing `"User"` twice in `type User = Val<"User", …>`
+- [x] ~~**Justify two awkward spots in the API early in the docs, one line each.**~~ Rejected, 2026-12-28 (user). The docs do not
+      defend either spot
+  - The two steps of `Val.companion<User>().impl(...)` (no partial inference, §13.1). They are now part of a chain of steps
+    that `.build()` closes (§6.12), so the empty call no longer reads as redundant
+  - Writing `"User"` twice in `type User = Val<"User", …>`. It does not need an explanation
 - [ ] **The name `dyn`.** It is Rust vocabulary, the only exception to the policy of avoiding FP vocabulary. Readers who do not know Rust
       cannot read it. Look at it in real use, together with the demand for `Trait` (§15.1)
 - [ ] Survey existing npm libraries (`brand` / `value-object` / `newtype`)
-- [ ] **Measure §15.3 `path`.** Before writing it, check whether inference for `glue`'s union handler works. The declaration budget
-      went up to 64 kB, so it is no longer something to measure (§16)
+- [x] ~~**Measure §15.3 `path`.**~~ Closed, 2026-12-28 (user). `path` is rejected, because `patch` takes a recipe (§15.3)
 - [x] ~~**§15.2 `Enum`: add `tag-mismatch` to valof-lint.**~~ Not needed. When the companion's argument types are
       looked up from the tag name, the types reject a forgotten, misspelled or extra tag. A clash with a payload key
       also fails at the brand position (§15.2)

@@ -37,7 +37,7 @@ It enforces the conventions through types and linting.
 - **Immutability**: Vals are immutable. Their types are deeply readonly, and `seal` copies its
   input, so an original reference cannot mutate them.
 
-- **No `as` casts in your code**: Valof owns the cast required to construct a branded value.
+- **No `as` casts in your code**: Valof performs the cast required to construct a branded value.
 
 - **Companion object**: Keep a type's constructor and functions together without a class. The first
   Val parameter is inferred.
@@ -49,8 +49,8 @@ It enforces the conventions through types and linting.
   their reference identity.
 
 - **Rust-like abstractions**: `Enum` is a closed set of variants with exhaustive `match`. `Trait`
-  shares behavior across Vals. `dyn` adds dynamic dispatch without classes, holding different types
-  together.
+  shares behavior across Vals. `dyn` adds dynamic dispatch without classes, so one collection can
+  hold Vals of different types.
 
 - **Built-in linter**: Catch convention violations through ESLint, Oxlint or the standalone command.
   [Linting](https://jo16oh.github.io/valof/latest/linting.html) shows the setup.

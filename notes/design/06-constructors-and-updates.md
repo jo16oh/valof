@@ -307,7 +307,7 @@ This option shows immutability in the name.
 ### Rejected options
 
 - **An updater function as a patch value** (`{ profile: (p) => ... }`). The sugar works for one level only, and the same operation gets two forms. Adopted on 2026-11-17 as the only way to replace an object (see "A function replaces")
-- **A path API** (`patch(u, "profile.name", x)`). Template literal types slow type checking and use up the d.ts budget, and the API grows. A v2 candidate
+- **A path API** (`patch(u, "profile.name", x)`). Template literal types slow type checking and use up the d.ts budget, and the API grows. `path` (§15.3), a v2 candidate with companions in place of the string, was rejected on 2026-12-28
 
 ### Cost
 
