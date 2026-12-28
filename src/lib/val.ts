@@ -1261,11 +1261,6 @@ type SealMethod<V extends AnyVal, F> = {
   };
 };
 
-/**
- * `patch` derives by sealing the new payload. With a custom seal it propagates whatever the seal
- * returns. Without one the default seal is the copy, so it returns the Val.
- */
-
 /** Type-only carrier for {@link Unpatchable}. */
 export declare class UnpatchablePhantom<K extends string> {
   readonly [UnpatchableKey]: K;
