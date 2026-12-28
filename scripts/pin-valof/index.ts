@@ -46,6 +46,16 @@ export async function matches(commit: string, cwd = ROOT): Promise<boolean> {
   }
 }
 
+/** Whether two commits build the same `dist`. False where one of them cannot be read. */
+export async function buildsSame(a: string, b: string, cwd = ROOT): Promise<boolean> {
+  try {
+    await run("git", ["diff", "--quiet", a, b, "--", ...INPUTS], { cwd });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Builds the runtime of `commit` into `out`, unless it is already there. The scripts import the
  * root entry alone, so tsc builds it and the linter is left out. The working tree's toolchain then
