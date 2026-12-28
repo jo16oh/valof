@@ -129,3 +129,27 @@ package cannot be made to print by name.
 **The lines run in parallel.** Each line writes to `dts/<alias>` and `round-trip/<alias>`, and the report comes out in the order of the lines. 9.1 s
 became 5.2 s. Nothing checks that each line reads its own output. Every known way to break it fails all 3 lines at once, so
 reading another line's `.d.ts` would still pass.
+
+### A time limit for each compiler run, 2026-12-28
+
+**The check stops a `tsc` run that takes longer than 180 s.** Some mistakes in a type make a run never end
+(§6.13). Before this limit, the CI job's own limit stopped such a run after 10 minutes, and the log did not
+say what was still running.
+
+```
+typescript@5.9.3 did not finish `tsc -p …/ts-compatibility/round-trip/typescript-5` in 180 s
+```
+
+- The check reports the timeout as that line's failure, so the other lines still report their results. The
+  command in the message says which step ran. It cannot say which fixture, because one program holds every
+  fixture
+- **The limit is 4 times the slowest run,** which leaves room for a slow CI runner. That run is the round trip on
+  6.0.3, at 45 s (locally). In CI, the whole `check-dist` step takes 81 s
+- **The check kills the descendants of `tsc` too.** The launcher of 7.x replaces itself with the native
+  compiler where Node has `process.execve`. Otherwise it starts the compiler as a child and waits for it, and
+  killing only the launcher leaves the compiler running
+
+**Rejected: a process group for each run.** It needs the `detached` option of `child_process`, and Ctrl-C does
+not reach a detached process, so stopping the check by hand would leave the compilers running.
+
+**Rejected: a shorter limit for the CI job.** The log would still not say what was running.
