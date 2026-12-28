@@ -527,6 +527,10 @@ export type StateFor<C, Kind extends CompanionBuilderState["kind"]> = CompanionB
       ? {
           key: keyof C;
           readValue: DeepReadonlyRequirement<Exclude<C[keyof C], undefined>>;
+          // Every key holds the union of the values, as in a record's payload.
+          readPayload: {
+            readonly [K in keyof C]: DeepReadonlyRequirement<Exclude<C[keyof C], undefined>>;
+          };
         } & (C extends AnyVal ? { val: C } : unknown)
       : {
           val: C extends AnyVal | AnyImpl ? C : DeepReadonlyRequirement<C>;
