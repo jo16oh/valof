@@ -12,7 +12,9 @@ import {
   equals,
   own,
   type AnyVal,
+  type Collection,
   type Invalid,
+  type Phantom,
   type SeedOf,
   type Primitive,
 } from "./val.ts";
@@ -31,12 +33,13 @@ export type SchemaResult<T> =
   | { readonly value: T; readonly issues?: undefined }
   | { readonly issues: readonly SchemaIssue[] };
 
-// The part of `StandardSchemaV1` that valof reads, copied so that valof has no dependency.
-export interface StandardSchema<I, O> {
+// The part of `StandardSchemaV1` that valof reads, copied so that valof has no dependency. `R` is
+// what `validate` returns.
+export interface StandardSchema<I, O, R = SchemaResult<unknown> | Promise<SchemaResult<unknown>>> {
   readonly "~standard": {
     readonly version: 1;
     readonly vendor: string;
-    readonly validate: (value: unknown) => SchemaResult<unknown> | Promise<SchemaResult<unknown>>;
+    readonly validate: (value: unknown) => R;
     readonly types?: { readonly input: I; readonly output: O } | undefined;
   };
 }
@@ -180,4 +183,67 @@ export function schema(
     builder
       .implSeal((input, sealed) => run(sealed as never, true)(input))
       .implAssoc(() => ({ fromRaw }));
+}
+
+// Whether `toSchema` takes a companion, as `unknown` or the reason it does not.
+// `[C]` keeps a union of companions whole. Checked one by one, a single companion that fits would
+// make the result `unknown`.
+export type Convertible<C> = [C] extends [{ readonly fromRaw: (input: never) => infer R }]
+  ? [R] extends [SchemaResult<AnyVal>]
+    ? [MadeIn<R>] extends [never]
+      ? Unreadable
+      : unknown
+    : Unreadable
+  : Invalid<"the companion has no `fromRaw` that takes one argument; add one with `.use(schema(…))` or `.implAssoc`">;
+
+type Unreadable = Invalid<"`fromRaw` must return `{ value }`, holding the Val, or `{ issues }`">;
+
+// The input `toSchema` declares for the companion `C`: what its `fromRaw` takes, and for a record,
+// the same values under the record's own keys.
+export type RawOf<C> = C extends { readonly fromRaw: (input: infer I) => infer R }
+  ? I | RecordIn<I, MadeIn<R>>
+  : never;
+
+// The Val that the `fromRaw` of the companion `C` makes.
+export type MadeBy<C> = C extends { readonly fromRaw: (input: never) => infer R }
+  ? MadeIn<R>
+  : never;
+
+type MadeIn<R> = R extends { readonly issues: readonly SchemaIssue[] }
+  ? never
+  : R extends { readonly value: infer V }
+    ? V
+    : never;
+
+// The input `I` with the keys of the record `V`, where `I` takes the record. TypeScript assigns no
+// record keyed by a pattern or a Val to a `Record<string, …>`, so without these keys such a record's
+// schema would not fit inside the schema of a Val that holds the record.
+type RecordIn<I, V> = V extends Phantom<string, Collection> & AnyVal
+  ? Rekeyed<Taking<I, Named<keyof SeedOf<V>>, SeedOf<V>[keyof SeedOf<V>]>, keyof SeedOf<V>>
+  : never;
+
+// The values are the input's own. Those of `SeedOf` hold a private type of `val.ts`, which a user's
+// `.d.ts` cannot reference (TS4023).
+type Rekeyed<I, K extends PropertyKey> = I extends unknown ? { [P in K]: I[keyof I] } : never;
+
+/**
+ * Makes a [Standard Schema](https://standardschema.dev) from a companion's `fromRaw`, for a library
+ * that takes one, or for the schema of a Val that holds the companion's Val.
+ *
+ * ```ts
+ * const ItemSchema = type({ name: "string", price: toSchema(Money) });
+ * ```
+ *
+ * `fromRaw` must return `{ value }` or `{ issues }`, as it does from {@link schema} without a second
+ * argument.
+ */
+export function toSchema<C>(
+  companion: C & Convertible<C>,
+): StandardSchema<RawOf<C>, MadeBy<C>, SchemaResult<MadeBy<C>>>;
+export function toSchema(companion: {
+  readonly fromRaw: (input: unknown) => SchemaResult<unknown>;
+}): StandardSchema<unknown, unknown, SchemaResult<unknown>> {
+  return {
+    "~standard": { version: 1, vendor: "valof", validate: (input) => companion.fromRaw(input) },
+  };
 }

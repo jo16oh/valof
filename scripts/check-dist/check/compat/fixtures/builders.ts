@@ -9,6 +9,7 @@ import {
   Trait,
   Val,
   schema,
+  toSchema,
   type CompanionBuilder,
   type CompanionBuilderState,
   type Final,
@@ -138,6 +139,37 @@ export const petSchemaCreate = petSchema.implCreate(() => ({ name: "Tama" }));
 export const PetSchemed = petSchemaCreate.build();
 export const petFromRaw = PetSchemed.fromRaw;
 export const variantSchema = enumStart.Circle.use(schema(CircleSchema));
+export const petStandard = toSchema(Val.companion<Pet>().use(schema(PetSchema)).build());
+// The declared input holds the record's own keys.
+export type Headers = Val.Record<"Headers", { [key: `x-${string}`]: { a: number }[] }>;
+type Lines = { a: number }[];
+declare const HeadersSchema: Parameters<
+  typeof schema<never, Record<string, Lines>, Record<`x-${string}`, Lines>>
+>[0];
+export const headersStandard = toSchema(
+  Val.Record.companion<Headers>().use(schema(HeadersSchema)).build(),
+);
+// Not exported. The declaration writes out a key that is a Val, and `Equal` tells it from the alias,
+// although each type is assignable to the other.
+type Sku = Val<"Sku", string>;
+type Stock = Val.Record<"Stock", { [sku: Sku]: number }>;
+declare const StockSchema: Parameters<
+  typeof schema<never, Record<string, number>, Record<Sku, number>>
+>[0];
+const stockStandard = toSchema(Val.Record.companion<Stock>().use(schema(StockSchema)).build());
+type Depot = Val<"Depot", { stock: Stock }>;
+// As ArkType infers the schema of an object that holds another schema, with each type written out.
+type Standard<I, O> = Parameters<typeof schema<never, I, O>>[0];
+type Flat<T> = T extends object ? { [K in keyof T]: Flat<T[K]> } : T;
+declare const holding: <K extends string, I, O>(
+  key: K,
+  standard: Standard<I, O>,
+) => Standard<{ [P in K]: Flat<I> }, { [P in K]: O }>;
+export type Request = Val<"Request", { headers: Headers }>;
+export const Request = Val.companion<Request>()
+  .use(schema(holding("headers", headersStandard)))
+  .build();
+Val.companion<Depot>().use(schema(holding("stock", stockStandard)));
 export const VariantSchemed = variantSchema
   .implTrait(Greetable, () => ({ greet: (s) => s.name }))
   .build();

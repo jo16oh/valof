@@ -9,6 +9,7 @@
 | `Val.of.nocopy<V>(value)`                | the same, without copying the payload                                                                                                                                                   |
 | `Val.unwrap(value)`                      | returns a mutable copy of the payload                                                                                                                                                   |
 | `schema(UserSchema, to?)`                | a [plugin](plugins.md) that adds a seal and `fromRaw` from a [schema](validation-libraries.md). `to` converts what they return                                                          |
+| `toSchema(User)`                         | makes a [Standard Schema](validation-libraries.md#make-a-schema-from-a-companion-with-toschema) that calls `User.fromRaw`                                                               |
 | `CompanionPlugin.create<C?, Kind?>()(f)` | creates a [plugin](plugins.md) from a function over the steps. `C` is what the value must be assignable to. `Kind` is inferred from `C`, and defaults to every kind when `C` is omitted |
 
 ## Val Companion Builder
