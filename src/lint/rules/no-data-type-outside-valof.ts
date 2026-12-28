@@ -42,11 +42,13 @@ const SAID: Readonly<
 };
 
 /**
- * A named data type outside Valof: an object type, an array, a tuple, a primitive, a utility type
+ * An exported data type outside Valof: an object type, an array, a tuple, a primitive, a utility type
  * or an interface, declared with `type` or `interface`. `Payload<…>` names a type for a payload,
  * which may then appear in a Valof type, in the first type argument of `CompanionPlugin.create`,
  * as the type of `val` in `CompanionBuilderState & { val: … }`, and in the function passed to
  * `implSeal` or `implCreate`.
+ *
+ * A type that stays in its file passes, even where an exported signature names it.
  *
  * Off unless enabled, because it enforces a way of modelling and reports nothing broken.
  */
@@ -63,7 +65,7 @@ export const DataTypeOutsideValof = Val.companion<DataTypeOutsideValof>()
   .option<Private<"seal">>()
   .implCreate(({ classes, constraints, extraction }: DataTypeSettings) => ({
     kind: Kind.seal("no-data-type-outside-valof"),
-    description: "a data type declared outside Valof, off by default",
+    description: "an exported data type declared outside Valof, off by default",
     warns: false,
     optIn: true,
     classes,
@@ -86,7 +88,7 @@ function findings(rule: DataTypeOutsideValof, scans: readonly Scan[]): Finding[]
       })
       .map((one) => at(file, one, SAID[one.shape._tag].say(one.name))),
     ...models.outside
-      .filter(({ name }) => payloads.has(name))
+      .filter(({ original }) => payloads.has(original))
       .map((one) =>
         at(
           file,
