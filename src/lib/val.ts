@@ -118,7 +118,7 @@ export type ValRecord<
   R extends CheckedRecord<R>,
 > = UncheckedVal<B, RecordOf<keyof R & string, R[keyof R]>>;
 
-/** The check on the record type a {@link ValRecord} is declared from. */
+/** The check on the record type a `ValRecord` is declared from. */
 // Read through `infer`, because a constraint that passes `R` itself to a conditional is circular.
 export type CheckedRecord<R> = [R] extends [infer X]
   ? IsUnion<X> extends true
@@ -167,7 +167,7 @@ export type ListedKeys<X> = keyof {
 };
 
 /**
- * What a {@link ValRecord}'s key may be: `string`, a pattern such as `` `x-${string}` ``, or a Val
+ * What a `ValRecord`'s key may be: `string`, a pattern such as `` `x-${string}` ``, or a Val
  * holding one. It cannot be a string intersected with an object type, or a literal. For literal
  * keys, declare a Val with a field for each.
  */
@@ -180,7 +180,7 @@ export type RecordKey<K> = [K] extends [infer X]
   : never;
 
 /**
- * What a {@link ValRecord}'s value may be: any payload type. `undefined` is not one, since a key
+ * What a `ValRecord`'s value may be: any payload type. `undefined` is not one, since a key
  * holding it would still be listed. Leave the key out instead.
  */
 export type RecordValue<V> = [V] extends [infer X]
@@ -200,7 +200,7 @@ export type RecordValue<V> = [V] extends [infer X]
 export type Invalid<Msg extends string> = { readonly [InvalidKey]: Msg };
 
 /**
- * An {@link Invalid} found in a payload. {@link Payload} leaves an `Invalid` in place of each part
+ * An {@link Invalid} found in a payload. `Payload` leaves an `Invalid` in place of each part
  * that breaks a rule. `Validate` maps an `Invalid` to a `Refused` and a `Refused` back to an
  * `Invalid`, so a payload wrapped in `Payload` any number of times fails with the rule's message.
  */
@@ -574,7 +574,7 @@ export type AnyKeys<T> = {
 
 /**
  * `Then`, or the message naming a field typed `any`. At the root only {@link Allowed} reads it.
- * {@link Payload} resolves to `Validate`, where reading a field resolves a {@link Rec} to the Val
+ * `Payload` resolves to `Validate`, where reading a field resolves a {@link Rec} to the Val
  * still being declared.
  */
 type Fitting<T, Then> = [AnyKeys<T>] extends [never] ? Then : Invalid<AnyField<T>>;
@@ -608,7 +608,7 @@ type ValidateFields<T> = {
 };
 
 /**
- * What {@link Val} and {@link Payload} constrain the payload with. A constraint that is
+ * What `Val` and `Payload` constrain the payload with. A constraint that is
  * `Validate<T>` itself is circular (TS2313). One that reads its result in a conditional is not.
  */
 export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [infer X]
@@ -634,7 +634,7 @@ export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [infer X]
   : never;
 
 /**
- * A {@link Rec} opens to the Val it references. `Arg` marks an argument position, where an empty
+ * A `Rec` opens to the Val it references. `Arg` marks an argument position, where an empty
  * object is narrowed to {@link EmptyField}.
  */
 // Not `Rec<infer V>`, which checks `V` against the constraint of `Rec`, and resolves the type still
@@ -649,7 +649,7 @@ export type DeepReadonly<T, Arg extends Position = false> =
 /** Not an argument, the payload an argument takes, or a part of that payload. */
 type Position = boolean | "field";
 
-/** The value of a {@link ValRecord}, or the payload its seal takes: an object keyed by its keys. */
+/** The value of a `ValRecord`, or the payload its seal takes: an object keyed by its keys. */
 type Collected<T, Inner extends Position> =
   T extends RecordOf<infer K, infer V>
     ? Inner extends false
@@ -672,7 +672,7 @@ type Patterns<K> = K extends string
 /** Whether no member of `K` is a literal, so that `{}` fits a `Record` keyed by it. */
 type Pattern<K extends string> = {} extends Record<K, 1> ? true : false;
 
-/** What a {@link ValRecord}'s `fromEntries` takes, and its `create` function returns: entries. */
+/** What a `ValRecord`'s `fromEntries` takes, and its `create` function returns: entries. */
 type Gathered<T> =
   T extends RecordOf<infer K, infer V> ? Iterable<readonly [K, DeepReadonly<V, "field">]> : never;
 
@@ -746,12 +746,12 @@ export type Checked<T> = [T] extends [Validate<T>] ? T : Validate<T>;
 
 /**
  * `true` for a payload the rules allow that holds what the declared traits require, and the reason
- * otherwise. Every gate takes an {@link AnyVal}, which carries `Verdict<true>`, so a broken
+ * otherwise. Every gate takes an `AnyVal`, which carries `Verdict<true>`, so a broken
  * declaration fails where the type is used.
  *
  * The check lives in a private field's type. That position is not read while a type alias
  * resolves, which is what lets a payload reference the Val it belongs to: comparing the payload
- * against its validated form reads its properties, and that is the circularity {@link Rec} cannot
+ * against its validated form reads its properties, and that is the circularity `Rec` cannot
  * break on its own.
  *
  * `T extends Validate<T>` is the natural spelling. On a type alias that is TS2313 "circular
@@ -911,7 +911,7 @@ export type PayloadOf<V extends AnyVal> = Opened<Declared<V>>;
 export type Payload<T extends Allowed<T, "Payload">> = Validate<T, true, "Payload">;
 
 // Every nested Val and {@link Rec} opened to its payload, and nothing else changed: the `readonly`
-// the declaration wrote stays, and so does the mutability {@link Val.unwrap} hands back. The marker
+// the declaration wrote stays, and so does the mutability `Val.unwrap` hands back. The marker
 // is the declaration's, so no type derived from the payload may carry it.
 //
 // A homomorphic mapped type covers a tuple, and keeps its length, its positions and its mutability.
@@ -1453,7 +1453,7 @@ type CollectionMethods<V extends AnyVal, F> =
  * `User.greet(u)` and `Greetable.greet(u)` disagree.
  *
  * The check is placed on the parameter rather than the constraint. In the constraint the inferred
- * `M & T` stops satisfying {@link CompanionMembers}, and `equals` breaks with it.
+ * `M & T` stops satisfying `CompanionMembers`, and `equals` breaks with it.
  */
 export type Grown<Taken, M> = M & {
   [K in keyof M]: K extends Taken ? Invalid<"this name is already taken"> : unknown;
@@ -1471,13 +1471,13 @@ export type Own<M, C> = string extends keyof M ? (C extends M ? Record<never, ne
  * is assigned, which is a line away from the call and reads as something else.
  *
  * The shape is not among them: a Val whose payload contradicts a trait it declares is rejected
- * where it is declared, so it never reaches a companion. See {@link Val}.
+ * where it is declared, so it never reaches a companion. See `Val`.
  *
  * `Tr` infers only through a branch that names it structurally, as `TraitCompanion<Tr, G>` does.
  * Members passed in the companion's place leave `Tr` at its constraint, where `NamesOf<Tr>` is
  * `string`. The first branch catches that before the rest read a name that is not there.
  *
- * `V` is unconstrained so an enum's variant can name it. Intersected with {@link AnyVal} to meet a
+ * `V` is unconstrained so an enum's variant can name it. Intersected with `AnyVal` to meet a
  * constraint, a variant reads its payload off the wrong phantom, and the payload check passes.
  */
 export type Takes<V, Tr extends AnyTrait, T, Ok> =
@@ -1489,7 +1489,7 @@ export type Takes<V, Tr extends AnyTrait, T, Ok> =
         : "another member already answers to one of these names"
       : "the type does not declare this trait";
 
-/** What the companion form takes once the trait itself has answered for every {@link Final}. */
+/** What the companion form takes once the trait itself has answered for every `Final`. */
 export type Complete<Tr extends LoneTrait<Tr>, G> = [Exclude<FinalsOf<Tr>, keyof G>] extends [never]
   ? TraitCompanion<Tr, G>
   : "this trait's companion has not implemented every member declared Final";
@@ -1706,11 +1706,11 @@ export type ValBuilder<
     ? {
         /**
          * Implements a trait the type declares. A function passed as the second argument returns the
-         * members the trait leaves open, and any override of its non-{@link Final} defaults, with
+         * members the trait leaves open, and any override of its non-`Final` defaults, with
          * their first parameter fixed to the Val as everywhere else. A trait that leaves no member
          * open needs no second argument.
          *
-         * A member the trait declared {@link Final} is not returned here. It arrives unchanged, and
+         * A member the trait declared `Final` is not returned here. It arrives unchanged, and
          * nothing can override it.
          *
          * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
