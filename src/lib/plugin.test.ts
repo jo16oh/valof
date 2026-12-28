@@ -895,6 +895,27 @@ describe("`CompanionPlugin.create`", () => {
     expect(Counted.count(Counted.fromEntries([["a", 1]]))).toBe(1);
   });
 
+  test("a `Val.Record` as the requirement types the values without `undefined`", () => {
+    const totals = CompanionPlugin.create<Scores>()((b) =>
+      b.impl(({ values, entries }) => ({
+        total: (self) => values(self).reduce<number>((sum, n) => sum + n, 0),
+        highest: (self) => Math.max(...entries(self).map(([, n]): number => n)),
+      })),
+    );
+    const Scores = Val.Record.companion<Scores>().use(totals).build();
+    const scores = Scores.fromEntries(Object.entries({ a: 1, b: 2 }));
+
+    expect(Scores.total(scores)).toBe(3);
+    expect(Scores.highest(scores)).toBe(2);
+
+    type Votes = Val.Record<"PluginVotes", { [key: string]: number | null }>;
+    const blanks = CompanionPlugin.create<Votes>()((b) =>
+      b.impl(({ values }) => ({ blank: (self) => values(self).filter((n) => n === null).length })),
+    );
+    const Votes = Val.Record.companion<Votes>().use(blanks).build();
+    expect(Votes.blank(Votes.fromEntries(Object.entries({ a: 1, b: null })))).toBe(1);
+  });
+
   test('applies to an enum with `"enum"`', () => {
     const greets = CompanionPlugin.create<Impl<Greet>, "enum">()((b) =>
       b.implTrait(Greet, () => ({ greet: (self) => `I am ${self.name}` })),
