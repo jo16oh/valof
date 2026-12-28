@@ -96,18 +96,10 @@ export const Directories = Val.companion<Directories>()
 export type Patterns = Val<"Patterns", Path[]>;
 export const Patterns = Val.companion<Patterns>()
   .implAssoc(({ seal }) => ({
-    /**
-     * The patterns the host's `settings.valof.project` names, as one pattern or a list of them, or
-     * `src/**\/*.ts` when it names none.
-     */
-    fromSettings: (
-      // A host may leave the settings out.
-      settings: { valof?: { project?: string | readonly string[] } } | undefined,
-    ): Patterns =>
+    /** The patterns that the plugin's `project` setting names, one or a list of them. */
+    fromProject: (project: string | readonly string[]): Patterns =>
       pipe(
-        settings?.valof?.project ?? "src/**/*.ts",
-        (given) =>
-          (typeof given === "string" ? [given] : [...given]).map((path) => Path.seal(path)),
+        (typeof project === "string" ? [project] : project).map((path) => Path.seal(path)),
         seal,
       ),
   }))

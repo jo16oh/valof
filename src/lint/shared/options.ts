@@ -3,6 +3,12 @@ import { resolve } from "node:path";
 import { Val, type Private } from "../../lib/index.ts";
 import { KindSet, type Kind } from "../rules/rule.ts";
 
+/** The names of the settings in {@link DataTypeSettings}. */
+export const DATA_TYPE_SETTINGS = [
+  "constraints",
+  "extraction",
+] as const satisfies readonly (keyof DataTypeSettings)[];
+
 /** What `no-data-type-outside-valof` reports beyond what it always reports. */
 export type DataTypeSettings = Val<
   "DataTypeSettings",

@@ -3,7 +3,7 @@ import { Result as R } from "@praha/byethrow";
 import { Val, type Private } from "../../lib/index.ts";
 import { ALL_KINDS, KindSet, KINDS, type Kind } from "../rules/index.ts";
 import { Path } from "../shared/files.ts";
-import { Enabled, DataTypeSettings } from "../shared/options.ts";
+import { DATA_TYPE_SETTINGS, DataTypeSettings, Enabled } from "../shared/options.ts";
 import {
   MissingValueError,
   NotAProjectError,
@@ -21,12 +21,6 @@ const FLAGS = ["project", "skip", "enable"] as const;
 
 /** The one rule off by default, which `--enable` turns on. */
 const OPT_IN = "no-data-type-outside-valof";
-
-/** What `--enable no-data-type-outside-valof=` takes, separated by commas. */
-const SETTINGS = [
-  "constraints",
-  "extraction",
-] as const satisfies readonly (keyof DataTypeSettings)[];
 
 /** What the command was asked to do, before any file is read. */
 export type Arguments = Val<
@@ -97,9 +91,10 @@ export const Arguments = Val.companion<Arguments>()
         }
         const [name = "", ...rest] = value.split("=");
         if (name !== OPT_IN) return new NotOptInError({ kind: name, known: [OPT_IN] });
-        const settings: { -readonly [K in (typeof SETTINGS)[number]]?: boolean } = {};
+        const settings: { -readonly [K in (typeof DATA_TYPE_SETTINGS)[number]]?: boolean } = {};
         for (const setting of rest.join("=").split(",").filter(Boolean)) {
-          if (!isSetting(setting)) return new UnknownSettingError({ setting, known: SETTINGS });
+          if (!isSetting(setting))
+            return new UnknownSettingError({ setting, known: DATA_TYPE_SETTINGS });
           settings[setting] = true;
         }
         model = DataTypeSettings.create(settings);
@@ -152,6 +147,6 @@ export const Arguments = Val.companion<Arguments>()
   }))
   .build();
 
-function isSetting(name: string): name is (typeof SETTINGS)[number] {
-  return (SETTINGS as readonly string[]).includes(name);
+function isSetting(name: string): name is (typeof DATA_TYPE_SETTINGS)[number] {
+  return (DATA_TYPE_SETTINGS as readonly string[]).includes(name);
 }
