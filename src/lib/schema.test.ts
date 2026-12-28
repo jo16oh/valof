@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { type } from "arktype";
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
@@ -5,6 +6,7 @@ import {
   Enum,
   Val,
   schema,
+  toSchema,
   type Private,
   type Rec,
   type SchemaIssue,
@@ -634,5 +636,245 @@ describe("schema on a variant", () => {
     expect(Made.Circle.create()).toMatchObject({ value: { label: "made" } });
     expect(Made.Circle.fromRaw({ _tag: "Circle", label: "a" })).toHaveProperty("value");
     expect(Made.Circle.zero()).toBe(0);
+  });
+});
+
+describe("toSchema", () => {
+  const validate = <I, O>(standard: StandardSchemaV1<I, O>, input: unknown) =>
+    standard["~standard"].validate(input);
+
+  test("normalizes and validates with `fromRaw`", () => {
+    const standard = toSchema(User);
+
+    expect(validate(standard, PADDED)).toEqual({ value: INPUT });
+    expect(validate(standard, { ...INPUT, name: 1 })).toMatchObject({
+      issues: [{ path: ["name"] }],
+    });
+    expect(standard["~standard"]).toMatchObject({ version: 1, vendor: "valof" });
+    expectTypeOf(standard["~standard"].validate).returns.toEqualTypeOf<SchemaResult<User>>();
+  });
+
+  test("declares the input of `fromRaw` and the Val as its types", () => {
+    const standard = toSchema(User);
+
+    expectTypeOf<StandardSchemaV1.InferInput<typeof standard>>().toEqualTypeOf<
+      typeof Name.inferIn
+    >();
+    expectTypeOf<StandardSchemaV1.InferOutput<typeof standard>>().toEqualTypeOf<User>();
+  });
+
+  test("copies the schema's output, which can be the input itself", () => {
+    const input = structuredClone(INPUT);
+    const made = toSchema(User)["~standard"].validate(input);
+
+    expect(made.issues === undefined && made.value).toEqual(INPUT);
+    expect(made.issues === undefined && made.value.address).not.toBe(input.address);
+    expect(Object.isFrozen(input.address)).toBe(false);
+  });
+
+  test("takes a second argument's result that has `value` or `issues`", () => {
+    const Converted = Val.companion<User>().use(schema(Name, toOutcome)).build();
+    const standard = toSchema(Converted);
+
+    expect(validate(standard, PADDED)).toMatchObject({ value: INPUT });
+    expect(validate(standard, 1)).toHaveProperty("issues");
+    expectTypeOf<StandardSchemaV1.InferOutput<typeof standard>>().toEqualTypeOf<User>();
+  });
+
+  test("leaves the `value` of a failure out of the output", () => {
+    type Failure = { issues: readonly SchemaIssue[]; value: undefined };
+    const Made = {
+      fromRaw: (_input: string): { value: User } | Failure => ({ issues: [], value: undefined }),
+    };
+    const standard = toSchema(Made);
+
+    expectTypeOf<StandardSchemaV1.InferOutput<typeof standard>>().toEqualTypeOf<User>();
+  });
+
+  test("takes a `fromRaw` that `implAssoc` registers, on a Val or an enum", () => {
+    type Port = Val<"Port", number>;
+    const Port = Val.companion<Port>()
+      .implAssoc(({ seal }) => ({
+        fromRaw: (text: string): SchemaResult<Port> =>
+          /^\d+$/.test(text) ? { value: seal(Number(text)) } : { issues: [{ message: "digits" }] },
+      }))
+      .build();
+    type Light = Enum<"Light", { On: { level: number }; Off: {} }>;
+    const Light = Enum.companion<Light>()
+      .implAssoc(({ seal }) => ({
+        fromRaw: (level: number): SchemaResult<Light> => ({
+          value: seal(level > 0 ? { _tag: "On", level } : { _tag: "Off" }),
+        }),
+      }))
+      .build();
+    const port = toSchema(Port);
+    const light = toSchema(Light);
+
+    expect(validate(port, "80")).toEqual({ value: 80 });
+    expect(validate(port, "x")).toEqual({ issues: [{ message: "digits" }] });
+    expect(validate(light, 2)).toEqual({ value: { _tag: "On", level: 2 } });
+    // The input is the string `fromRaw` takes, not the payload.
+    expectTypeOf<StandardSchemaV1.InferInput<typeof port>>().toEqualTypeOf<string>();
+    expectTypeOf<StandardSchemaV1.InferOutput<typeof light>>().toEqualTypeOf<Light>();
+  });
+
+  test("takes an enum's variant", () => {
+    type Shape = Enum<"RawShape", { Circle: { label: string }; Square: { side: number } }>;
+    const Circle = type({ _tag: "'Circle'", label: "string.trim" });
+    const Shape = Enum.companion<Shape>().Circle.use(schema(Circle)).build();
+    const standard = toSchema(Shape.Circle);
+
+    expect(validate(standard, { _tag: "Circle", label: " a " })).toEqual({
+      value: { _tag: "Circle", label: "a" },
+    });
+    expectTypeOf<StandardSchemaV1.InferOutput<typeof standard>>().toEqualTypeOf<
+      VariantOf<Shape, "Circle">
+    >();
+  });
+
+  test("takes the `fromRaw` a step receives, which `Private` hides from the companion", () => {
+    const Hidden = Val.companion<User>()
+      .option<Private<"fromRaw">>()
+      .use(schema(Name))
+      .implAssoc(({ fromRaw }) => ({ standard: () => toSchema({ fromRaw }) }))
+      .build();
+
+    expect(validate(Hidden.standard(), PADDED)).toEqual({ value: INPUT });
+  });
+
+  test("rejects a companion without a `fromRaw` that returns the result", () => {
+    type Shape = Enum<"BareShape", { Circle: { label: string }; Square: { side: number } }>;
+    const Bare = Val.companion<User>().build();
+    const Loose = Val.companion<User>()
+      .use(schema(Name, (result) => (result.issues ? undefined : result.value)))
+      .build();
+    const Unsealed = { fromRaw: (input: string): SchemaResult<string> => ({ value: input }) };
+    const Pair = {
+      fromRaw: (name: string, _age: number): SchemaResult<User> => User.fromRaw({ ...INPUT, name }),
+    };
+    const Async = { fromRaw: async (input: typeof INPUT) => User.fromRaw(input) };
+
+    // @ts-expect-error -- no `fromRaw`
+    toSchema(Bare);
+    // @ts-expect-error -- nor on an enum
+    toSchema(Enum.companion<Shape>().build());
+    // @ts-expect-error -- `fromRaw` returns the Val or `undefined`
+    toSchema(Loose);
+    // @ts-expect-error -- the value is not a Val
+    toSchema(Unsealed);
+    // @ts-expect-error -- `fromRaw` takes two arguments
+    toSchema(Pair);
+    // @ts-expect-error -- `fromRaw` returns a promise
+    toSchema(Async);
+    // @ts-expect-error -- one of the companions has no `fromRaw`
+    toSchema(User as typeof User | typeof Bare);
+    // @ts-expect-error -- `value` may be missing beside `issues`
+    toSchema({
+      fromRaw: (_text: string): { value?: User; issues?: readonly SchemaIssue[] } => ({}),
+    });
+    const failing = { fromRaw: (_text: string): { issues: SchemaIssue[] } => ({ issues: [] }) };
+    // @ts-expect-error -- `fromRaw` returns no value
+    toSchema(failing);
+    // @ts-expect-error -- `build` is missing
+    toSchema(Val.companion<User>().use(schema(Name)));
+  });
+});
+
+describe("toSchema inside another schema", () => {
+  type Id = Val<"RawId", string>;
+  const Id = Val.companion<Id>()
+    .implSeal((text, sealed) => (text.startsWith("id-") ? sealed() : undefined))
+    .build();
+  type Headers = Val.Record<"RawHeaders", { [key: `x-${string}`]: number }>;
+  type Ranks = Val.Record<"RawRanks", { [id: Id]: readonly number[] }>;
+
+  const HeadersSchema = type("Record<string, number>").pipe((entries, ctx) => {
+    const headers: Record<`x-${string}`, number> = {};
+    for (const [key, value] of Object.entries(entries)) {
+      if (!key.startsWith("x-")) return ctx.error("keyed by `x-`");
+      headers[key as `x-${string}`] = value;
+    }
+    return headers;
+  });
+  const RanksSchema = type("Record<string, number[]>").pipe((entries, ctx) => {
+    const ranks: Record<Id, number[]> = {};
+    for (const [key, value] of Object.entries(entries)) {
+      const id = Id.seal(key);
+      if (!id) return ctx.error("keyed by ids");
+      ranks[id] = value;
+    }
+    return ranks;
+  });
+  const Headers = Val.Record.companion<Headers>().use(schema(HeadersSchema)).build();
+  const Ranks = Val.Record.companion<Ranks>().use(schema(RanksSchema)).build();
+
+  const PageSchema = type({
+    author: toSchema(User),
+    headers: toSchema(Headers),
+    ranks: toSchema(Ranks),
+  });
+  type Page = Val<"Page", typeof PageSchema.infer>;
+  const Page = Val.companion<Page>().use(schema(PageSchema)).build();
+  const RAW = { author: PADDED, headers: { "x-a": 1 }, ranks: { "id-a": [1] } };
+  const PAGE = { ...RAW, author: INPUT };
+
+  test("normalizes a nested Val, and records keyed by a pattern and by a Val", () => {
+    const made = Page.fromRaw(RAW);
+
+    expect(made).toEqual({ value: PAGE });
+    expectTypeOf(made).toEqualTypeOf<SchemaResult<Page>>();
+    expectTypeOf<Page>().toHaveProperty("author").toEqualTypeOf<User>();
+    expectTypeOf<Page>().toHaveProperty("headers").toEqualTypeOf<Headers>();
+    expectTypeOf<Page>().toHaveProperty("ranks").toEqualTypeOf<Ranks>();
+  });
+
+  test("reports the issues of each nested schema", () => {
+    const issues = Page.fromRaw({
+      author: { ...INPUT, name: 1 as never },
+      headers: { "y-a": 1 },
+      ranks: { a: [1] },
+    }).issues;
+
+    expect(issues?.map(({ path }) => path?.[0])).toEqual(["author", "headers", "ranks"]);
+  });
+
+  test("seals a payload that holds the nested Vals", () => {
+    const made = Page.fromRaw(RAW);
+    if (made.issues) throw new Error("the input is valid");
+
+    expect(Page.seal(made.value)).toEqual({ value: PAGE });
+  });
+
+  test("declares a record's input with the arrays the schema takes", () => {
+    const standard = toSchema(Ranks);
+
+    expectTypeOf<StandardSchemaV1.InferInput<typeof standard>>().toEqualTypeOf<
+      Record<string, number[]> | Record<Id, number[]>
+    >();
+  });
+
+  test("fits a schema two levels up", () => {
+    const BookSchema = type({ first: toSchema(Page) });
+    type Book = Val<"Book", { first: Page }>;
+    const Book = Val.companion<Book>().use(schema(BookSchema)).build();
+
+    expect(Book.fromRaw({ first: RAW })).toEqual({ value: { first: PAGE } });
+  });
+
+  test("does not fit where `fromRaw` takes something other than the payload", () => {
+    const Parsed = {
+      fromRaw: (text: string): SchemaResult<User> => User.fromRaw(JSON.parse(text)),
+    };
+    type Post = Val<"Post", { author: User }>;
+    type Request = Val<"Request", { headers: Headers }>;
+
+    // @ts-expect-error -- the input is a string
+    Val.companion<Post>().use(schema(type({ author: toSchema(Parsed) })));
+    const request = Val.companion<Request>();
+    const reads = <I>() => ({ fromRaw: (_input: I): SchemaResult<Headers> => Headers.fromRaw({}) });
+    // @ts-expect-error -- the input takes other values
+    request.use(schema(type({ headers: toSchema(reads<Record<string, string>>()) })));
+    // @ts-expect-error -- the input takes other keys
+    request.use(schema(type({ headers: toSchema(reads<Record<`y-${string}`, number>>()) })));
   });
 });
