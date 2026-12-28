@@ -43,15 +43,18 @@ test("reports a named data or primitive type outside Valof, and spares Valof typ
   ]);
 });
 
-test("takes a `Val.Record`'s record type as a data type, in a union too, and reads into an index signature", async () => {
+test("reads a `Val.Record`'s record type as a payload, and takes the record as a Valof type in a union too", async () => {
   expect(await reported({}, "record")).toEqual([
+    "4:58 Boxes nests an object that is not a Val; nest a Val instead",
     "8:51 Keyed nests an object that is not a Val; nest a Val instead",
     "15:47 Shape is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
+    "16:56 Stock nests an object that is not a Val; nest a Val instead",
   ]);
 });
 
 test("reads a Valof type written through a namespace import", async () => {
   expect(await reported({}, "namespace-import")).toEqual([
+    "4:66 Prices nests an object that is not a Val; nest a Val instead",
     "5:51 Nested nests an object that is not a Val; nest a Val instead",
     `6:13 ${data("Row")}`,
     `19:44 ${data("Foreign")}`,
@@ -127,7 +130,7 @@ test("spares a payload type under `val` or `readPayload` in a plugin's state, an
   ]);
 });
 
-test("reads a nested object in a variant, beside an intersected base, in an array and in a mapped type", async () => {
+test("reads a nested object in a variant, beside an intersected base, in an array, in a mapped type and in a `Record`", async () => {
   const nests = (name: string): string =>
     `${name} nests an object that is not a Val; nest a Val instead`;
   expect(await reported({}, "nested")).toEqual([
@@ -135,6 +138,7 @@ test("reads a nested object in a variant, beside an intersected base, in an arra
     `5:52 ${nests("Joined")}`,
     `6:45 ${nests("Listed")}`,
     `7:41 ${nests("Mapped")}`,
+    `8:52 ${nests("Keyed")}`,
   ]);
 });
 
