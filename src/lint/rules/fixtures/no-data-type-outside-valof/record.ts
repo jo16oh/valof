@@ -13,3 +13,5 @@ declare namespace Other {
 }
 export type Shape = Payload<{ n: number }>;
 export type Foreign = Other.Record<"Foreign", Shape>;
+export type Stock = Val.Record<"Stock", Record<string, { n: number }>>;
+export type Counts = Val.Record<"Counts", Record<string, number>>;
