@@ -36,26 +36,23 @@ test("reports a named data or primitive type outside Valof, and spares Valof typ
     `15:13 ${data("Ids")}`,
     `16:13 ${data("Partialed")}`,
     `17:27 ${data("OnRow")}`,
-    "21:43 Order nests an object that is not a Val; nest a Val instead",
     "23:29 Name is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
     `38:13 ${primitive("Flag")}`,
     `39:13 ${primitive("Code")}`,
   ]);
 });
 
-test("takes a `Val.Record`'s record type as a data type, in a union too, and reads into an index signature", async () => {
+test("takes a `Val.Record` as a Valof type, in a union too, and not another library's `Record`", async () => {
   expect(await reported({}, "record")).toEqual([
-    "8:51 Keyed nests an object that is not a Val; nest a Val instead",
-    "15:47 Shape is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
+    "11:47 Shape is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
   ]);
 });
 
 test("reads a Valof type written through a namespace import", async () => {
   expect(await reported({}, "namespace-import")).toEqual([
-    "5:51 Nested nests an object that is not a Val; nest a Val instead",
-    `6:13 ${data("Row")}`,
-    `19:44 ${data("Foreign")}`,
-    `20:47 ${data("Table")}`,
+    `5:13 ${data("Row")}`,
+    `18:44 ${data("Foreign")}`,
+    `19:47 ${data("Table")}`,
   ]);
 });
 
@@ -127,15 +124,12 @@ test("spares a payload type under `val` or `readPayload` in a plugin's state, an
   ]);
 });
 
-test("reads a nested object in a variant, beside an intersected base, in an array and in a mapped type", async () => {
-  const nests = (name: string): string =>
-    `${name} nests an object that is not a Val; nest a Val instead`;
-  expect(await reported({}, "nested")).toEqual([
-    `4:49 ${nests("Choice")}`,
-    `5:52 ${nests("Joined")}`,
-    `6:45 ${nests("Listed")}`,
-    `7:41 ${nests("Mapped")}`,
-  ]);
+test("spares an object nested in the payload of a Val, a variant or a `Val.Record`", async () => {
+  expect(await reported({}, "nested")).toEqual([]);
+});
+
+test("spares what a Valof type holds: a payload type at any depth, and a type taken out of a value", async () => {
+  expect(await reported({ extraction: true }, "valof-types")).toEqual([]);
 });
 
 test("takes a payload type in the function passed to implSeal or implCreate, not in a variant's impl", async () => {

@@ -52,8 +52,8 @@ not tree-shaken, and knip does not report it when it becomes unused.
 ## Enforcing Valof for data types
 
 `no-data-type-outside-valof` reports a named data type declared outside Valof: an object type, an
-array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. A union of Vals and a
-function type pass. It is off until a project turns it on.
+array, a tuple, a primitive, a utility type such as `Pick`, or an `interface`. A union of Vals, a
+function type and an object nested in a payload pass. It is off until a project turns it on.
 
 Mark a type meant for a payload with `Payload`. It may appear inside a Valof type, in the first type
 argument of `CompanionPlugin.create`, as the type of `val` or `readPayload` in an intersection with

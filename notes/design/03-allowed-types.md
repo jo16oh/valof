@@ -10,7 +10,22 @@ type Primitive = string | number | boolean | bigint;
 `null` is allowed inside objects and arrays but not at the top level (§9), because its intersection with the brand
 is `never`, so it cannot be told apart as a distinct Val.
 
-**Plain nested objects are forbidden. Nesting must always be a Val.**
+A payload may hold a nested plain object that is not a Val.
+
+### A nested object is allowed, corrected 2026-12-28
+
+```ts
+type Profile = Val<"Profile", { name: string; address: { city: string } }>;
+```
+
+This section used to say "Plain nested objects are forbidden. Nesting must always be a Val." The types never enforced
+that. `Validate` has recursed into a nested object since the first implementation (#1, 2026-09-04), and the book nests objects
+in its examples. Make a nested object a Val where it needs a name, a seal or an `equals` of its own.
+
+**Withdrawn: `no-data-type-outside-valof` reports a nested object** (user, 2026-12-28). The rule reported an object nested in
+the payload of a Val or a variant, and was about to report one in a `Val.Record` too. Rust needs a name for every struct,
+because it has no anonymous ones. TypeScript has anonymous object types, so forbidding them gains little and makes a declaration
+longer. The rule still reports a named data type outside Valof.
 
 ### Criteria for an allowed type, 2026-11-18
 
@@ -37,12 +52,10 @@ Crossing JSON is not a criterion. Whether a value crosses a boundary depends on 
 
 ## Why this restriction
 
-1. **Lower inference cost.** The DeepReadonly recursion stops after one level (children are already readonly Vals). Conditional types stay shallow, so `tsc` stays fast
-2. **Structural equality is well-defined.** There are no prototypes or cycles to consider
-3. **Data crosses serialization boundaries.** JSON and `structuredClone` carry a payload intact, and the receiver seals it again. A clone within one thread is outside the guarantees (§1)
-4. **It pushes the design the right way.** Composing Vals is mandatory, which leads to a sound DDD-style structure
+1. **Structural equality is well-defined.** There are no prototypes or cycles to consider
+2. **Data crosses serialization boundaries.** JSON and `structuredClone` carry a payload intact, and the receiver seals it again. A clone within one thread is outside the guarantees (§1)
 
-`ReadonlyArray` and `Record` are defined recursively. Without that, `readonly string[][]` (matrices, grids) and `Readonly<Record<string, Val>>` (ID indexes) could not be written. Each node is shallow, so the recursion does not make the cost blow up.
+Arrays are checked recursively. Without that, `string[][]` (matrices, grids) could not be written. A record keyed by any string is a `Val.Record` (§3.5).
 
 ## Do not write `readonly` in a payload
 
@@ -61,7 +74,8 @@ Since 2026-11-18, valof-lint's `no-readonly-payload` reports a `readonly` writte
 
 ## Migration friction
 
-Plain nested objects from API responses or existing code cannot be passed as is. The seal has to assemble the child Vals.
+A nested object from an API response or existing code can be passed as is where the payload declares it as a plain object. Where
+the payload declares a Val, the child has to be sealed before the parent (§4.1).
 
 ## Wrapping primitives directly
 

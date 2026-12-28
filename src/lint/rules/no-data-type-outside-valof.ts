@@ -24,9 +24,6 @@ const SAID: Readonly<
     say: (name) =>
       `${name} names a primitive type outside Valof; make it a Val, or Payload<…> for a payload`,
   },
-  NestedObject: {
-    say: (name) => `${name} nests an object that is not a Val; nest a Val instead`,
-  },
   Class: {
     setting: "classes",
     say: () => "a class declares data outside Valof; model it as a Val",
@@ -47,6 +44,8 @@ const SAID: Readonly<
  * which may then appear in a Valof type, in the first type argument of `CompanionPlugin.create`,
  * as the type of `val` or `readPayload` in an intersection with `CompanionBuilderState`, and in the
  * function passed to `implSeal` or `implCreate`.
+ *
+ * An object nested in a payload passes, because TypeScript has anonymous object types.
  *
  * Off unless enabled, because it enforces a way of modelling and reports nothing broken.
  */
