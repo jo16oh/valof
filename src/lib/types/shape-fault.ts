@@ -29,6 +29,7 @@ type ByKind = {
   collection: never;
   // The payload rules report these.
   tagged: never;
+  tag: never;
   unknown: never;
   function: never;
   invalid: never;

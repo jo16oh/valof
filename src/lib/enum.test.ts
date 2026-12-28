@@ -1669,6 +1669,24 @@ describe("a broken declaration", () => {
     expectTypeOf<Open | Prefixed>().not.toBeNever();
   });
 
+  test("a `Tag` in the variants or in a payload is rejected", () => {
+    type Misplaced = Invalid<"write `Tag` in an enum's third type argument">;
+    // @ts-expect-error write `Tag` in an enum's third type argument
+    type InPayload = Enum<"InPayload", { A: { n: 1 }; B: Tag<"kind"> & { m: 1 } }>;
+    // @ts-expect-error write `Tag` in an enum's third type argument
+    type InVariants = Enum<"InVariants", { A: { n: 1 } } & Tag<"kind">>;
+    expectTypeOf<NameOf<InPayload & AnyEnum>>().toEqualTypeOf<Misplaced & string>();
+    expectTypeOf<NameOf<InVariants & AnyEnum>>().toEqualTypeOf<Misplaced & string>();
+    type Node = Enum<"Node", { A: { n: 1 } }, Tag<"kind"> & { up: Rec<Node> | null }>;
+    expectTypeOf<Node>().toExtend<AnyEnum>();
+    // The payload rules still read what is beside the `Tag`.
+    // @ts-expect-error functions are not allowed
+    type Call = Enum<"Call", { A: { n: 1 } }, Tag<"kind"> & (() => void)>;
+    // @ts-expect-error not a plain value
+    type Dated = Enum<"Dated", { A: { n: 1 } }, Tag<"kind"> & { at: Date }>;
+    expectTypeOf<Call | Dated>().not.toBeNever();
+  });
+
   // Two different `Tag`s intersect to `never`, which no constraint rejects.
   test("the third type argument cannot be `any` or `never`", () => {
     type Fault =

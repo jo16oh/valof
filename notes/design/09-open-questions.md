@@ -1024,8 +1024,15 @@
 
 - [ ] **`Rec<Dollar | Yen>` and `Rec<Impl<Priced>>` pass in a field (2026-11-12, §3.6).** `equals` cannot tell the Vals
       apart, as in the field `Dollar | Yen`. `Validate` reads a `Rec` by its keys, so it never sees the type argument. Opening the `Rec`
-      is circular for a type that references itself (§3.7). Undecided: leave it as misuse of `Rec`, or check the argument only
-      where it is not the type being declared
+      is circular for a type that references itself (§3.7).
+      A constraint on the type parameter of `Rec` can reject both, but `index.d.ts` goes over its budget (2026-12-27). Undecided: raise the budget, or leave it as misuse of `Rec`
+  - **Rejected: checking the argument in `Validate`.** Every type that references itself then gives TS2615 or TS2589, because `Validate` runs while the type is being declared
+  - **A constraint works, `Rec<V extends RecArgument<V>>`,** because TypeScript checks it after the declaration resolves. The error appears at the argument. Three details make it work
+    - It compares the names of Vals and enums, not the argument with `AnyVal`. A Val whose declaration is broken does not extend `AnyVal`, and then got a second error at its `Rec`
+    - `DeepReadonly` matches a `Rec` by its key, not as `Rec<infer V>`. With `Rec<infer V>`, TypeScript checks the inferred `V` against the constraint, and `Val<"C", Rec<C>[]>` and `Val<"C", (Rec<C> | null)[]>` gave TS2589
+    - The constraint tests `[V] extends [never]` first. Without that test, `type Kids<T> = { kids: Rec<T>[] }`, accepted today, is rejected. `Val<"V", Kids<Dollar | Yen>>` stays accepted, because the constraint is checked where `Rec<T>` is written
+  - **How it was checked.** About 5,800 declarations, including cycles of two and three, were compiled with and without the constraint on TypeScript 5.9, 6.0 and 7.0. Only a `Rec` whose argument is a union of different Vals or enums, or contains an `Impl` or a trait, is newly rejected. None is newly accepted
+  - **Cost.** trait 28,394 → 28,291, enum 65,533 → 65,249, plugin 69,266 → 68,816 instantiations, core unchanged. `index.d.ts` 155.63 → 156.27 kB, over the budget of 156 kB. Comparing the argument with `AnyVal` reached 156.18 kB, but gave the second error above
   - `{ x: Rec<Tree> }[] | { x: Dollar }[]` (§3.7's `Tree`) passes too. `Collides` compares the objects with each Val read as its
     payload, but not a `Rec` read as its Val (2026-11-12, §3.6)
 
@@ -1044,8 +1051,7 @@
     keys, TS7056 for a generic over `Val.unwrap`). Naming the type of `Val.of` would fix it. Few
     users re-export it
   - **Open: `Rec<Impl<G>>`, `Rec<G>` (a trait), `Rec<any>` and `Rec<never>` pass in a field,** as
-    `Rec<Dollar | Yen>` does. Checking a `Rec`'s argument opens it, which is circular for a type
-    that references itself
+    `Rec<Dollar | Yen>` does. A constraint on `Rec` can reject the first two (see "`Rec<Dollar | Yen>` and `Rec<Impl<Priced>>` pass in a field" above). `Rec<any>` and `Rec<never>` are outside the guarantees (§1)
   - The two messages take `index.d.ts` from 106.79 to 107.13 kB, inside the 108 kB budget (§3.6)
 
 - [ ] **What remains open after allowing bigint (2026-11-18, §3, §7.8).**
@@ -1234,8 +1240,12 @@
 
   - `Dyn<Linked>` in place of `Impl<Linked>` fails too, and so does the trait as the third type argument. A Val that declares such a trait resolves
 
-- [ ] **A `Tag` anywhere but an enum's third type argument is ignored (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: { n: 1 }; B: Tag<"kind"> & { m: 1 } }>`
-      is accepted, and the tag of `B` stays `_tag`. `Trait<"T", Tag<"kind">>` and `Val<"V", Tag<"kind"> & { a: 1 }>` are accepted too
+- [ ] **A `Tag` is still ignored in a few places (2026-12-27, type hunt, §15.2).** §15.2 records the check that rejects a misplaced `Tag`. The declarations below still pass. They are left as is, because nobody has a reason to write
+      them, and a meaningless declaration that does no harm needs no check (user)
+  - A `Tag` intersected with a Val, a `Rec` or a `RecordOf` in a field, as in `{ a: Tag<"kind"> & Money }`. `kindOf` gives the other kind before it looks for a `Tag`
+  - A `Tag` intersected with a trait where a trait is expected, as in `Val<"V", { a: 1 }, Named & Tag<"kind">>`
+  - A `Tag` intersected with the record type of a `Val.Record`
+  - A `Tag` in what a plugin requires, as in `CompanionPlugin<Tag<"kind">, "enum">`. `Loose` in `plugin.ts` maps over the required type and drops the `Tag` before the payload rules read it. The plugin therefore fits an enum with another tag too
 
 - [ ] **A function type intersected with a trait is ignored in an enum (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: Named & (() => void) }>`, with `Named` a trait, is
       accepted, and so is `Named & (() => void)` as the third type argument. Without the trait, a function type is rejected with "functions are not allowed"

@@ -282,6 +282,8 @@ type Unfillable = "no value fits a Val holding an object intersected with a prim
 
 type SharedField = "only null and undefined can share a field with a Val; declare an Enum";
 
+export type MisplacedTag = "write `Tag` in an enum's third type argument";
+
 type Collision = "a union cannot hold objects `equals` cannot tell apart; declare an Enum of them";
 
 // Resolves an allowed payload to `T` itself, which `Payload` relies on. `Owner` is what the payload
@@ -330,6 +332,7 @@ type ByKind<T, Root extends boolean, Owner extends "Val" | "Payload"> = {
   // Never read, because `Validate` checks these two kinds before the table.
   array: never;
   object: never;
+  tag: Invalid<MisplacedTag>;
   function: Invalid<"functions are not allowed">;
   other: Invalid<"not a plain value">;
 };
