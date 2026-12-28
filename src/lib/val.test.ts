@@ -1420,7 +1420,9 @@ describe("Val", () => {
       expectTypeOf<Chain>().toExtend<AnyVal>();
       expectTypeOf(chain[0]).toEqualTypeOf<Chain | undefined>();
       expect(chain[0]).toBe(end);
-      expect(Val.unwrap(chain)).toEqual([[], []]);
+      const raw = Val.unwrap(chain);
+      raw[0]?.push([]);
+      expect(raw).toEqual([[[]], []]);
     });
 
     test("a tuple and a union of arrays open as they were declared", () => {
@@ -1467,6 +1469,14 @@ describe("Val", () => {
       );
       raw.children.push({ value: 3, children: [] });
       expect(raw.children.map((child) => child.value)).toEqual([1, 3]);
+    });
+
+    test("a Rec opens to the payload the Val it references declares", () => {
+      type Raw<V extends AnyVal> = PayloadOf<Val<"app/Holder", { held: Rec<V> }>>["held"];
+      type Counts = Val.Record<"app/Counts", { [key: string]: number }>;
+
+      expectTypeOf<Raw<Counts>>().toEqualTypeOf<{ [x: string]: number }>();
+      expectTypeOf<Raw<Node>["next"]>().toEqualTypeOf<PayloadOf<Node> | undefined>();
     });
 
     test("a Rec inside another Val opens too", () => {

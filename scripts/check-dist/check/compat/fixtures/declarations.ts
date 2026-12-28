@@ -60,6 +60,12 @@ export const sessionCreate = Session.create;
 export type Tree = Val<"Tree", { value: number; children: Rec<Tree>[] }>;
 export const Tree = Val.companion<Tree>().build();
 export const children = (tree: Tree) => tree.children;
+// `any` in the `.d.ts` where the payload a `Rec` references has no name.
+export const treePayload = (tree: Tree) => Val.unwrap(tree);
+export type Expr = Enum<"Expr", { Num: { n: number }; Neg: { of: Rec<Expr> } }>;
+export const exprPayload = (expr: Expr) => Val.unwrap(expr);
+// Generic in the Val, so the `.d.ts` writes the conditional type that computes the payload.
+export const payload = <V extends Tree | User>(value: V) => Val.unwrap(value);
 
 export type Shape = Enum<"Shape", { Circle: { r: number }; Rect: { w: number } }, Greetable>;
 export const shapeBuilder = Enum.companion<Shape>()
