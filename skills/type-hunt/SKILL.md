@@ -61,8 +61,11 @@ These are by design. Do not report them as holes:
 - In a recipe's draft, every plain object field is writable, at any depth. A nested Val and an array
   are read-only in it, and a recipe replaces them by assigning a new value.
 - An `any` that only the user could have written is outside what Valof guarantees, as a cast is. An
-  `any` that type inference can bring in, as a schema's output or the return type of a function that
-  calls `JSON.parse` does, is a finding, because a value of any type then passes (pattern 3).
+  `any` that type inference can bring into a payload is a finding, because a value of any type then
+  passes (pattern 3). A payload inferred from a schema's output or from the return type of a
+  function that calls `JSON.parse` can hold such an `any`.
+- An `any` in the output of a schema passed to the `schema` plugin is not a finding. The schema's
+  author is responsible for validating what the schema outputs.
 - `never` is not a finding, written or inferred. No value fits it, so it lets no wrong value in.
 - The types TypeScript's standard library and other libraries declare are outside what Valof
   guarantees, as a cast is. A value one of them types wrongly is not a finding, such as the entries
