@@ -29,7 +29,7 @@ defunctionalization with `TypeLambda` + `Kind`, and the details leak. An example
 [effect#3171](https://github.com/Effect-TS/effect/issues/3171): a hover that showed
 `Option<ReadonlyRecord<string, B>>` on TS 5.4 showed `Kind<OptionTypeLambda, ...>` on 5.5, with no
 change in the library. **We found no official statement of the reason.** All of the above is
-inferred from the migration table. §15.3 puts `glue` at the last step to stay out of this layer.
+inferred from the migration table. The rejected `path` (§15.3) put `glue` at the last step to stay out of this layer.
 
 ## Equality lives in the value
 

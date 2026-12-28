@@ -34,3 +34,43 @@ The concern that "Kotlin/Scala's `val` means immutability of the binding (TypeSc
 A known weakness is that `Val` is a common three-letter word, so it easily collides with local identifiers. Until it is as well known as `_` (lodash) or `z` (zod), some users may have to work around it with `import { Val as V }`.
 
 **Rejected candidates:** `Value` (accurate, but long, and collides worse), `Vo` (cryptic), `Nominal` (does not feel like a value object), `Data` (clashes with Effect)
+
+## 12.3 Function name: `Val.unwrap`, 2026-11-18
+
+**Kept** (user).
+
+- **It pairs with `seal` as a metaphor.** `seal` closes the package with the brand as a sticker, and `unwrap` opens it
+- **The two words are not a mechanical pair,** so they do not suggest `X.seal(Val.unwrap(v))` as the normal round trip. `unwrap` is not a way to derive values (§4.1). It copies twice. Nested Vals lose their brands, so for a payload that holds one, the round trip is a type error
+- **It warns the reader.** In Rust and in Result libraries, `unwrap` marks a call that can panic or throw. Data in a codebase that uses valof travels as Vals, so `Val.unwrap` marks where a value leaves the guarantees: the brand, `readonly` and the invariants the seal checked. The danger differs, but the reader should stop and check why in both cases
+- **The call is always namespaced,** so `Val.unwrap` and byethrow's `R.unwrap` do not collide (§4.1)
+
+`unwrap` does not convey the copy. The JSDoc says it.
+
+**Rejected names:**
+
+- **`unseal`.** A mechanical pair with `seal` presents the discouraged round trip as the normal path. `unwrap` is the inverse of `Val.of`, not of `seal`, which validates and may return a `Result`. `unseal` also reads as opening the value in place, and is close to `.implCreate.noseal` and the internal `Unsealed`, which mean that `create` skips the seal. §6.12 rejected `unsealable` because readers can confuse it with `Val.unwrap`
+- **`toMutable`.** Long, and reads as "make a mutable Val"
+- **`detach`** (the internal name in `src/lib/val.ts`), **`unpack`** and **`peel`.** They sound harmless, so they drop the warning. `detach` also reads as removing something in place, like jQuery's `.detach()`, and `peel` as stripping the brand in place
+- **`thaw`.** Production does not freeze (§7.1)
+- **`copy`** and **`clone`.** They read as returning a Val of the same type
+- **`toPlain`.** It hides the reason the function exists, the `readonly` friction of §4.1
+- **`payload`.** A noun that reads as a free accessor
+- **`extract`.** It says nothing about the copy
+
+## 12.4 Chapter title: "Adding Functions to the Companion", 2026-10-28
+
+The title of the book's chapter on `.impl` and `.implAssoc` (user, #101).
+
+**Rejected titles:**
+
+- **"Members" and "Constructors".** They do not convey what the chapter holds, and TypeScript users are not familiar with "member"
+- **"Operations".** The book does not use the word
+- **"Invariants".** It does not fit, because the material also included `create`
+- **"Implement behaviors of a Val".** It can suggest that a Val is mutable
+- **"Related functions".** "Related" and "associated" are synonyms, so it overlaps with `implAssoc`. In Rust, associated functions are the wider term
+- **"Companion functions".** It can suggest that companions are declared side by side at the top level
+- **"Functions on the companion".** It reads as if the functions were already there
+- **"Additional functions on the companion", "User functions on the companion" and "Custom functions on the companion".** None of the three adjectives fits
+- **"Functions you add to the companion".** It has "you" as a subject. The gerund avoids that
+
+**Rejected: a parent page, "Companion objects".** It would nest the sidebar three levels deep.
