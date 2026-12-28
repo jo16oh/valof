@@ -12,7 +12,9 @@ import {
   equals,
   own,
   type AnyVal,
+  type Collection,
   type Invalid,
+  type Phantom,
   type SeedOf,
   type Primitive,
 } from "./val.ts";
@@ -46,8 +48,13 @@ export interface StandardSchema<I, O> {
 export type Thawed<T> = T extends Primitive | undefined
   ? T
   : T extends AnyVal
-    ? // Not `PayloadOf`, which adds `undefined` to a record's values.
-      T & Thawed<SeedOf<T>>
+    ? // Not `PayloadOf`, which adds `undefined` to a record's values. A record's keys are widened to
+      // `string`, because TypeScript does not assign a record keyed by a pattern or a Val to a type
+      // keyed by `string`, even intersected with its payload.
+      T &
+        (T extends Phantom<string, Collection>
+          ? { [key: string]: Thawed<SeedOf<T>[keyof SeedOf<T>]> }
+          : Thawed<SeedOf<T>>)
     : // An array goes through `Array`, whose argument is deferred. The mapped type would resolve a
       // `Rec` in it without end.
       T extends readonly (infer E)[]
