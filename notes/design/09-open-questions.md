@@ -33,10 +33,6 @@
       Before, it got an unresolved `Validate<…>`
     - `(Rec<Money> & UserId) | Flag` gets another message. No value fits its member `Rec<Money> & UserId`
     - A type that references itself without `Rec`, as `type N = string | N[]`, may get a second error beside its TS2589
-  - **Found on the way, not fixed. Each needs a PR of its own**
-    - `{ f: (string[] & Named) | string[] }`, with `Named` a trait, is accepted, though `string[] & Named` alone is rejected. `ValidateMixed` checks a union
-      of arrays by its elements
-    - `Payload<{ f: any }>` types `f` as "no value fits a Val holding an object intersected with a primitive". `any` is outside the guarantees (§1), but the message is wrong
   - **Cost.** core 15,354 → 14,397, trait 28,351 → 28,375, enum 65,233 → 65,390, plugin 69,525 → 69,416 instantiations, `index.d.ts` 153.17 → 153.87 kB
 
 - [ ] **Seals that `implSeal` accepts, found by the type hunt of 2026-12-23 (§6.7).**
@@ -54,18 +50,6 @@
   ```
 
   The key also passes where a variant's trait and the enum's trait both require `o`
-
-- [ ] **Tagged primitives that the check of 2026-12-22 misjudges (§3 "A primitive cannot be intersected with an object type").**
-  - **A literal's numeric key is not checked.** `"a" & { 0: "b" }` passes, as `"a" & { 0: "a" }` does. `keyof` folds `0`
-    into the `number` index of `string`, and neither `infer X` nor a template literal pattern separates the object part. `infer X` returns the whole type, and the pattern does not match. No other way to read the key was found (2026-12-22)
-
-- [ ] **A `Val.Record` intersected with an object type passes in a field (2026-12-22, §3.7).** `{ p: Prices & { x: 1 } }`
-      passes, and `PayloadOf` drops `x`. `Validate` skips a `Val.Record` when it compares a Val's keys with its payload's, since
-      a record's payload does not list its keys
-
-- [ ] **Two `Rec`s intersected pass in a field (2026-12-22, §3.7).** `{ m: Rec<Money> & Rec<Yen> }` passes, and `SeedOf` types
-      `m` as `never`, so `seal` fails. The two `Rec`s have the same keys. Reading their type arguments makes every
-      self-referencing declaration fail with TS2589 or TS2615
 
 - [ ] **A seal reads a tuple with a rest element as an array (2026-12-22).** With `a: [number, ...string[]]`, `seal({ a: ["x"] })`
       and `seal({ a: [] })` pass. `DeepReadonlyValue` identifies an array by its `number` length, which a rest tuple has too. `Opened`
@@ -151,7 +135,7 @@
 - [ ] **What the second type hunt (2026-11-18) left open, all present in 0.12.** Fixed in the PR that records them: a
       missing type argument at `Trait.companion`, `Val.companion`, `Val.of` and `.dyn`; trait members that are optional,
       symbol-keyed or take something other than `Self` first; the message for a constant in `implAssoc`. Then:
-  - **`any` and `never` written as a type are outside the guarantees** (user, 2026-11-18; §1). `Impl<any>`,
+  - **`any` and `never` written as a type are outside the guarantees** (user, 2026-11-18; §1; an `any` that type inference can bring in is rejected since 2026-12-27). `Impl<any>`,
     `Dyn<never>`, `Val.Record<"R", Record<any, V>>` and the like stay accepted. The PR removed the checks it first added for them: `Unpatchable<never>`, a `VariantOptions` naming no variant, a `never` member, `never` as the options,
     `any` as a Val's traits, and `any` at `Trait.companion`, `Val.companion`, `Val.of` and `.dyn`. A drafted constraint
     (`NotAny`) and a check on the record's brand were dropped. Checks older than this PR stay, such as `Unpatchable<any>`
@@ -319,7 +303,7 @@
     - An `Enum<"E", {}>` with no variants is now rejected on the declaration's line too. Before, the indexed access just became `never`,
       with no error. The message is "an enum needs a variant" (see the one-variant item below). `Tag<never>` is rejected by the constraint on `X` too
     - The payload rules now apply to variant payloads and shared fields (`Checked<Written<…>>`). `Written` holds the fields the declaration wrote, excluding
-      the fields a trait adds. The constraint on `D` also reports a field with no possible value in the intersection of a variant's fields and the shared fields (`Unfit`), and
+      the fields a trait adds. The constraint on `D` also reports a field with no possible value in the intersection of a variant's fields and the shared fields (`Unfit`; → removed, 2026-12-27), and
       a disagreement with a trait (`Fits`, as for Val). Until then, only `Enum.companion` reported these.
       This also makes an alias whose variants contain a type parameter impossible to write (as intended). enum 41,290 → 44,111
   - **Cost.** enum 39,583 → 39,786, `index.d.ts` 95.55 → 96.09 kB. Most of the increase is messages. #127 raised the declaration budget
@@ -360,14 +344,14 @@
     name. "a variant's name must be one string literal"
   - `any`, `never` or `Tag<"k"> & Tag<"j">` (which becomes `never`) as an Enum's third argument: one message. The variants are built
     from an empty object in `SharedArg`, and the variant checks pass
-  - A trait's member set that is `any` / `never`, or a member that is `any` (`Final<any>` too): `any` also satisfies the member constraint, so
+  - A trait's member set that is `any` / `never` (→ `never` is accepted since 2026-12-27), or a member that is `any` (`Final<any>` too): `any` also satisfies the member constraint, so
     the verdict checks it (`AnyMembers`)
-  - A trait shape field of `string & number`: `DeclarableShape` checks `Unfit` (objects only). Before, the implementing
+  - A trait shape field of `string & number` (→ accepted since 2026-12-27): `DeclarableShape` checks `Unfit` (objects only). Before, the implementing
     Val reported it
   - A record payload, and a trait whose shape is a primitive: `Agrees` only looked at field disagreements
-  - A tuple element of `never`: mapping the element to anything satisfies the constraint, so the whole tuple gets "no value fits a tuple element"
+  - A tuple element of `never`: mapping the element to anything satisfies the constraint, so the whole tuple gets "no value fits a tuple element". → Removed, 2026-12-27
   - **Not handled.** Passing a Val to a plain object field through `seal`. A Val is also a plain object, so this is fine
-    semantically (user, 2026-11-06). → Reversed, 2026-11-17 (top item). `any` in a field, `Impl<any>` and `any` in a companion's options stay unhandled, because `any` written as a type is outside the guarantees (§1)
+    semantically (user, 2026-11-06). → Reversed, 2026-11-17 (top item). `any` in a field, `Impl<any>` and `any` in a companion's options stay unhandled, because `any` written as a type is outside the guarantees (§1). → `any` in a field is rejected since 2026-12-27 ("Checks that report a meaningless declaration")
   - The type budgets (975 B left for `index.d.ts`, 332 left for trait) stay for now, and go up the next time one is exceeded (user,
     2026-11-06)
 
@@ -401,13 +385,13 @@
       it again made recursion through a comparison across a type parameter never end (TS2321. `vp check` passed, but the ts-compatibility round trip of the declarations raised it)
   - **Accept an explicit string index signature.** The `keyof` of `{ [k: string]: number }` is `string | number`, so it
     failed with "keys must be strings". The `keyof` of `Record<string, number>` is just `string`
-  - **Reject a field that no value fits.** A required key of type `never` (`{ a: string } & { a: number }`, an intersection of two Vals
+  - **Reject a field that no value fits.** → Removed, 2026-12-27. A required key of type `never` (`{ a: string } & { a: number }`, an intersection of two Vals
     `{ a: U & W }`, a clash between an Enum's shared fields and a variant). "no value fits \`a\`". An optional `never` and
     `Record<string, never>` are accepted (always absent, always empty)
     - **`ValidateFields` cannot express it.** Mapping a `never` field to anything satisfies the constraint. `Unfit` checks at the level of the object
     - **At the root, only `Allowed` (on the type definition's line) and the variant verdict check it.** Checking at the root of `Validate` made a
       `Payload` that references itself through `Rec` raise TS2456, because `Payload` resolves to `Validate`. An Enum's `Fault` also sits where only the type arguments are read, and
-      a recursive Enum became circular there. A variant passes it into the verdict through `Fit`, the fourth argument of `UncheckedVal`
+      a recursive Enum became circular there. A variant passed it into the verdict through `Fit`, the fourth argument of `UncheckedVal`, until 2026-12-27
     - `never` in a trait's shape is not rejected. `Disagreement` already rejects a clash between shapes
   - **Reject on the Val's declaration when two traits declare a member of the same name.** "two traits declare a member named \`x\`".
     Until now the second `implTrait` rejected it with "another member already answers", and the declaration was accepted. One Val can register a name
@@ -431,7 +415,7 @@
   - **Report the trait checks on the declaration's line too** (user, 2026-11-05). The constraint on a Val's third argument becomes
     `AnyTrait & DeclarableTraits<Tr, T>`, which surfaces `Fits` (a union of traits, members of the same name, a disagreement between payload and shape) in the
     type argument. It reads the payload, yet a payload that references itself through `Rec` did not become circular. The verdict keeps `Fits`
-  - **Reject `any` and `never` as a payload.** The type of `Val<"V", any>` was `any` throughout, and `Val<"V", never>` was `never`, and both
+  - **Reject `any` and `never` as a payload.** → `never` is accepted since 2026-12-27. The type of `Val<"V", any>` was `any` throughout, and `Val<"V", never>` was `never`, and both
     passed every gate. `Grounded` turns `any` and `never` into an empty object so the type does not collapse, and the verdict rejects them with "a payload cannot be
     `any` or `never`". Both satisfy the constraint, so the error does not appear on the declaration's line
     - Cost: core 8,348 → 8,707, trait 23,998 → 24,284, `index.d.ts` 97.14 → 97.66 kB. On the top branch the declarations reached
@@ -1160,28 +1144,6 @@
   - `createCompanionPlugin` rejects an optional key in its first type argument. Here the constraint is on the user's own type parameter, and `use`
     receives the plugin's result, not its constraint
 
-- [ ] **`createCompanionPlugin<C, "record">` accepts entry types that `Val.Record` rejects (2026-12-24, a type hunt).**
-
-  ```ts
-  createCompanionPlugin<{ (): void; [k: string]: number }, "record">(); // accepted; the call signature is dropped
-  createCompanionPlugin<Record<string, number> | Record<string, string>, "record">(); // accepted; read as `number | string`
-  ```
-
-  - Index signatures of different value types are accepted too, and are read as one value type, the union of theirs
-  - `number[]`, `string` and a `number` index signature are accepted, although no record satisfies them. The error is at `.use`
-  - Possible fix, not tried: run the checks of `CheckedRecord` in `Requirable`, except the one that rejects a value type of `unknown`
-
-- [ ] **`Val.Record` accepts an intersection whose value type is `never` (2026-12-24, a type hunt).**
-
-  ```ts
-  type H = `x-${string}`;
-  type C = Val.Record<"C", Record<H, number> & Record<H, string>>; // accepted
-  ```
-
-  - No value fits an entry, so only an empty record can be built. `Val.Record<"C", Record<H, never>>` is accepted too, but a `never` written as
-    a type is outside the guarantees (§1)
-  - Possible fix, not tried: reject a value type of `never` in `CheckedRecord`
-
 - [ ] **Move the types that compute a result from their arguments out of `val.ts`, `enum.ts` and `trait.ts` (2026-12-27, user).** `val.ts` has about 1,900 lines of types
       and 700 of runtime code, and most of the types that compute are tested only through a builder step
   - **Each file in `src/lib/types/` holds the types of one task, with its tests beside it,** as `mismatched.ts` does. A type moves there if it computes a
@@ -1227,6 +1189,29 @@
     themselves, and on about 42,000 combinations of three types. The emitted `.d.ts` files are identical. None of these types holds a `RecordOf`, which the new library accepts in more intersections (see "Withdrawn" above)
   - **Cost.** core 14,325 unchanged, trait 28,380 → 28,379, enum 65,358 → 65,456, plugin 69,193 → 69,237 instantiations, `index.d.ts` 154.02 → 154.92 kB
 
+- [x] ~~**Checks that report a meaningless declaration.**~~ Removed, 2026-12-27 (user). A declaration that does no harm and is not a common mistake gets no check (§1)
+  - **Removed**
+    - A field or a tuple element that no value fits, as `{ a: string } & { a: number }`. The first `seal` reports it
+    - Traits whose shapes contradict each other, in a Val and in an enum. No payload holds them, so the declaration is usually rejected with another message, such as "the payload does not hold what the trait requires". Two traits that declare one field with types no value fits together, as `{ name: string }` and `{ name: number }`, are now accepted
+      - In an enum, traits whose literal fields contradict, as `{ k: "a" }` and `{ k: "b" }`, get "the shared fields cannot be keyed by any string" or "the tag cannot take the name of a field the payload holds", which do not name the fault
+    - `Dyn<A & B>` where `A` and `B` give one member two signatures. A Val cannot declare both, so no value fits the box
+    - `Val.Record` with index signatures of different value types (§3)
+    - `never` as a payload or as a trait's members. A trait's shape that is `never` is still rejected, by the table in `ShapeFault`
+  - **Added: an `any` in a field, an array, a tuple or an index signature is rejected** (user: prevent an `any` that nobody wrote). The messages are "`a` is `any`; write its type" and "an element is `any`; write its type". For an index signature, the first message shows `${string}` in place of the key.
+    An `any` as the whole payload passes the constraint, and the companion reports it
+    - `ValidateArray` tests a union of arrays as a whole, because `any[]` satisfies the verdict of a `string[]` beside it
+    - A type that TypeScript cannot find is `any`, so a field of that type gets this message beside "Cannot find name"
+  - **Kept: the check for a union whose members `equals` cannot tell apart,** as `{ x: Dollar }[] | { x: Yen }[]` (user). Without it, `equals` returns a wrong result
+  - **Kept: the check that an enum's arguments are not `any` or `never`.** Without it, enum costs 254 more instantiations
+  - **Closed without a check, by the same criterion:** `Rec<Money> & Rec<Yen>` and `Prices & { x: 1 }` in a field, a `Val.Record` whose value type is `never`, `(string[] & Named) | string[]`, `"a" & { 0: "b" }`,
+    the entry types that `createCompanionPlugin<C, "record">` accepts, and a function type intersected with a trait in an enum
+  - **How it was checked.** The same declarations as in "`kindOf` in the declaration checks" above were compiled against both libraries. The newly accepted ones all hold a field of type `never` or traits that contradict each other, and none is newly rejected. These types hold no `any` in a field, no `Val.Record` with several index signatures and no intersection in a `Dyn`. Tests cover the first two
+  - **Cost.** core 14,332 → 14,204, trait 28,386 → 27,914, enum 65,514 → 64,431, plugin 69,266 → 68,991 instantiations, `index.d.ts` 155.42 → 153.29 kB
+
+- [ ] **An `any` that still passes (2026-12-27, a type hunt).**
+  - **A union of arrays of objects,** as `{ b: any }[] | { b: string }[]`
+  - **An element whose type TypeScript cannot find,** where `skipLibCheck` hides the error in a dependency's `.d.ts`
+
 - [ ] **An enum cannot hold a trait whose member takes an `Impl` of the same trait, where the trait's shape references the enum (2026-12-27, §15.1).**
 
   ```ts
@@ -1246,9 +1231,6 @@
   - A `Tag` intersected with a trait where a trait is expected, as in `Val<"V", { a: 1 }, Named & Tag<"kind">>`
   - A `Tag` intersected with the record type of a `Val.Record`
   - A `Tag` in what a plugin requires, as in `CompanionPlugin<Tag<"kind">, "enum">`. `Loose` in `plugin.ts` maps over the required type and drops the `Tag` before the payload rules read it. The plugin therefore fits an enum with another tag too
-
-- [ ] **A function type intersected with a trait is ignored in an enum (2026-12-27, type hunt, §15.2).** `Enum<"E", { A: Named & (() => void) }>`, with `Named` a trait, is
-      accepted, and so is `Named & (() => void)` as the third type argument. Without the trait, a function type is rejected with "functions are not allowed"
 
 - [ ] **An optional variant is rejected with the wrong message (2026-12-27, type hunt, §15.2).** `Enum<"E", { A?: { n: 1 }; B: { m: 1 } }>` gets "a variant's payload must be a
       record of fields", but the fault is the `?`

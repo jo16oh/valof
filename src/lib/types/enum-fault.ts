@@ -17,9 +17,7 @@ import type { kindOf } from "./kind.ts";
 export type SharedFault<X, S, Tr extends AnyTrait, Tg extends string> = [
   KindFault<X, SharedMessages>,
 ] extends [never]
-  ? Contradicting<X> extends true
-    ? Contradiction
-    : SharedRecordFaults<X, S, Tr, Tg>
+  ? SharedRecordFaults<X, S, Tr, Tg>
   : KindFault<X, SharedMessages>;
 
 type SharedMessages = {
@@ -119,25 +117,18 @@ type ByKind<T, M extends Messages> = {
   refused: never;
 };
 
-type FieldsFault<P, Tr extends AnyTrait, Tg extends string, Held extends PropertyKey> =
-  Contradicting<P> extends true
-    ? Contradiction
-    : string extends keyof P
-      ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
-      : IsOneLiteral<Tg> extends true
-        ? Tg extends keyof FieldsIn<P>
-          ? "the tag cannot take the name of a field the payload holds"
-          : SharedRedeclared<P, Tr, Held>
-        : SharedRedeclared<P, Tr, Held>;
-
-type Contradiction = "the traits' shapes contradict each other; no payload holds them all";
-
-// Whether the traits `P` declares have shapes no payload holds together.
-type Contradicting<P> = [TraitsIn<P>] extends [never]
-  ? false
-  : [FieldsOf<TraitsIn<P>>] extends [never]
-    ? true
-    : false;
+type FieldsFault<
+  P,
+  Tr extends AnyTrait,
+  Tg extends string,
+  Held extends PropertyKey,
+> = string extends keyof P
+  ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
+  : IsOneLiteral<Tg> extends true
+    ? Tg extends keyof FieldsIn<P>
+      ? "the tag cannot take the name of a field the payload holds"
+      : SharedRedeclared<P, Tr, Held>
+    : SharedRedeclared<P, Tr, Held>;
 
 // A narrower type belongs under a key of its own. It reads the keys alone, because reading a shared
 // field that holds a `Rec` would resolve the enum being declared.

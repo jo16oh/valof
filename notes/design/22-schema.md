@@ -46,6 +46,9 @@ The payload must fit the schema's input as it is, because `seal` passes it to th
 - An input that declares no key, such as `unknown` or `object`, takes a record with any keys. An input that declares only some keys, such as `{ a?: number }`, does not take a record keyed by `string`
 - Each member of a union input is checked by itself. Otherwise ``Record<`y-${string}`, number> | Record<`x-${string}`, string>`` would take a record with `` `x-${string}` `` keys and `number` values, with the keys from one member and the values from the other
 - A schema can declare an output type its values do not have. `type({ "[string]": "number" }).pipe((r): Record<Email, number> => r)` needs no `as`, because TypeScript assigns a `Record<string, number>` to a `Record<Email, number>`. `fromRaw` then brands keys that `Email.seal` never checked. Accepted (user, 2026-12-24), because the schema is responsible for its output
+- **Rejected: a check for an `any` in the schema's output, 2026-12-28 (user).** Without it, where a payload declares `n: number` and the schema's output types `n` as `any`, `.use(schema(s))` accepts the schema, and `fromRaw` can return a Val whose `n` holds a string
+  - Such an `any` is written in the schema, as `z.any()`, or comes from a step that does not validate, as `.transform((s) => JSON.parse(s))` in Zod. A schema is there to validate what `JSON.parse` returns, so a schema author who parses in a transform is responsible for validating the result. `.pipe(z.number())` after the transform validates it
+  - #395 implemented the check and was closed without merging. It read each `any` in the output as `unknown`. It rejected a plugin generic over `S` that passes `schema` a schema whose output is `S["val"]`, and it cost 136 instantiations in plugin and 0.37 kB in `index.d.ts`
 
 ## `fromRaw` is registered in `assoc`, leaving `implCreate` open
 

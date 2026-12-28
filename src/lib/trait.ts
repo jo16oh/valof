@@ -14,7 +14,6 @@ import {
   type AnyVal,
   type AssocMembers,
   type Checked,
-  type Code,
   type DeepReadonly,
   type Grown,
   type Own,
@@ -24,7 +23,8 @@ import {
   type Primitive,
   type IsUnion,
   type Reserved,
-  type Unfit,
+  type AnyField,
+  type AnyKeys,
   type UnionToIntersection,
   type Wired,
 } from "./val.ts";
@@ -135,25 +135,23 @@ type Trait<
   readonly shape: Shape;
   readonly verdict: IsOneLiteral<K> extends false
     ? Invalid<"a trait's name must be one string literal">
-    : // `any` and `never` satisfy the members' constraint, so only the verdict reports them.
+    : // `any` satisfies the members' constraint, so only the verdict reports it.
       0 extends 1 & M
-      ? Invalid<"a trait's members cannot be `any` or `never`; write them">
-      : [M] extends [never]
-        ? Invalid<"a trait's members cannot be `any` or `never`; write them">
-        : IsUnion<M> extends false
-          ? {
-              readonly [P in K]: [ShapeFault<Shape>] extends [never]
-                ? [Shape] extends [Checked<Shape>]
-                  ? // An `any` member satisfies the check below too.
-                    [AnyMembers<M>] extends [never]
-                    ? [M] extends [Declarable<Shape, M>]
-                      ? M
-                      : Declarable<Shape, M>
-                    : Invalid<"a trait member cannot be `any`; write its signature">
-                  : Checked<Shape>
-                : Invalid<ShapeFault<Shape>>;
-            }
-          : Invalid<"a trait's members must be one object type, not a union">;
+      ? Invalid<"a trait's members cannot be `any`; write them">
+      : IsUnion<M> extends false
+        ? {
+            readonly [P in K]: [ShapeFault<Shape>] extends [never]
+              ? [Shape] extends [Checked<Shape>]
+                ? // An `any` member satisfies the check below too.
+                  [AnyMembers<M>] extends [never]
+                  ? [M] extends [Declarable<Shape, M>]
+                    ? M
+                    : Declarable<Shape, M>
+                  : Invalid<"a trait member cannot be `any`; write its signature">
+                : Checked<Shape>
+              : Invalid<ShapeFault<Shape>>;
+          }
+        : Invalid<"a trait's members must be one object type, not a union">;
 }>;
 
 export { Trait };
@@ -164,11 +162,11 @@ export { Trait };
 // (TS2313).
 export type DeclarableShape<Shape> = [Shape] extends [infer S]
   ? [ShapeFault<S>] extends [never]
-    ? // `Unfit` reads `keyof S`, which stays unresolved for `` `x${string}` & {} ``.
+    ? // `AnyKeys` reads `keyof S`, which stays unresolved for `` `x${string}` & {} ``.
       [S, Extract<S, Primitive>] extends [object, never]
-      ? [Unfit<S>] extends [never]
+      ? [AnyKeys<S>] extends [never]
         ? Checked<S>
-        : Invalid<`no value fits ${Code<Unfit<S> & string>}`>
+        : Invalid<AnyField<S>>
       : Checked<S>
     : Invalid<ShapeFault<S>>
   : unknown;
@@ -343,38 +341,36 @@ type HasSelfBranch<T, Depth extends unknown[]> = 0 extends 1 & T
  * itself. Every check here reads the declaration alone, which is what lets it live in the verdict.
  */
 type Declarable<Shape, M extends Members> = {
-  // `any` and `never` satisfy the shape's own constraint, so the members report them.
+  // `any` satisfies the shape's own constraint, so the members report it.
   [K in keyof M]: 0 extends 1 & Shape
     ? Invalid<"a trait's shape cannot be `any` or `never`; write its fields">
-    : [Shape] extends [never]
-      ? Invalid<"a trait's shape cannot be `any` or `never`; write its fields">
-      : string extends K
-        ? Invalid<"a trait lists its members by name; write each one">
-        : K extends "value"
-          ? Invalid<"a trait member cannot take `value`, which a box reads its value through">
-          : K extends Reserved
-            ? Invalid<"a trait member cannot take a name the library reserves">
-            : K extends symbol
-              ? Invalid<"a trait member's name must be a string">
-              : Record<never, never> extends Pick<M, K>
-                ? Invalid<"a trait member cannot be optional; declare it required">
-                : M[K] extends (self: infer S, ...args: infer A) => infer R
-                  ? [Self] extends [S]
-                    ? true extends { [I in keyof A]: HasSelf<A[I]> }[number]
-                      ? Invalid<"Self can only be a member's first parameter">
-                      : HasSelf<R> extends true
-                        ? Invalid<"a trait member cannot return Self">
-                        : Omission<M[K]> extends string
-                          ? Invalid<Omission<M[K]> & string>
-                          : // `infer` reads a generic member with its type parameters filled in, which
-                            // the member itself does not accept back.
-                            [
-                                ((self: S, ...args: A) => R) & { readonly [FinalMark]: true },
-                              ] extends [M[K] & { readonly [FinalMark]: true }]
-                            ? M[K]
-                            : Invalid<"a trait member cannot be generic, because a box gives each member one signature">
-                    : Invalid<"a trait member must take `Self` as its first parameter">
-                  : M[K];
+    : string extends K
+      ? Invalid<"a trait lists its members by name; write each one">
+      : K extends "value"
+        ? Invalid<"a trait member cannot take `value`, which a box reads its value through">
+        : K extends Reserved
+          ? Invalid<"a trait member cannot take a name the library reserves">
+          : K extends symbol
+            ? Invalid<"a trait member's name must be a string">
+            : Record<never, never> extends Pick<M, K>
+              ? Invalid<"a trait member cannot be optional; declare it required">
+              : M[K] extends (self: infer S, ...args: infer A) => infer R
+                ? [Self] extends [S]
+                  ? true extends { [I in keyof A]: HasSelf<A[I]> }[number]
+                    ? Invalid<"Self can only be a member's first parameter">
+                    : HasSelf<R> extends true
+                      ? Invalid<"a trait member cannot return Self">
+                      : Omission<M[K]> extends string
+                        ? Invalid<Omission<M[K]> & string>
+                        : // `infer` reads a generic member with its type parameters filled in, which
+                          // the member itself does not accept back.
+                          [((self: S, ...args: A) => R) & { readonly [FinalMark]: true }] extends [
+                              M[K] & { readonly [FinalMark]: true },
+                            ]
+                          ? M[K]
+                          : Invalid<"a trait member cannot be generic, because a box gives each member one signature">
+                  : Invalid<"a trait member must take `Self` as its first parameter">
+                : M[K];
 };
 
 /**
@@ -388,36 +384,12 @@ type Declarable<Shape, M extends Members> = {
  * Not a Val, and not the value either: it is a proxy, so it has its own identity. It has no
  * `equals` and no `patch`, and a payload cannot hold one.
  */
-export type Dyn<Tr extends OneTrait<Tr> & Agreeing<Tr>> = Boxed<Tr>;
+export type Dyn<Tr extends OneTrait<Tr>> = Boxed<Tr>;
 
 type Boxed<Tr extends OneTrait<Tr>> = Bound<UnionToIntersection<MembersOf<Tr>>> & {
   /** The value the box holds. */
   readonly value: Impl<Tr>;
 };
-
-// Read through `infer`: a constraint that passes its own parameter to a conditional is circular.
-type Agreeing<Tr> = [Tr] extends [infer X]
-  ? X extends AnyTrait
-    ? [Disagreeing<X>] extends [never]
-      ? unknown
-      : Invalid<"two of the traits declare a member of the same name with different signatures">
-    : unknown
-  : never;
-
-/** A member name that two of the intersected traits declare with different signatures. */
-type Disagreeing<Tr extends AnyTrait> = {
-  [K in keyof UnionToIntersection<MembersOf<Tr>>]: IsUnion<
-    MembersOf<Tr> extends infer M
-      ? M extends unknown
-        ? K extends keyof M
-          ? M[K]
-          : never
-        : never
-      : never
-  > extends true
-    ? K
-    : never;
-}[keyof UnionToIntersection<MembersOf<Tr>>];
 
 /**
  * Where a companion records every member `implTrait` registered. Read by
