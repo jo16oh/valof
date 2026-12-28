@@ -154,6 +154,10 @@ describe("SharedFault", () => {
     expectTypeOf<
       SharedFaultOf<{ _tag: 1 }>
     >().toEqualTypeOf<"the tag cannot take the name of a shared field">();
+    // The trait adds `name`, which is the tag here.
+    expectTypeOf<
+      SharedFault<{ id: 1 } & Named, { id: 1; name: string }, Named, "name">
+    >().toEqualTypeOf<"the tag cannot take the name of a shared field">();
     expectTypeOf<
       SharedFault<
         { id: 1; name: 1 } & Titled,
