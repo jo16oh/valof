@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { Result as R } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 
-import { build, matches, pin as pinTo, pinned } from "./index.ts";
+import { build, buildsSame, matches, pin as pinTo, pinned } from "./index.ts";
 
 const run = promisify(execFile);
 
@@ -56,6 +56,22 @@ describe("matches", () => {
 
   test("throws when the pinned commit is not in the repository", async () => {
     await expect(matches("0".repeat(40), repo)).rejects.toThrow(/bad object|unknown revision/);
+  });
+});
+
+describe("buildsSame", () => {
+  test("holds for a commit that changes no input of the runtime, whatever the working tree holds", async () => {
+    await writeFile(join(repo, "package.json"), '{ "version": "1.0.0" }\n');
+    const head = await commit();
+    await writeFile(join(repo, "src/index.ts"), "export const a = 2;\n");
+    expect(await buildsSame(pin, head, repo)).toBe(true);
+  });
+
+  test("fails where `src` differs, and for a pin that is not in the repository", async () => {
+    await writeFile(join(repo, "src/index.ts"), "export const a = 2;\n");
+    const head = await commit();
+    expect(await buildsSame(pin, head, repo)).toBe(false);
+    expect(await buildsSame("0".repeat(40), head, repo)).toBe(false);
   });
 });
 

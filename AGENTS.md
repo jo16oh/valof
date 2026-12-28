@@ -113,6 +113,10 @@ select the checks. With none, all three run. Update the bundle-size claim in
 `docs/src/introduction.md` with `vp run check-dist --size --write`. Leave the claims in `README.md`
 and `package.json` to `vp run bump-version`.
 
+On a PR to `main` that leaves the claim in `docs/src/introduction.md` stale, CI fails and commits
+the update to the PR's branch. Approve the new CI run on the PR, and pull the commit before you push
+again.
+
 Neither `vp check` nor `vp test` runs `check-dist`.
 
 ## Testing
@@ -134,19 +138,20 @@ Do not skip the hook for the implementation commit.
 ## Releasing
 
 1. The release workflow generates the release notes from the titles of the PRs in the release. Where
-   they need a note or emphasis, write it for users in a file outside the repo. Step 3 makes it the
+   they need a note or emphasis, write it for users in a file outside the repo. Step 2 makes it the
    PR body.
-2. In a PR of its own, run `vp run pin-valof origin/main`, which points the scripts' `#valof` at
-   that commit, and fix the scripts where `vp check` or `vp run check-dist` fails. Report what
-   breaks, and where the API added since the last release is awkward to use in the scripts. If a
-   problem is serious, stop the release and rework the design.
-3. Run `vp run bump-version --release <type> --yes`, where `<type>` is the release type I give, such
-   as `patch`. Add `--body-file notes.md` when step 1 wrote one. The script updates the bundle-size
-   claims, pushes a release branch, and opens its PR.
-4. I merge the PR. The release workflow tags the merge commit, publishes to npm, creates the GitHub
-   release, and publishes the book.
+2. Run `vp run bump-version --release <type> --yes`, where `<type>` is the release type I give, such
+   as `patch`. Add `--body-file notes.md` when step 1 wrote one. The command points the `#valof`
+   that the scripts import at the latest `main`, runs `vp check` and `vp run check-dist`, updates
+   the bundle-size claims, pushes a release branch, and opens its PR.
+3. Where the scripts fail on the new pin, step 2 stops before it commits anything. Undo the changes
+   as it says, then move the pin and fix the scripts in a PR of their own. Run step 2 again after I
+   merge it. Report what breaks, and where the API added since the last release is awkward to use in
+   the scripts. If a problem is serious, stop the release and rework the design.
+4. I merge the release PR. The release workflow tags the merge commit, publishes to npm, creates the
+   GitHub release, and publishes the book.
 
-Step 3 pushes and opens a PR. Run it only on my explicit go-ahead.
+Step 2 pushes and opens a PR. Run it only on my explicit go-ahead.
 
 ## Writing Style
 

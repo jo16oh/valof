@@ -1,9 +1,9 @@
 //   vp run pin-valof          builds the pinned commit; `prepare` runs this after `vp install`
-//   vp run pin-valof <rev>    pins <rev>, and builds it
+//   vp run pin-valof <rev>    pins <rev> and builds it, or keeps a pin that builds the same `dist`
 import { Result as R } from "@praha/byethrow";
 
 import { ROOT, run } from "../shared/repository.ts";
-import { build, pin, pinned } from "./index.ts";
+import { build, buildsSame, pin, pinned } from "./index.ts";
 
 async function main(): Promise<void> {
   const rev = process.argv.slice(2).find((arg) => arg !== "--");
@@ -19,6 +19,16 @@ async function main(): Promise<void> {
       cwd: ROOT,
     });
     const commit = stdout.trim();
+
+    const current = await pinned();
+    if (R.isSuccess(current) && (await buildsSame(current.value, commit))) {
+      await build(current.value);
+      console.log(
+        `kept the pin ${current.value.slice(0, 7)}, which builds the same dist as ${rev}`,
+      );
+      return;
+    }
+
     await build(commit);
     const pinnedTo = await pin(commit);
     if (R.isFailure(pinnedTo)) {
