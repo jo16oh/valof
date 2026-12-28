@@ -151,6 +151,46 @@ test("takes a type out of a value below the top too, besides its data, and repor
   ]);
 });
 
+const EVERY = { classes: true, constraints: true, extraction: true };
+const CLASS = "a class declares data outside Valof; model it as a Val";
+
+test("spares a type and a class that the file does not export, in an exported signature too", async () => {
+  expect(await reported(EVERY, "unexported")).toEqual([`31:6 ${data("Shown")}`]);
+});
+
+test("reports a type and a class exported by a list, under another name, by default or as a const", async () => {
+  expect(await reported(EVERY, "export-routes")).toEqual([
+    `1:6 ${data("Listed")}`,
+    `2:6 ${data("Renamed")}`,
+    `3:11 ${data("Defaulted")}`,
+    `6:1 ${CLASS}`,
+    `7:19 ${CLASS}`,
+    `11:13 ${data("Direct")}`,
+    `12:21 ${CLASS}`,
+  ]);
+  expect((await reported(EVERY, "export-default")).toSorted()).toEqual([
+    `1:11 ${data("Assigned")}`,
+    `1:16 ${CLASS}`,
+    `1:17 ${CLASS}`,
+    `1:26 ${data("Props")}`,
+  ]);
+});
+
+test("reports a constraint on a type that the file does not export", async () => {
+  expect(await reported(EVERY, "unexported-constraint")).toEqual([
+    "1:23 this constraint declares a data shape; write a Trait or an Enum",
+  ]);
+});
+
+test("follows a payload type through a renamed import, and spares a type of the same name from the file or a package", async () => {
+  const outside = (name: string): string =>
+    `${name} is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate`;
+  expect((await reported({}, "payload")).toSorted()).toEqual([
+    `3:30 ${outside("Named")}`,
+    `6:32 ${outside("Imported")}`,
+  ]);
+});
+
 test("leaves a declaration file alone", async () => {
   expect(await reported({}, "declared.d")).toEqual([]);
 });
