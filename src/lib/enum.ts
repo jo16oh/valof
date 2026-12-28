@@ -27,6 +27,7 @@ import type {
   TraitsOf,
   Unbound,
 } from "./trait.ts";
+import type { SharedFault, VariantFault } from "./types/enum-fault.ts";
 import {
   assertVariantPayload,
   attach,
@@ -61,7 +62,6 @@ import {
   type Prior,
   type PatchFn,
   type Private,
-  type IsRec,
   type Primitive,
   type Registered as Steps,
   type Synchronous,
@@ -139,10 +139,10 @@ export type IsWholeEnum<E> = [E] extends [AnyEnum]
   : false;
 
 /** The declaration's own keys, which are the variants and nothing else. {@link Fault} rejects a numeric or symbol key. */
-type VariantKeys<D> = Extract<keyof D, string | number>;
+export type VariantKeys<D> = Extract<keyof D, string | number>;
 
 /** A variant's fields, with the ones its traits require. */
-type FieldsIn<P> = [P] extends [LooseTrait]
+export type FieldsIn<P> = [P] extends [LooseTrait]
   ? Unshared<Pick<P, keyof P>, KeysOf<FieldsOf<P>>> & FieldsOf<P>
   : P;
 
@@ -156,7 +156,7 @@ type TagIn<X> = [X] extends [TagPhantom<infer T>] ? T : "_tag";
 type Literal<T extends string> = IsOneLiteral<T> extends true ? T : "?";
 
 /** `any` and `never`, which take every branch of a conditional or none. */
-type Loose<T> = 0 extends 1 & T ? true : [T] extends [never] ? true : false;
+export type Loose<T> = 0 extends 1 & T ? true : [T] extends [never] ? true : false;
 
 /** The variants to build, with a placeholder for `any` and `never`, so the brand reports them alone. */
 type Built<D> = Loose<D> extends true ? { "?": Record<never, never> } : D;
@@ -172,12 +172,16 @@ type SharedIn<X> = [TraitsIn<X>] extends [never]
 /** The shared fields the declaration writes. An `Impl` stays whole, so the payload rules reject it. */
 type SharedWritten<X> = [X] extends [AnyImpl] ? X : Pick<X, keyof X>;
 
-type TraitsIn<X> = X extends LooseTrait ? X : never;
+export type TraitsIn<X> = X extends LooseTrait ? X : never;
 
 /** The traits the enum declares and the ones one variant declares, either of which may be none. */
 type Joined<A, B> = [A] extends [never] ? B : [B] extends [never] ? A : A & B;
 
-type TraitNames<Tr> = [Tr] extends [never] ? never : Tr extends AnyTrait ? NamesOf<Tr> : never;
+export type TraitNames<Tr> = [Tr] extends [never]
+  ? never
+  : Tr extends AnyTrait
+    ? NamesOf<Tr>
+    : never;
 
 /**
  * Why this declaration cannot stand, or `never`. Read from the type arguments alone, so it lives in
@@ -188,96 +192,6 @@ type Fault<K extends string, D, X, S, Tr extends AnyTrait, Tg extends string> =
   | SharedFault<X, S, Tr, Tg>
   | VariantFault<D, Tr, Tg, SharedKeys<SharedArg<X>>>;
 
-/** The faults the third type argument alone carries. */
-type SharedFault<X, S, Tr extends AnyTrait, Tg extends string> =
-  Loose<X> extends true
-    ? "the third type argument cannot be `any` or `never`; two `Tag`s intersect to `never`"
-    : SharedFaults<X, S, Tr, Tg>;
-
-// Checked before `SharedRecordFaults`, which reads the shared fields as a record of fields. `[X]
-// extends [AnyVal]` matches an enum too, since an enum is a union of Vals.
-type SharedFaults<X, S, Tr extends AnyTrait, Tg extends string> = [X] extends [AnyVal]
-  ? "the shared fields cannot be a Val or an enum; write its fields"
-  : [X] extends [Primitive | ReadonlyArray<unknown>]
-    ? "the shared fields must be a record of fields"
-    : IsRec<X> extends true
-      ? "the shared fields cannot be a `Rec`; write its fields"
-      : [TraitsIn<X>] extends [never]
-        ? SharedRecordFaults<X, S, Tr, Tg>
-        : [FieldsOf<TraitsIn<X>>] extends [never]
-          ? "the traits' shapes contradict each other; no payload holds them all"
-          : SharedRecordFaults<X, S, Tr, Tg>;
-
-type SharedRecordFaults<X, S, Tr extends AnyTrait, Tg extends string> =
-  | (IsUnion<X> extends true ? "the shared fields cannot be a union" : never)
-  | (IsOneLiteral<Tg> extends false ? "the tag's name must be one string literal" : never)
-  | (string extends keyof S
-      ? "the shared fields cannot be keyed by any string; hold a `Val.Record` in a field"
-      : IsOneLiteral<Tg> extends true
-        ? Tg extends keyof S
-          ? "the tag cannot take the name of a shared field"
-          : never
-        : never)
-  | ([keyof X & KeysOf<FieldsOf<Tr>>] extends [never]
-      ? never
-      : `the shared fields cannot redeclare the trait's field ${Code<(keyof X & KeysOf<FieldsOf<Tr>>) & string>}; the trait already adds it`)
-  | ("match" extends MemberNames<Tr> ? "a trait member cannot take the name `match`" : never);
-
-/** The faults of the variants, read against what the third type argument declares. */
-type VariantFault<D, Tr extends AnyTrait, Tg extends string, Held extends PropertyKey> =
-  Loose<D> extends true
-    ? "an enum's variants cannot be `any` or `never`"
-    : VariantsFault<D, Tr, Tg, Held>;
-
-type VariantsFault<D, Tr extends AnyTrait, Tg extends string, Held extends PropertyKey> =
-  | ([VariantKeys<D>] extends [never] ? "an enum needs a variant" : never)
-  | ([Extract<keyof D, symbol>] extends [never] ? never : "a variant's name must be a string")
-  | {
-      [N in VariantKeys<D>]: IsOneLiteral<`${N}`> extends false
-        ? "a variant's name must be one string literal"
-        : N extends number
-          ? "a variant's name must be a string"
-          : [D[N]] extends [AnyVal]
-            ? "a variant's payload cannot be a Val; write its fields"
-            : IsRec<D[N]> extends true
-              ? "a variant's payload cannot be a `Rec`; write its fields"
-              : Contradicting<D[N]> extends true
-                ? "the traits' shapes contradict each other; no payload holds them all"
-                : // `string & {}` extends `object`.
-                  [D[N]] extends [Primitive]
-                  ? "a variant's payload must be a record of fields"
-                  : [D[N]] extends [object]
-                    ? [D[N]] extends [ReadonlyArray<unknown>]
-                      ? "a variant's payload must be a record of fields"
-                      : string extends keyof D[N]
-                        ? "a variant's payload cannot be keyed by any string; hold a `Val.Record` in a field"
-                        : IsOneLiteral<Tg> extends true
-                          ? Tg extends keyof FieldsIn<D[N]>
-                            ? "the tag cannot take the name of a field the payload holds"
-                            : SharedRedeclared<D[N], Tr, Held>
-                          : SharedRedeclared<D[N], Tr, Held>
-                    : "a variant's payload must be a record of fields";
-    }[VariantKeys<D>]
-  // The companion reads a member first, so the type would show the library's and run the member.
-  | ([MemberNames<Tr> & VariantKeys<D>] extends [never]
-      ? never
-      : "a trait member cannot take a variant's name");
-
-/** Whether the traits a variant declares have shapes no payload holds together. */
-type Contradicting<P> = [TraitsIn<P>] extends [never]
-  ? false
-  : [FieldsOf<TraitsIn<P>>] extends [never]
-    ? true
-    : false;
-
-// A narrower type belongs under a key of its own. It reads the keys alone, because reading a shared
-// field that holds a `Rec` would resolve the enum being declared.
-type SharedRedeclared<P, Tr extends AnyTrait, Held extends PropertyKey> = [keyof P & Held] extends [
-  never,
-]
-  ? VariantTraitFault<P, Tr>
-  : `a variant cannot redeclare the shared field ${Code<(keyof P & Held) & string>}; give the variant's field another key`;
-
 // `P` without the keys in `Held`, where it declares them. A declaration that redeclares a field is
 // rejected. This keeps one declaration of the field, because two would resolve each other where
 // both hold a `Rec`.
@@ -287,15 +201,7 @@ type Unshared<P, Held extends PropertyKey> = [keyof P & Held] extends [never] ? 
 type SharedKeys<X> = keyof X | KeysOf<FieldsOf<TraitsIn<X>>>;
 
 // A primitive shape holds no field, so its members are not keys a variant could redeclare.
-type KeysOf<T> = T extends Primitive ? never : T extends unknown ? keyof T : never;
-
-// `dyn` picks the implementation by the companion it is passed, so the enum's and the variant's
-// would answer the same call differently.
-type VariantTraitFault<P, Tr extends AnyTrait> = [
-  TraitNames<Tr> & TraitNames<TraitsIn<P>>,
-] extends [never]
-  ? never
-  : "a variant cannot declare a trait the enum declares";
+export type KeysOf<T> = T extends Primitive ? never : T extends unknown ? keyof T : never;
 
 // The faults as constraints, so the type argument reports them. The brand repeats them for `any`
 // and `never`, which satisfy every constraint. Each reads its argument through `infer`, as
@@ -355,7 +261,7 @@ type Disagreement<T, Tr extends AnyTrait> = [Unfit<T>] extends [never]
 type Written<P> = [P] extends [AnyImpl] ? P : [P] extends [LooseTrait] ? Pick<P, keyof P> : P;
 
 /** Every trait's member names. `keyof` over their union would keep only the shared ones. */
-type MemberNames<Tr extends AnyTrait> =
+export type MemberNames<Tr extends AnyTrait> =
   MembersOf<Tr> extends infer M ? (M extends unknown ? keyof M : never) : never;
 
 // The fault is placed in the brand the phantom carries, never at the top level of `Enum`. An alias

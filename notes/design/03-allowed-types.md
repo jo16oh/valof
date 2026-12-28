@@ -109,7 +109,8 @@ a field, in an enum's variants and shared fields, and in a trait's shape, with "
       of the `Rec`, so a type that references itself still resolves
   - **A tagged key of a `Val.Record`.** `Val.Record` now constrains its key with `RecordKey`, which tests it with `Tagged`. An alias whose key is a type parameter, such as `type G<K extends string> = Val.Record<"G", Record<K, number>>`, is now rejected, as an alias whose value is a type parameter already was
   - **An enum's variant whose payload is `string & {}`.** `VariantsFault` tested `[P] extends [object]` first, and such a type
-    extends `object`. It now tests `Primitive` first, so the declaration is rejected with "a variant's payload must be a record of fields"
+    extends `object`. It now tests `Primitive` first, so the declaration is rejected with "a variant's payload must be a record of fields". Since 2026-12-27,
+    `kindOf` gives it the kind `"primitive"` (§9)
   - **Cost.** core 13,114 → 13,294, trait 27,492 → 27,820, enum 58,460 → 59,438 instantiations, `index.d.ts` 122.38 →
     123.09 kB. Testing every primitive with `Tagged` in `IsRec` added about 4,000 to trait. Inferring the object part instead adds a tenth of that
 - **A primitive intersected with `{}` was read as an object in other places, 2026-12-27.** `string & {}` extends both `Primitive` and `object`, and `keyof` of

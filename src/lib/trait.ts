@@ -9,6 +9,7 @@ import {
 import { Shared, Traits } from "./keys.ts";
 import type { InvalidKey, RefusedKey, TraitBrands, TraitTypes } from "./keys.ts";
 import * as Trait from "./namespace/trait.ts";
+import type { ShapeFault } from "./types/shape-fault.ts";
 import {
   type AnyVal,
   type AssocMembers,
@@ -19,7 +20,6 @@ import {
   type Own,
   type Invalid,
   type IsOneLiteral,
-  type IsRec,
   type OneLiteral,
   type Primitive,
   type IsUnion,
@@ -142,29 +142,16 @@ type Trait<
         ? Invalid<"a trait's members cannot be `any` or `never`; write them">
         : IsUnion<M> extends false
           ? {
-              // `any` and `never` extend every branch below, so they are read first.
-              readonly [P in K]: 0 extends 1 & Shape
-                ? Invalid<"a trait's shape cannot be `any` or `never`; write its fields">
-                : [Shape] extends [never]
-                  ? Invalid<"a trait's shape cannot be `any` or `never`; write its fields">
-                  : [Shape] extends [AnyImpl]
-                    ? Invalid<"a trait's shape cannot be an `Impl`; write its fields">
-                    : [Shape] extends [AnyTrait]
-                      ? Invalid<"a trait's shape cannot be a trait; write its fields">
-                      : [Shape] extends [AnyVal]
-                        ? Invalid<"a trait's shape cannot be a Val or an enum; write its fields">
-                        : IsRec<Shape> extends true
-                          ? Invalid<"a trait's shape cannot be a `Rec`; write its fields">
-                          : [Shape] extends [ReadonlyArray<unknown>]
-                            ? Invalid<"a trait's shape must be a record of fields or a primitive">
-                            : [Shape] extends [Checked<Shape>]
-                              ? // An `any` member satisfies the check below too.
-                                [AnyMembers<M>] extends [never]
-                                ? [M] extends [Declarable<Shape, M>]
-                                  ? M
-                                  : Declarable<Shape, M>
-                                : Invalid<"a trait member cannot be `any`; write its signature">
-                              : Checked<Shape>;
+              readonly [P in K]: [ShapeFault<Shape>] extends [never]
+                ? [Shape] extends [Checked<Shape>]
+                  ? // An `any` member satisfies the check below too.
+                    [AnyMembers<M>] extends [never]
+                    ? [M] extends [Declarable<Shape, M>]
+                      ? M
+                      : Declarable<Shape, M>
+                    : Invalid<"a trait member cannot be `any`; write its signature">
+                  : Checked<Shape>
+                : Invalid<ShapeFault<Shape>>;
             }
           : Invalid<"a trait's members must be one object type, not a union">;
 }>;
@@ -176,24 +163,14 @@ export { Trait };
 // `infer`, as `OneLiteral` does: passing it to a conditional in its own constraint is circular
 // (TS2313).
 export type DeclarableShape<Shape> = [Shape] extends [infer S]
-  ? [S] extends [AnyImpl]
-    ? Invalid<"a trait's shape cannot be an `Impl`; write its fields">
-    : [S] extends [AnyTrait]
-      ? Invalid<"a trait's shape cannot be a trait; write its fields">
-      : [S] extends [AnyVal]
-        ? Invalid<"a trait's shape cannot be a Val or an enum; write its fields">
-        : IsRec<S> extends true
-          ? Invalid<"a trait's shape cannot be a `Rec`; write its fields">
-          : [S] extends [ReadonlyArray<unknown>]
-            ? Invalid<"a trait's shape must be a record of fields or a primitive">
-            : [S] extends [object]
-              ? // `` `x${string}` & {} `` extends `object`, and its `keyof` stays unresolved.
-                [Extract<S, Primitive>] extends [never]
-                ? [Unfit<S>] extends [never]
-                  ? Checked<S>
-                  : Invalid<`no value fits ${Code<Unfit<S> & string>}`>
-                : Checked<S>
-              : Checked<S>
+  ? [ShapeFault<S>] extends [never]
+    ? // `Unfit` reads `keyof S`, which stays unresolved for `` `x${string}` & {} ``.
+      [S, Extract<S, Primitive>] extends [object, never]
+      ? [Unfit<S>] extends [never]
+        ? Checked<S>
+        : Invalid<`no value fits ${Code<Unfit<S> & string>}`>
+      : Checked<S>
+    : Invalid<ShapeFault<S>>
   : unknown;
 
 type AnyMembers<M> = { [K in keyof M]-?: 0 extends 1 & M[K] ? K : never }[keyof M];
