@@ -67,11 +67,11 @@
     "eslint": "^10.17.0",
     "handlebars": "^4.7.10",
     "mdast-util-from-markdown": "^2.1.0",
-    "oxc-parser": "^0.162.0",
-    "oxlint": "1.98.0",
-    "shiki": "^4.6.1",
-    "twoslash": "^0.3.9",
-    "typescript": "^7.0.2",
+    "oxc-parser": "^0.164.0",
+    "oxlint": "1.99.0",
+    "shiki": "^4.8.2",
+    "twoslash": "^0.3.10",
+    "typescript": "^7.1.2",
     "typescript-5": "npm:typescript@^5.9.3",
     "typescript-6": "npm:typescript@^6.0.3",
     "valof-pinned-for-scripts": "link:node_modules/.valof-pinned-for-scripts",
@@ -89,7 +89,7 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.29.0",
+      "version": "12.30.1",
       "onFail": "download"
     }
   },
