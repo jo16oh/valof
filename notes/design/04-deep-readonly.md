@@ -1,6 +1,6 @@
 # 4. DeepReadonly
 
-A type defined with `Val` is DeepReadonly. The restriction in §3 stops the recursion after one level, so the cost is low.
+A type defined with `Val` is DeepReadonly. The recursion stops at a nested Val, which is already readonly (§3).
 
 ## 4.1 The constructor owns (copies) its argument by default
 

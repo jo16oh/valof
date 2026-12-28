@@ -78,8 +78,8 @@ type Synced = Val.Record<"Synced", typeof Schema.infer>;
 - **A declaration with three arguments fails with "requires 2 type argument(s)".**
 - **Rejected: a third type parameter that only carries a message.** The error already points at the declaration
 - **valof-lint** reads the second argument of `Val.Record` as it reads a payload. `no-readonly-payload` now follows the value type of a `Record<K, V>`, in every payload,
-  so `Record<string, readonly string[]>` is still reported. Since 2026-12-28, `no-data-type-outside-valof` reports an object nested in the record type (user).
-  In any payload, it reads the value type of `Record<K, V>` too, because `Record<K, V>` is another spelling of an object type
+  so `Record<string, readonly string[]>` is still reported. `no-data-type-outside-valof` accepts an object nested in the record type, as in any payload (§3, "A nested object
+  is allowed")
 - **An enum and a record that hold each other without `Rec` get a message that does not mention `Rec`.** For `type J = Enum<"J", { O: { v: JO }; P: { n: number } }>` and `type JO = Val.Record<"JO", { [k: string]: J }>`,
   the record's line says "only null and undefined can share a field with a Val; declare an Enum". The enum's line reports "circularly references itself" (TS2615). With three arguments and the enum declared first,
   the record's line said "circularly references itself" (TS2456). `Val<"A", J[]>` in place of the record gives the same message
