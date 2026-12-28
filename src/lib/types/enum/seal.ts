@@ -1,5 +1,5 @@
-import type { AnyEnum, Tagged, VariantsOf } from "../enum.ts";
-import type { Invalid, OfPayload, Synchronous } from "../val.ts";
+import type { AnyEnum, Tagged, VariantsOf } from "../../enum.ts";
+import type { Invalid, OfPayload, Synchronous } from "../../val.ts";
 
 /**
  * Checks the seal passed to `.implSeal`. `S` is the seal the step expects. See `CheckedSeal` in

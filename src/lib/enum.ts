@@ -32,8 +32,9 @@ import type {
   Unshared,
   VariantKeys,
   Written,
-} from "./types/enum-declaration.ts";
-import type { SharedFault, VariantFault } from "./types/enum-fault.ts";
+} from "./types/enum/declaration.ts";
+import type { SharedFault, VariantFault } from "./types/enum/fault.ts";
+import type { EnumArms, Returned, TagArms } from "./types/enum/match.ts";
 import type {
   AnyKey,
   EnumOption,
@@ -42,8 +43,8 @@ import type {
   UnhideableOnEnum,
   Unpatched,
   VariantOption,
-} from "./types/enum-options.ts";
-import type { CheckedSeal, Exclusive, PluginSeal } from "./types/enum-seal.ts";
+} from "./types/enum/options.ts";
+import type { CheckedSeal, Exclusive, PluginSeal } from "./types/enum/seal.ts";
 import type {
   At,
   Sealed,
@@ -52,8 +53,7 @@ import type {
   Unimplemented,
   UnionTakes,
   VariantAdded,
-} from "./types/enum-steps.ts";
-import type { EnumArms, Returned, TagArms } from "./types/match.ts";
+} from "./types/enum/steps.ts";
 import type { kindOf } from "./types/shared/kind.ts";
 import {
   assertVariantPayload,
@@ -105,10 +105,10 @@ export type {
   TraitNames,
   TraitsIn,
   VariantKeys,
-} from "./types/enum-declaration.ts";
-export type { VariantOption } from "./types/enum-options.ts";
-export type { PluginSeal } from "./types/enum-seal.ts";
-export type { Unimplemented, VariantAdded } from "./types/enum-steps.ts";
+} from "./types/enum/declaration.ts";
+export type { VariantOption } from "./types/enum/options.ts";
+export type { PluginSeal } from "./types/enum/seal.ts";
+export type { Unimplemented, VariantAdded } from "./types/enum/steps.ts";
 
 /**
  * The key that holds an enum companion's `match` on a tag string, and its `key`:

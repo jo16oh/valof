@@ -1,8 +1,8 @@
-import type { AnyEnum, Declared, DeclaredTraits, VariantOf, VariantsOf } from "../enum.ts";
-import type { Additions, Or } from "../plugin.ts";
-import type { AnyTrait, BrandsOf, NamesOf, TraitsOf } from "../trait.ts";
-import type { Invalid, Takes } from "../val.ts";
-import type { MemberNames, TraitNames } from "./enum-declaration.ts";
+import type { AnyEnum, Declared, DeclaredTraits, VariantOf, VariantsOf } from "../../enum.ts";
+import type { Additions, Or } from "../../plugin.ts";
+import type { AnyTrait, BrandsOf, NamesOf, TraitsOf } from "../../trait.ts";
+import type { Invalid, Takes } from "../../val.ts";
+import type { MemberNames, TraitNames } from "./declaration.ts";
 import type { Returned } from "./match.ts";
 
 /** What one variant's builder state holds under `` `${N}:${K}` ``, or `D` where nothing does. */

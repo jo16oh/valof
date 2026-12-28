@@ -1,7 +1,7 @@
-import type { AnyEnum, Declared, SeedFor, VariantsOf } from "../enum.ts";
-import type { VariantName, VariantOptionKey } from "../keys.ts";
-import type { Options, Private, Unhidden, UnpatchableKeys, UnpatchablePhantom } from "../val.ts";
-import type { MemberNames } from "./enum-declaration.ts";
+import type { AnyEnum, Declared, SeedFor, VariantsOf } from "../../enum.ts";
+import type { VariantName, VariantOptionKey } from "../../keys.ts";
+import type { Options, Private, Unhidden, UnpatchableKeys, UnpatchablePhantom } from "../../val.ts";
+import type { MemberNames } from "./declaration.ts";
 
 /** What `option` on variant `N` added, among the enum's options. */
 export declare class VariantOption<N extends string, X> {

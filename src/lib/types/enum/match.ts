@@ -1,4 +1,4 @@
-import type { AnyEnum, Otherwise, TagOf, VariantOf, VariantsOf } from "../enum.ts";
+import type { AnyEnum, Otherwise, TagOf, VariantOf, VariantsOf } from "../../enum.ts";
 
 /** One handler per variant, its argument narrowed. */
 type Handlers<E extends AnyEnum> = {

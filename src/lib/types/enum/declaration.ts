@@ -1,6 +1,6 @@
-import type { TagPhantom } from "../enum.ts";
-import type { AnyImpl, AnyTrait, FieldsOf, LooseTrait, MembersOf, NamesOf } from "../trait.ts";
-import type { IsOneLiteral, Primitive } from "../val.ts";
+import type { TagPhantom } from "../../enum.ts";
+import type { AnyImpl, AnyTrait, FieldsOf, LooseTrait, MembersOf, NamesOf } from "../../trait.ts";
+import type { IsOneLiteral, Primitive } from "../../val.ts";
 
 /** The declaration's own keys, which are the variants and nothing else. `Fault` rejects a numeric or symbol key. */
 export type VariantKeys<D> = Extract<keyof D, string | number>;
