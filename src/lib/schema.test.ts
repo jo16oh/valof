@@ -356,6 +356,41 @@ test("a payload holding a record, or an array of itself, fits a schema of the sa
   expectTypeOf(Chain.seal([])).toEqualTypeOf<SchemaResult<Chain>>();
 });
 
+test("a nested record keyed by a pattern or a Val fits an input keyed by `string`", () => {
+  type Sku = Val<"NestedSku", string>;
+  const Sku = Val.companion<Sku>().build();
+  type Stock = Val.Record<"NestedStock", { [key: Sku]: number }>;
+  const Stock = Val.Record.companion<Stock>().build();
+  type Axes = Val.Record<"NestedAxes", { [key: `x-${string}`]: number[] }>;
+  const Axes = Val.Record.companion<Axes>().build();
+  type Shop = Val<"NestedShop", { stock: Stock; axes: Axes[] }>;
+
+  const ToStock = type("Record<string, number>").pipe((r) =>
+    Stock.fromEntries(Object.entries(r).map(([key, n]) => [Sku.seal(key), n] as const)),
+  );
+  const ToAxes = type("Record<string, number[]>").pipe((r) =>
+    Axes.fromEntries(
+      Object.entries(r).map(([key, ns]) => [`x-${key.replace("x-", "")}`, ns] as const),
+    ),
+  );
+  const Shop = Val.companion<Shop>()
+    .use(schema(type({ stock: ToStock, axes: ToAxes.array() })))
+    .build();
+  const shop = { stock: { a: 1 }, axes: [{ "x-b": [2] }] };
+
+  expect(Shop.fromRaw({ stock: { a: 1 }, axes: [{ b: [2] }] })).toEqual({ value: shop });
+  expect(
+    Shop.seal({
+      stock: Stock.fromEntries([[Sku.seal("a"), 1]]),
+      axes: [Axes.fromEntries([["x-b", [2]]])],
+    }),
+  ).toEqual({ value: shop });
+
+  type Input = { stock: Record<string, string>; axes: Axes[] };
+  // @ts-expect-error -- the input's values are strings
+  Val.companion<Shop>().use(schema(outputs({}) as StandardSchema<Input, Shop>));
+});
+
 test("a trait's member named `fromRaw` is a type error at `use`", () => {
   type Raw = Trait<"Raw", { name: string }, { fromRaw: (self: Self) => string }>;
   type Pet = Val<"Pet", { age: number }, Raw>;
