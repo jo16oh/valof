@@ -1,6 +1,7 @@
 import { Enum, Val, type VariantOf } from "../../lib/index.ts";
 import {
   annotationOf,
+  keyName,
   Lines,
   typeParams,
   unparenthesized,
@@ -33,6 +34,9 @@ const EXTRACTION: ReadonlySet<string> = new Set([
   "InstanceType",
   "ConstructorParameters",
 ]);
+
+/** The keys of `CompanionBuilderState` under which a plugin states the payload it requires. */
+const STATE_PAYLOAD: ReadonlySet<string> = new Set(["val", "readPayload"]);
 
 /** The keyword types that, written alone, name a primitive. A literal type is one too. */
 const PRIMITIVE: ReadonlySet<string> = new Set([
@@ -109,11 +113,7 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       return inside;
     // The state a plugin requires, `CompanionBuilderState & { val: … }`, which no Val or Trait
     // can replace.
-    if (
-      inside.type === "TSIntersectionType" &&
-      inside.types.some((one) => isCompanionBuilderState(one, bound))
-    )
-      return undefined;
+    if (isPluginState(inside, bound)) return undefined;
     const name = nameOf(inside, bound);
     if (name && VALOF.has(name)) return undefined;
     if (name && DATA.has(name)) return inside;
@@ -236,6 +236,15 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
         }
         break;
       }
+      case "TSIntersectionType":
+        if (isPluginState(node, bound)) {
+          // A payload type may be written under the keys in `STATE_PAYLOAD`.
+          for (const one of node.types) {
+            visitState(one, allowed);
+          }
+          return;
+        }
+        break;
       case "CallExpression": {
         const { callee } = node;
         const step = callee.type === "MemberExpression" ? stepOf(callee).name : null;
@@ -256,6 +265,19 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
     }
     for (const one of node.children) {
       visit(one, allowed);
+    }
+  };
+  const visitState = (type: Node, allowed: boolean): void => {
+    const state = unparenthesized(type);
+    if (state?.type !== "TSTypeLiteral") {
+      visit(type, allowed);
+      return;
+    }
+
+    for (const member of state.members) {
+      const key =
+        member.type === "TSPropertySignature" ? keyName(member.key, member.computed) : undefined;
+      visit(member, allowed || (key !== undefined && STATE_PAYLOAD.has(key)));
     }
   };
   visit(program, false);
@@ -297,6 +319,14 @@ function createsPlugin(callee: Node, bound: Bindings): boolean {
     Bindings.hasNamespace(bound, object.object.name) &&
     object.property.type === "Identifier" &&
     object.property.name === "CompanionPlugin"
+  );
+}
+
+/** Whether a type is the state a plugin requires, `CompanionBuilderState & { val: … }`. */
+function isPluginState(node: Node, bound: Bindings): boolean {
+  return (
+    node.type === "TSIntersectionType" &&
+    node.types.some((one) => isCompanionBuilderState(one, bound))
   );
 }
 

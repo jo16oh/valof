@@ -44,8 +44,9 @@ const SAID: Readonly<
 /**
  * A named data type outside Valof: an object type, an array, a tuple, a primitive, a utility type
  * or an interface, declared with `type` or `interface`. `Payload<…>` names a type for a payload,
- * which may then appear in a Valof type, in the first type argument of `CompanionPlugin.create`, and
- * in the function passed to `implSeal` or `implCreate`.
+ * which may then appear in a Valof type, in the first type argument of `CompanionPlugin.create`,
+ * as the type of `val` or `readPayload` in an intersection with `CompanionBuilderState`, and in the
+ * function passed to `implSeal` or `implCreate`.
  *
  * Off unless enabled, because it enforces a way of modelling and reports nothing broken.
  */
