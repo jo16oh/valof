@@ -94,6 +94,8 @@ budget. More files will follow, so the budget leaves room for them.
 **The declaration budget goes to 159 kB, from 156 kB, 2026-12-28.** The move of the types out of `val.ts` (§9) takes `index.d.ts` from 153.89 to 158.44 kB.
 The 15 new files add imports and exports, and no new type.
 
+**The declaration budget goes to 161 kB, from 159 kB, 2026-12-28.** The move of the types out of `enum.ts` (§9) takes `index.d.ts` to 160.48 kB.
+
 ## 18.4 The `internal/*` that users' declaration output references, 2026-10-25
 
 **With `declaration: true`, exporting a companion was enough to make a user's declaration output
@@ -178,7 +180,7 @@ remain, and we could no longer have a check that watches for depth truncation.
 would show up in completion, and the error for calling it would no longer say it does not exist.
 
 **Remaining expansion.** Once every variant step is closed (after `.impl` and so on), the `VariantSteps` intersection in `Shape.Circle`
-has its `VariantSteps` intersection collapse to one member, so it is printed structurally. The steps
+collapses to one member, so it is printed structurally. The steps
 inside print by name as `EnumBuilder<…>`, so it does not nest, and it passes.
 
 **Members print by name, 2026-11-18.** A member taken off a companion printed structurally. `Nocopy`

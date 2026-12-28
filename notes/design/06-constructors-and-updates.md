@@ -301,7 +301,7 @@ Order.with(order, {}); // the preposition's subject moves into an argument and i
 This option shows immutability in the name.
 
 - **The companion form does not sound mutating.** `user.patch(...)` looks as if it changes the receiver, but in `User.patch(user, p)` `user` is an argument, and nothing in the call reads as the thing that changes. Nobody reads `Object.keys(x)` as changing `x`
-- **The past tense helps only when a mutable twin exists.** Python's and Swift's `sorted()` mean something because `sort()` sits next to them. valof has no twin, so the name only makes the reader ask "is there a mutable version somewhere?". Scala's case class uses `copy()`, not a past tense, too
+- **The past tense helps only when a mutable twin exists.** Python's and Swift's `sorted()` mean something because `sort()` sits next to them. valof has no twin, so the name only makes the reader ask "is there a mutable version somewhere?". Scala's case class also uses `copy()`, not a past tense
 - One member alone would be a past participle, breaking the consistent verb form
 
 ### Rejected options
