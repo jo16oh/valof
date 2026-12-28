@@ -524,9 +524,10 @@ export type StateFor<C, Kind extends CompanionBuilderState["kind"]> = CompanionB
       ? { readonly [Tag]: { readonly key: string } }
       : unknown
     : [Kind] extends ["record"]
-      ? { key: keyof C; readValue: DeepReadonlyRequirement<C[keyof C]> } & (C extends AnyVal
-          ? { val: C }
-          : unknown)
+      ? {
+          key: keyof C;
+          readValue: DeepReadonlyRequirement<Exclude<C[keyof C], undefined>>;
+        } & (C extends AnyVal ? { val: C } : unknown)
       : {
           val: C extends AnyVal | AnyImpl ? C : DeepReadonlyRequirement<C>;
           readPayload: DeepReadonlyRequirement<C extends AnyVal | AnyImpl ? Unbranded<C> : C>;
