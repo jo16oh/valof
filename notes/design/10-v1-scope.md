@@ -101,6 +101,7 @@ export type _0 = Expect<Equal<typeof S0.traitImpl, typeof D0.traitImpl>>;
 
 - `Equal` is `(<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2`. It tells `any` apart from other types.
   It treats a `type Greetable = Trait<…>` declared separately in the source and in the `.d.ts` as identical (probed on 5.9 / 6.0 / 7.0)
+- Since 2026-12-28, a value compares with a copy of the `.d.ts` (see "A faster round trip")
 - Values are compared through `typeof`, types as they are. A generic type is wrapped as `<T0>() => S.Result<T0>`. A type argument with a constraint cannot be wrapped,
   so the enumeration throws when one appears (none does now)
 - The exports are enumerated with the `typescript-5` checker (`getExportsOfModule`). It follows `export *` too
@@ -143,8 +144,8 @@ typescript@5.9.3 did not finish `tsc -p …/ts-compatibility/round-trip/typescri
 - The check reports the timeout as that line's failure, so the other lines still report their results. The
   command in the message says which step ran. It cannot say which fixture, because one program holds every
   fixture
-- **The limit is 4 times the slowest run,** which leaves room for a slow CI runner. That run is the round trip on
-  6.0.3, at 45 s (locally). In CI, the whole `check-dist` step takes 81 s
+- **The limit leaves room for a busy machine.** The slowest run, the round trip on 6.0.3, takes 11 s (locally). A limit of 60 s stopped
+  a run that would have finished, on a 10-core machine with a load average of about 20
 - **The check kills the descendants of `tsc` too.** The launcher of 7.x replaces itself with the native
   compiler where Node has `process.execve`. Otherwise it starts the compiler as a child and waits for it, and
   killing only the launcher leaves the compiler running
@@ -153,3 +154,37 @@ typescript@5.9.3 did not finish `tsc -p …/ts-compatibility/round-trip/typescri
 not reach a detached process, so stopping the check by hand would leave the compilers running.
 
 **Rejected: a shorter limit for the CI job.** The log would still not say what was running.
+
+### A faster round trip, 2026-12-28
+
+**A value compares with its declaration in a copy of the `.d.ts`, where each exported type alias refers to the same alias in the source.**
+The round trip had grown to 43 s on 5.9 and 45 s on 6.0, and the whole check took 51 s. Nearly all of the round trip went to comparing the builders of one enum in `fixture-builders.ts`. `variantOption` alone took 8.6 s, and `variantDoneSteps` alone took 4 million instantiations.
+
+```ts
+// dts/typescript-5/fixture-builders.linked.ts
+export type Shape = import("../../fixture-builders.js").Shape;
+export declare const enumStart: EnumBuilder<Shape, …>;
+```
+
+The `.d.ts` declares `Shape` again, so its `EnumBuilder<Shape, …>` was a different type from the source's, and TypeScript compared
+every member of the two builders. With one `Shape`, most of the builder's type is the same type on both sides.
+
+|                                         | Before          | After               |
+| --------------------------------------- | --------------- | ------------------- |
+| the round trip on 5.9 / 6.0 / 7.1       | 43 / 45 / 7.0 s | 11.3 / 11.4 / 3.5 s |
+| its memory on 5.9                       | 6.8 GB          | 2.6 GB              |
+| its instantiations on 5.9               | 20.3 million    | 7.2 million         |
+| the slowest line, all of its `tsc` runs | 48 s            | 14.5 s              |
+
+- **It checks as much as before.** Each alias still compares with the one in the `.d.ts` as emitted. Where the two are
+  identical, replacing one with the other cannot change whether a value's types are identical
+- **The copy ends in `.ts`, not `.d.ts`.** The check sets `skipLibCheck`, under which a reference that does not resolve in a
+  `.d.ts` raises no error, and compares equal to every type
+- **A changed alias is reported once.** The report no longer lists the values of that type as well
+- **The `noEmit` run was removed.** The run that emits the declarations reports the same type errors. The removed run took 1.3 s
+- **The heap limit went from 8 GB to 4 GB,** because the round trip now takes 2.6 GB
+- **Old and new gave the same result on 8 broken inputs,** apart from the values of a changed alias. Seven fail in both: `ByTag` not exported, no
+  `./internal/*`, no `Private` in the entry, no `PhantomTypes` in `Phantom`, and fixtures with a type error, an anonymous
+  class with a private member, and types that do not round-trip. The eighth, `Frame` not exported, passes in both. It failed on 2026-11-03 (above), and why it stopped failing was not checked
+
+**Rejected: dropping fixtures or TypeScript lines.** The time came from how the types were compared, not from how many there are.
