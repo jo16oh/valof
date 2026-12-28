@@ -238,3 +238,26 @@ command (`scripts/check-dist/main.ts` and `scripts/check-dist/cli/`), the build
 - **Rejected: `budget` and `measure`.** They do not fit compat, which only passes or fails
 - **Rejected: `dist:verify` and `dist:test`.** Only `docs:*` uses a colon in a script name, and
   `test` reads as `vp test`
+
+## 16.5 CI updates a stale claim, 2026-12-28
+
+**Where every bundle is within its budget but the claim in `docs/src/introduction.md` is stale, CI commits the update to the PR's branch.**
+`check-dist` still fails that run. The `ci` job then runs `check-dist --size --write` and passes the diff to the
+`claim` job, which commits it.
+
+- **Someone approves the new run.** The CI run for a commit pushed with `GITHUB_TOKEN` waits for approval. Someone with write access selects "Approve workflows to run" on the PR. Until then, the required checks are missing on the new commit, so the PR cannot merge unchecked
+- **Only the `claim` job can push.** It has `contents: write`, and runs only `git`. The PR's code and its dependencies run in the `ci`
+  job, which has `contents: read`
+- **Not on a PR from a fork.** Its token cannot push. `check-dist` still fails
+- **Only on a PR to `main`.** In a stack, every branch above the bottom one has the same stale claim. A commit on each would change the same line, and the commits would conflict when the stack is rebased. The branches above still have to be rebased onto the bottom branch's commit
+- **`README.md` and `package.json` stay out.** They state the size of the last release, and only `--release` checks them (§16.4)
+- **The ruleset of `main` does not block the commit.** `require_extra_approval_for_unattributed_changes` applies to PRs that Copilot
+  opens, and only where the ruleset requires an approval, which this one does not. GitHub signs the squash merge, so `required_signatures`
+  passes too
+
+**Rejected: starting CI on the new commit with `workflow_dispatch`.** `GITHUB_TOKEN` can start it, but GitHub does not count the jobs
+of such a run as required checks of a PR.
+
+**Rejected: reporting the required checks as commit statuses.** The job that pushes would then report that the checks passed, without running them.
+
+**Rejected: pushing with a GitHub App or a deploy key.** CI would start without the approval, but the repository would need a secret that can push to it.

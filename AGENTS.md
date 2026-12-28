@@ -113,6 +113,10 @@ select the checks. With none, all three run. Update the bundle-size claim in
 `docs/src/introduction.md` with `vp run check-dist --size --write`. Leave the claims in `README.md`
 and `package.json` to `vp run bump-version`.
 
+On a PR to `main` that leaves the claim in `docs/src/introduction.md` stale, CI fails and commits
+the update to the PR's branch. Approve the new CI run on the PR, and pull the commit before you push
+again.
+
 Neither `vp check` nor `vp test` runs `check-dist`.
 
 ## Testing
