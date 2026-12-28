@@ -8,7 +8,7 @@ export { Enum, Otherwise, Tag } from "./enum.ts";
 
 export type { VariantsOf } from "./enum.ts";
 
-export type { VariantOf } from "./types/variant-of.ts";
+export type { VariantOf } from "./types/enum/variant-of.ts";
 
 export { Trait } from "./trait.ts";
 

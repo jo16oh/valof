@@ -1,4 +1,4 @@
-import type { AnyEnum, VariantOf as One, VariantsOf } from "../enum.ts";
+import type { AnyEnum, VariantOf as One, VariantsOf } from "../../enum.ts";
 
 /** The variant `N` names, or the union of them where `N` names several. */
 // The entry exports this type. The types in enum.ts use their own `VariantOf`, because this one

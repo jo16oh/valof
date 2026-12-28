@@ -84,8 +84,11 @@ Before changing the code on the left, read the sections on the right. A path mat
 | `src/lib/types/shared/seal.ts`                                              | §6.7                       |
 | `src/lib/types/shared/steps.ts`                                             | §6.5, §6.12, §15.4         |
 | `src/lib/types/shared/verdict.ts`                                           | §15.1                      |
+| `src/lib/types/enum/`                                                       | §15.2                      |
+| `src/lib/types/enum/options.ts`, `src/lib/types/enum/variant-of.ts`         | §6.12                      |
+| `src/lib/types/enum/seal.ts`                                                | §6.7                       |
+| `src/lib/types/enum/steps.ts`                                               | §15.4                      |
 | `src/lib/types/shape-fault.ts`                                              | §15.1                      |
-| `src/lib/types/enum-fault.ts`                                               | §15.2                      |
 | `src/lib/plugin.ts`                                                         | §21, §6.12, §3             |
 | `src/lib/schema.ts`                                                         | §22, §8.3, §6.7            |
 | `src/lib/keys.ts`                                                           | §2.1, §11                  |
@@ -93,7 +96,6 @@ Before changing the code on the left, read the sections on the right. A path mat
 | `src/lib/dual/`                                                             | §6.11, §6.13               |
 | `src/lib/trait.ts`, `src/lib/namespace/trait.ts`                            | §15.1, §15.4               |
 | `src/lib/enum.ts`, `src/lib/namespace/enum.ts`                              | §15.2, §6.12               |
-| `src/lib/types/variant-of.ts`                                               | §15.2, §6.12               |
 | `src/lib/index.ts`                                                          | §18                        |
 | `src/lint/`                                                                 | §14.1–14.7                 |
 | `src/lint/rules/`, `src/lint/scan/`                                         | §14.8, §14.12–14.31, §15.1 |
