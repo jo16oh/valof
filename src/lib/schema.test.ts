@@ -7,6 +7,7 @@ import {
   Val,
   schema,
   toSchema,
+  type PayloadOf,
   type Private,
   type Rec,
   type SchemaIssue,
@@ -851,6 +852,15 @@ describe("toSchema inside another schema", () => {
     expectTypeOf<StandardSchemaV1.InferInput<typeof standard>>().toEqualTypeOf<
       Record<string, number[]> | Record<Id, number[]>
     >();
+  });
+
+  test("takes the `PayloadOf` of a Val that holds a Val and an array, as a client sends it", () => {
+    const PostSchema = type({ author: toSchema(User), votes: "number[]" });
+    type Post = Val<"SentPost", typeof PostSchema.infer>;
+    const Post = Val.companion<Post>().use(schema(PostSchema)).build();
+    const standard = toSchema(Post);
+
+    expectTypeOf<PayloadOf<Post>>().toExtend<StandardSchemaV1.InferInput<typeof standard>>();
   });
 
   test("fits a schema two levels up", () => {
