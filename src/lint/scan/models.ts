@@ -147,14 +147,24 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
     const top = unparenthesized(payload);
     const literals = top?.type === "TSIntersectionType" ? top.types.map(unparenthesized) : [top];
     for (const literal of literals) {
+      // `Record<K, V>` is another spelling of an object type whose values are `V`.
+      if (literal?.type === "TSTypeReference" && nameOf(literal, bound) === "Record") {
+        nestedValue(typeParams(literal.typeArguments)[1], alias);
+        continue;
+      }
       if (literal?.type !== "TSTypeLiteral") continue;
       for (const member of literal.members) {
-        const type = bare(annotationOf(member));
-        const element = type?.type === "TSArrayType" ? bare(type.elementType) : type;
-        if (element?.type === "TSTypeLiteral" || element?.type === "TSMappedType") {
-          report("NestedObject", alias, element);
-        }
+        nestedValue(annotationOf(member), alias);
       }
+    }
+  };
+
+  /** An object written as the value of a payload's key, or as the element of an array there. */
+  const nestedValue = (value: Node | null | undefined, alias: string): void => {
+    const type = bare(value);
+    const element = type?.type === "TSArrayType" ? bare(type.elementType) : type;
+    if (element?.type === "TSTypeLiteral" || element?.type === "TSMappedType") {
+      report("NestedObject", alias, element);
     }
   };
 
@@ -167,13 +177,6 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
     const args = top?.type === "TSTypeReference" ? typeParams(top.typeArguments) : [];
     if (valof === "Payload") {
       payloadAliases.push(name);
-      return;
-    }
-    // A record's arguments are not read as payload literals.
-    if (
-      top?.type === "TSTypeReference" &&
-      Bindings.recordValOf(bound, top.typeName) !== undefined
-    ) {
       return;
     }
     if (valof === "Val") {
