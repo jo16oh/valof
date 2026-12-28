@@ -49,6 +49,8 @@ jobs:
         if: failure() && steps.check-dist.outcome == 'failure'
         run: |
           vp run check-dist --size --write
+          # --write puts the claim on one line, and `vp check` fails where the formatter wraps it.
+          vp fmt docs/src/introduction.md
           # A random delimiter, so no line of the patch can end the output early.
           delimiter="EOF_$(openssl rand -hex 16)"
           { echo "patch<<$delimiter"; git diff -- docs/src/introduction.md; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
