@@ -586,7 +586,7 @@ Val.companion<User>().implSeal((user: { name: string }, sealed) => {
 - **A wider parameter and a writable one get the same message.** It recommends `SeedOf<V>`, which is right for both
 - **Each member of a union has to match a member of the payload's union** (review). For the payload `{ r: [{ a: 1 }] | [{ b: 1; c: number | undefined }, 1] }`, the first tuple's element could be `{ readonly a: 1; readonly c?: number }`, because the check read the keys and values of all the members together
 - **A Val in the parameter has to be identical to the payload's** (review). The check stopped at a Val after comparing its keys, so `City & { readonly loc: { x: number } }` made `x` writable, where `City` has the field `loc`
-- **Since 2026-12-27, the comparison is the type `mismatched`, in `src/lib/types/mismatched.ts`.** Its tests are in `mismatched.test.ts`, and pass it a parameter's
+- **Since 2026-12-27, the comparison is the type `mismatched`, in `src/lib/types/shared/mismatched.ts`.** Its tests are in `mismatched.test.ts`, and pass it a parameter's
   type and a payload's type. The tests of `implSeal` keep the cases that check the message and the use of `mismatched`
 - **`mismatched` compares the keys of the whole unions first,** though `matchesMember` compares them again for each member. Without the first comparison, the type of a builder is not identical to the one its `.d.ts` declares, and `check-dist --compat` fails
 

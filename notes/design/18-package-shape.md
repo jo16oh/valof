@@ -88,10 +88,10 @@ path (§15.3) would force a raise anyway.
 **The declaration budget goes to 150 kB, from 146 kB, 2026-12-24.** `schema` (§22) takes `index.d.ts` from 145.93 to 149.54 kB.
 
 **The declaration budget goes to 156 kB, from 154 kB, 2026-12-27 (user).** Each file of types moved out of `val.ts` (§9) adds its own imports and
-exports to the declarations. `mismatched.ts` adds 156 B. Together with `src/lib/types/kind.ts` (#385), it takes `index.d.ts` to 154.04 kB, over the old
+exports to the declarations. `mismatched.ts` adds 156 B. Together with `kind.ts` (#385), it takes `index.d.ts` to 154.04 kB, over the old
 budget. More files will follow, so the budget leaves room for them.
 
-**The declaration budget goes to 159 kB, from 156 kB, 2026-12-28.** The move of the types out of `val.ts` (§9) takes `index.d.ts` from 153.89 to 158.13 kB.
+**The declaration budget goes to 159 kB, from 156 kB, 2026-12-28.** The move of the types out of `val.ts` (§9) takes `index.d.ts` from 153.89 to 158.44 kB.
 The 15 new files add imports and exports, and no new type.
 
 ## 18.4 The `internal/*` that users' declaration output references, 2026-10-25
