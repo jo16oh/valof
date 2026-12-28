@@ -1,3 +1,3 @@
 export type Row = { id: string };
 
-export class Thing {}
+export const pick = <T extends { id: string }>(value: T): T => value;

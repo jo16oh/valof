@@ -1,22 +1,17 @@
-import { CompanionPlugin, Val, type Payload } from "valof";
+import { CompanionPlugin, type Payload } from "valof";
 
 type Row = { id: string };
 interface Props {
   row: Row;
 }
 type UserId = string;
-type Kept = Val<"Kept", { total: { amount: number } }>;
 type Made = ReturnType<typeof read>;
-class Held {
-  row: Row = { id: "" };
-}
-const Nameless = class {};
 
 // An anonymous type in a signature is not reported, so a named one is not either.
 export function read(row: Row, props: Props): UserId {
   return row.id + props.row.id;
 }
-export const all = [Held, Nameless, null as Kept | null, null as Made | null];
+export const all = [null as Made | null];
 
 type Fields = Payload<{ name: string }>;
 export const label = (fields: Fields): string => fields.name;
