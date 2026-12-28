@@ -188,6 +188,36 @@ and the payload survives the JSON round-trip, so re-sealing only restores owners
 re-copy the top node), and re-checking the invariants effectively finds nothing. Persistent data in localStorage or written by another version
 is different. The writer does not know the current seal, so that data really does come in unchecked.
 
+### Derivations that keep the brand, 2026-10-14
+
+The brand is a private member of `declare class Phantom`, so neither `keyof` nor a spread of a Val includes it. A function whose return type is built from the input's keys or elements drops the brand. **A function that returns its input's type, alone or in an intersection, keeps it.**
+
+| Return type                                | Example                                                                                                                                                          | Brand    |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Spread of a Val                            | `{ ...age, n: -1 }`                                                                                                                                              | dropped  |
+| Mapped type `{ [K in keyof T]: T[K] }`     | `mapValues` and similar functions                                                                                                                                | dropped  |
+| `Pick<T, K>` / `Omit<T, K>`                | `pick` / `omit`                                                                                                                                                  | dropped  |
+| An array `T[]` built from the element type | `map` / `filter` / `sortBy` / `toSorted`                                                                                                                         | dropped  |
+| `T & S`                                    | `Object.assign({}, age, { n: -1 })`, `assign` typed as lodash's, a spread of a type parameter as in `<T extends { n: number }>(x: T) => ({ ...x, n: -1 })` (§21) | **kept** |
+| `T` itself                                 | `set(age, "n", -1)`, `produce(age, fn)` typed as immer's                                                                                                         | **kept** |
+| `T` itself, an array                       | `<T extends ReadonlyArray<unknown>>(xs: T): T`                                                                                                                   | **kept** |
+
+The last three rows create a value that skipped the seal, without a cast:
+
+```ts
+type Age = Val<"Age", { n: number }>;
+declare function set<T, K extends keyof T>(value: T, key: K, to: T[K]): T;
+
+const a: Age = Object.assign({}, age, { n: -1 }); // accepted
+const b: Age = set(age, "n", -1); // accepted
+```
+
+**The types cannot close this, so it is only recorded** (user, 2026-12-28). A function that takes a `T` and returns a `T` is an ordinary generic function, and it is valid for a Val too. `T & S` is an intersection, so it keeps the private members of `T`. Another representation of the brand would change neither. The development freeze does not catch these functions, because each returns a new object and does not write to the original.
+
+`structuredClone(age)` returns an `Age` too. It does no harm, because the clone holds the same payload.
+
+The rows for external libraries were checked with a probe that declares signatures of the same form, not with the declarations of lodash, immer or remeda.
+
 ## Type naming conventions
 
 `-Of` means "something projected out of a Val". `PayloadOf<V>` / `SeedOf<V>` take a Val. `Patch<T>` takes a payload type, so it has no suffix. The difference is deliberate. It is what lets a custom `patch` take a patch over a subset of the fields (to exclude a generated `id` from patching).
