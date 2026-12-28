@@ -40,6 +40,9 @@ const PRIMITIVE: ReadonlySet<string> = new Set([
   "TSTemplateLiteralType",
 ]);
 
+/** The types of a function and of a constructor, neither of which declares data. */
+const FUNCTION: ReadonlySet<string> = new Set(["TSFunctionType", "TSConstructorType"]);
+
 /** What a {@link Model} found, which decides its message and whether a setting must ask for it. */
 export type Shape = Enum<
   "Shape",
@@ -115,7 +118,10 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       Model.seal({ at: Lines.at(lines, node.start), shape: Shape[shape].create({}), name }),
     );
 
-  /** The first node under `node` that declares data, skipping every Valof type's arguments. */
+  /**
+   * The first node under `node` that declares data, skipping every Valof type's arguments and every
+   * function type's signature.
+   */
   const data = (node: Node): Node | undefined => {
     const inside = unparenthesized(node);
     if (!inside) return undefined;
@@ -126,6 +132,7 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       inside.type === "TSArrayType"
     )
       return inside;
+    if (inside.type === "Other" && FUNCTION.has(inside.nodeType)) return undefined;
     // The state a plugin requires, `CompanionBuilderState & { val: … }`, which no Val or Trait
     // can replace.
     if (isPluginState(inside, bound)) return undefined;

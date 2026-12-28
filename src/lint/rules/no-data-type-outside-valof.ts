@@ -40,6 +40,8 @@ const SAID: Readonly<
  *
  * An object nested in a payload passes, because TypeScript has anonymous object types.
  *
+ * A data type in the signature of a function type passes, as one in the signature of a function does.
+ *
  * A type that stays in its file passes, even where an exported signature references it. A class
  * passes too, because the syntax does not show whether it holds state or only data.
  *
