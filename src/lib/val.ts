@@ -226,6 +226,9 @@ export type Declared<V> = V extends Phantom<string, infer T> ? T : never;
 /**
  * The Val's payload type, with the brand removed at every depth: a nested Val, and the one a
  * {@link Rec} references, is its payload too.
+ *
+ * A Val whose payload declares a mutable array or a `Val.Record` does not fit its `PayloadOf`.
+ * Return the copy that `Val.unwrap` makes.
  */
 export type PayloadOf<V extends AnyVal> = Opened<Declared<V>>;
 

@@ -2977,10 +2977,19 @@ describe("Val.Record", () => {
 
   test("`PayloadOf` removes the brand from a key Val, and the value keeps it", () => {
     type Ranks = Val.Record<"RecordOpenRanks", { [key: ArticleId]: number }>;
-    expectTypeOf<PayloadOf<Ranks>>().toEqualTypeOf<{ [x: string]: number | undefined }>();
+    expectTypeOf<PayloadOf<Ranks>>().toEqualTypeOf<{ [x: string]: number }>();
     const ranks = Val.Record.companion<Ranks>().build().fromEntries([]);
     // @ts-expect-error a plain string is not an ArticleId
     expect(ranks["x"]).toBeUndefined();
+  });
+
+  test("`PayloadOf` declares the record's values without `undefined`", () => {
+    type Counts = Val.Record<"RecordPayloadCounts", { [key: `x-${string}`]: number }>;
+    expectTypeOf<PayloadOf<Counts>>().toEqualTypeOf<{ [x: `x-${string}`]: number }>();
+  });
+
+  test("a record is not assignable to its `PayloadOf`", () => {
+    expectTypeOf<Prices>().not.toExtend<PayloadOf<Prices>>();
   });
 
   test("`set` compares with `Object.is`", () => {
@@ -2999,7 +3008,7 @@ describe("Val.Record", () => {
     });
     expect(after.prices).toEqual({ apple, fig });
     expectTypeOf(Val.unwrap(after).prices).toEqualTypeOf<{
-      [x: string]: { amount: number } | undefined;
+      [x: string]: { amount: number };
     }>();
   });
 });

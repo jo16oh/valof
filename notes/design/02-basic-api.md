@@ -155,6 +155,7 @@ the key, or that RSC applies no transform. Documented in README §Crossing a ser
 
 This is deliberately not `Val.unwrap`. That one also strips `readonly` and returns a mutable copy. Passing data to an API needs no
 mutability. What was wanted was "a type-only unwrap that does not copy", and that already exists as `PayloadOf`.
+A Val whose payload declares a mutable array or a `Val.Record` is not assignable to its `PayloadOf`, so it does need `Val.unwrap`. A `Val.Record` has needed it since 2026-12-28 (§3.5).
 
 **Brands of nested Vals are dropped too.** `PayloadOf` used to stop at nested Vals. The `total` of `PayloadOf<Order>`
 reached the generated client still as `Money`, and `const m: Money = res.total` on the receiving side compiled.

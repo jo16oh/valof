@@ -86,9 +86,10 @@ const user = User.seal(plain); // sealed, and now it is a User
 ```
 
 `PayloadOf<V>` removes the brand from the type, not from the value, so it costs nothing at runtime.
-A Val whose payload contains an array cannot be assigned to its `PayloadOf`. The value's array is
-readonly, while `PayloadOf` keeps the mutable array the type declares. Return the copy that
-`Val.unwrap` makes instead:
+A Val whose payload declares a mutable array or a [`Val.Record`](records.md) cannot be assigned to
+its `PayloadOf`. The value's array is readonly, while `PayloadOf` keeps the mutable array the type
+declares. A key read from a `Val.Record` can be `undefined`, while `PayloadOf` declares the record's
+values without `undefined`. Return the copy that `Val.unwrap` makes instead:
 
 ```ts
 // @errors: 2322

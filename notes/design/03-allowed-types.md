@@ -475,6 +475,20 @@ passed. The fix mapped the value, its seal and `PayloadOf` over the literals the
 
 - **`PayloadOf` maps over the string a key Val holds,** as it opens every other Val. This stays
 
+### `PayloadOf` of a record does not add `undefined`, 2026-12-28
+
+`PayloadOf<Stock>`, for a `Val.Record` of numbers, was `{ [x: string]: number | undefined }`, and `Val.unwrap` returned the same type. Both are now `{ [x: string]: number }`.
+
+- **The `undefined` made it a type error to send a `PayloadOf`, which is the convention at a boundary (§22).** `toSchema(Stock)`, `fromRaw`, `fromEntries(Object.entries(…))` and any function that takes a `Record<string, number>` rejected a `PayloadOf<Stock>`
+- **It came from a `?` in the mapped type,** added with `Val.Record` (#247). No reason was recorded
+- **The change opens no hole beyond the one TypeScript has for every index signature.** Without `noUncheckedIndexedAccess`, a missing key of a `PayloadOf` now reads as `number`, as it already did in a `SeedOf`. A key read from the Val itself still gives `number | undefined`, whether the option is on or off
+- **The change closes one hole.** `{ a: undefined }` was assignable to the payload, although a record's value cannot be `undefined`
+- **Breaking change: a record, or a Val that holds one, is no longer assignable to its `PayloadOf`.** A key read from the Val can be `undefined`. `Val.unwrap` returns a copy that fits, as for a payload with an array
+- **No key needs the `?`.** A record's key is never a literal, so a mapped type over it lists no key that the record may lack
+- **These results were checked** on TypeScript 5.9 and 7.1, with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` each on and off. The two versions gave the same results
+- **Rejected: drop the `undefined` from `PayloadOf` alone, and keep it in what `Val.unwrap` returns.** A key read from the copy still gives `number | undefined`, but the copy then does not fit `PayloadOf` or `toSchema`, and only a cast turns a record into its `PayloadOf`
+- **Rejected: keep the `undefined` in `PayloadOf`, and let the input of `toSchema` take it.** The Val stays assignable to its `PayloadOf`, but `fromRaw`, `fromEntries` and a hand-written schema still reject the payload. A client can also send `{ a: undefined }`, which the schema then reports as an issue
+
 ### Rejected: mark the payload of a record, 2026-12-25 (user)
 
 TypeScript assigns a `Record<string, V>` to a record keyed by a branded string, and a `{ z: string }` to a ``Record<`x-${string}`, number>``. While the default seal took an argument, a custom seal could brand

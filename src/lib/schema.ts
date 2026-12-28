@@ -49,7 +49,8 @@ export interface StandardSchema<I, O, R = SchemaResult<unknown> | Promise<Schema
 export type Thawed<T> = T extends Primitive | undefined
   ? T
   : T extends AnyVal
-    ? // Not `PayloadOf`, which adds `undefined` to a record's values.
+    ? // Not `PayloadOf`, which also opens the Vals that `T` holds. An array of Vals would not fit a
+      // schema that takes the Vals.
       T & Thawed<SeedOf<T>>
     : // An array goes through `Array`, whose argument is deferred. The mapped type would resolve a
       // `Rec` in it without end.
