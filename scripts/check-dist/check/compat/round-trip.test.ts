@@ -1,10 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Result as R } from "@praha/byethrow";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 
+import { tsc } from "../../../shared/typescript-lines.ts";
 import { RoundTrip, SourceExports } from "./round-trip.ts";
 
 let directory: string;
@@ -50,6 +51,7 @@ test("names each export whose comparison fails once, and rethrows an error elsew
   const file = await module("export const a = 1;\nexport const b = 2;\n");
   const read = SourceExports.read(directory, [file]);
   if (R.isFailure(read)) throw read.error;
+  await emitted("export declare const a = 1;\nexport declare const b = 2;\n");
   const project = join(directory, "round-trip", "p");
   const trip = await RoundTrip.write(read.value, join(directory, "dts"), project);
   const lines = (await readFile(join(project, "index.ts"), "utf8")).split("\n");
@@ -66,10 +68,59 @@ test("names each export whose comparison fails once, and rethrows an error elsew
   ).rejects.toThrow("tsc failed");
 });
 
+test.each([
+  ["nothing where the declaration keeps every type", {}, []],
+  // `value` has the type `Of<1, 2>` too, and compares as if the alias were unchanged.
+  [
+    "a changed type alias, and not the values of that type",
+    { of: "{ a: any; b: U }" },
+    ["type Of"],
+  ],
+  ["a value whose type became `any`", { value: "any" }, ["value"]],
+  ["a value whose type argument changed", { value: "Of<1, 3>" }, ["value"]],
+  ["a value of a changed alias the module does not export", { hidden: "{ c: any }" }, ["own"]],
+])("on the compiler, names %s", async (_, change, changed) => {
+  const { of, value, hidden } = {
+    of: "{ a: T; b: U }",
+    value: "Of<1, 2>",
+    hidden: "{ c: 1 }",
+    ...change,
+  };
+  const file = await module(`
+    export type Of<T, U> = { a: T; b: U };
+    export type Other = { d: 1 };
+    type Hidden = { c: 1 };
+    export const value: Of<1, 2> = { a: 1, b: 2 };
+    export const own: Hidden = { c: 1 };
+  `);
+  const read = SourceExports.read(directory, [file]);
+  if (R.isFailure(read)) throw read.error;
+  await emitted(`
+    export type Of<T, U> = ${of};
+    export type Other = { d: 1 };
+    type Hidden = ${hidden};
+    export declare const value: ${value};
+    export declare const own: Hidden;
+    export {};
+  `);
+
+  const project = join(directory, "round-trip", "p");
+  const trip = await RoundTrip.write(read.value, join(directory, "dts"), project);
+  await expect(RoundTrip.differs(trip, tsc("typescript"))).resolves.toEqual(
+    changed.map((name) => `module.ts: ${name}`),
+  );
+});
+
+/** Writes the declarations a compiler emitted for {@link module}. */
+async function emitted(declarations: string): Promise<void> {
+  await mkdir(join(directory, "dts"), { recursive: true });
+  await writeFile(join(directory, "dts/module.d.ts"), declarations);
+}
+
 async function module(source: string): Promise<string> {
   await writeFile(
     join(directory, "tsconfig.json"),
-    JSON.stringify({ compilerOptions: { strict: true } }),
+    JSON.stringify({ compilerOptions: { strict: true, skipLibCheck: true } }),
   );
   const file = join(directory, "module.ts");
   await writeFile(file, source);
