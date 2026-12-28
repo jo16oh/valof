@@ -1,39 +1,27 @@
 import { createMembers, dual } from "./dual/index.ts";
-import type { Arity, Dual, Duals, LooseArity, Looses } from "./dual/index.ts";
+import type { Arity, Dual, LooseArity } from "./dual/index.ts";
 // Type-only, so nothing from enum.ts crosses at run time. The phantom stays in enum.ts, beside
 // the declaration that carries it.
-import type { AnyEnum, NameOf } from "./enum.ts";
+import type { AnyEnum } from "./enum.ts";
 import { development } from "./env.ts";
 import { Shared, Traits } from "./keys.ts";
 import type {
-  InvalidKey,
-  NoSeal,
   PhantomBrand,
   PhantomPayload,
   PhantomTypes,
-  PrivateNames,
   RecKey,
   RecordKey,
-  RefusedKey,
   Unbuilt,
-  UnpatchableKey,
   VerdictKey,
 } from "./keys.ts";
 import * as Val from "./namespace/val.ts";
 import type { Additions, CreatedBy, Or, Pluggable, Plugin, StateOf } from "./plugin.ts";
 import type {
-  AnyImpl,
   AnyTrait,
-  BrandsOf,
-  FieldsOf,
-  FinalsOf,
   Implement,
   MembersOf,
-  NamesOf,
   LoneTrait,
-  ShapeOf,
   TraitBrand,
-  TraitCompanion,
   TraitHost,
   DynStep,
   Build,
@@ -42,9 +30,62 @@ import type {
   TraitsOf,
   Unbound,
 } from "./trait.ts";
-import type { kindOf } from "./types/kind.ts";
-import type { mismatched } from "./types/mismatched.ts";
+import type { Argumentless, CheckedCreate, CheckedReturn, Unsealed } from "./types/create.ts";
+import type { DeepReadonly, Gathered } from "./types/deep-readonly.ts";
+import type { Invalid } from "./types/invalid.ts";
+import type { Opened } from "./types/opened.ts";
+import type {
+  CompanionOption,
+  HiddenBy,
+  NoOption,
+  Options,
+  PatchableKeys,
+  Shown,
+  Unhideable,
+  UnpatchableKeys,
+  Unregistered,
+} from "./types/options.ts";
+import type { Draft, Patch, PatchFn, Without } from "./types/patch.ts";
 import type { RecArgument } from "./types/rec-argument.ts";
+import type { CheckedRecord } from "./types/record.ts";
+import type { CheckedSeal } from "./types/seal.ts";
+import type { Complete, First, Grown, Own, Passes, Prior, Taken, Takes } from "./types/steps.ts";
+import type { IsOneLiteral, IsUnion, OneLiteral } from "./types/union.ts";
+import type { Allowed, Validate } from "./types/validate.ts";
+import type { DeclarableTraits, Grounded, Holding, Verdicted } from "./types/verdict.ts";
+
+// Re-exported, because the declarations a user emits reference these through `valof/internal/val`.
+export type { Code, Invalid, Refused } from "./types/invalid.ts";
+export type { IsOneLiteral, IsUnion, OneLiteral, UnionToIntersection } from "./types/union.ts";
+export type { Homomorphic, Same } from "./types/same.ts";
+export type { IsRec } from "./types/kind.ts";
+export type { CheckedRecord, ListedKeys, RecordKey, RecordValue } from "./types/record.ts";
+export type {
+  Allowed,
+  AnyField,
+  AnyKeys,
+  Checked,
+  MisplacedTag,
+  Validate,
+} from "./types/validate.ts";
+export type { Tagged } from "./types/tagged.ts";
+export type { DeepReadonly, EmptyField, NotVal } from "./types/deep-readonly.ts";
+export type { Fits } from "./types/verdict.ts";
+export type { Draft, Drafts, Patch, PatchFn, Sync, Without } from "./types/patch.ts";
+export type { OfPayload, Synchronous } from "./types/seal.ts";
+export type { Argumentless, CheckedCreate, CheckedReturn, Unsealed } from "./types/create.ts";
+export type {
+  HiddenBy,
+  NoOption,
+  Options,
+  Private,
+  Shown,
+  Unpatchable,
+  UnpatchableKeys,
+  UnpatchablePhantom,
+  Unregistered,
+} from "./types/options.ts";
+export type { Complete, First, Grown, Own, Passes, Prior, Takes } from "./types/steps.ts";
 
 /** Primitives allowed as values. `undefined` is deliberately excluded. */
 export type Primitive = string | number | boolean | bigint | null;
@@ -118,737 +159,6 @@ export type ValRecord<
   R extends CheckedRecord<R>,
 > = UncheckedVal<B, RecordOf<keyof R & string, R[keyof R]>>;
 
-/** The check on the record type a `ValRecord` is declared from. */
-// Read through `infer`, because a constraint that passes `R` itself to a conditional is circular.
-export type CheckedRecord<R> = [R] extends [infer X]
-  ? IsUnion<X> extends true
-    ? Invalid<"a record is declared from one record type, not a union">
-    : // `keyof` hides a call signature, as in `{ (): void; [key: string]: number }`, and the
-      // brand of a Val or a Trait.
-      // oxlint-disable-next-line no-unsafe-function-type
-      [X] extends [Function]
-      ? Invalid<"functions are not allowed">
-      : [X] extends [AnyVal | AnyTrait | AnyImpl]
-        ? Invalid<"a record is declared from a record type, not a Val or a Trait">
-        : HasIndexAlone<X> extends true
-          ? // TypeScript has dropped the value under a key Val that holds a literal.
-            unknown extends RecordKey<keyof X & string>
-            ? RecordValue<X[keyof X]> extends Invalid<string>
-              ? RecordValue<X[keyof X]>
-              : // Under the keys, so the constraint compares the value, not the record, with it.
-                { [K in keyof X]: RecordValue<X[keyof X]> }
-            : RecordKey<keyof X & string>
-          : Invalid<"a record type needs an index signature with string keys, as in `{ [key: string]: V }`; for listed keys, declare a Val">
-  : never;
-
-// `keyof` hides a listed key that an index signature beside it matches, so `ListedKeys` reads those.
-// A string index signature has `string | number` as its `keyof`.
-type HasIndexAlone<X> = [ListedKeys<X>] extends [never]
-  ? string extends keyof X
-    ? true
-    : [keyof X] extends [never]
-      ? false
-      : [keyof X] extends [string]
-        ? true
-        : false
-  : false;
-
-// The keys of `X` but its index signatures. A `symbol` one stays.
-export type ListedKeys<X> = keyof {
-  [
-    K in keyof X as K extends string
-      ? Pattern<K> extends true
-        ? never
-        : K
-      : number extends K
-        ? never
-        : K
-  ]: 1;
-};
-
-/**
- * What a `ValRecord`'s key may be: `string`, a pattern such as `` `x-${string}` ``, or a Val
- * holding one. It cannot be a string intersected with an object type, or a literal. For literal
- * keys, declare a Val with a field for each.
- */
-export type RecordKey<K> = [K] extends [infer X]
-  ? [Tagged<X>] extends [never]
-    ? false extends Patterns<X>
-      ? Invalid<"a record's keys cannot be literals; declare a Val with a field for each key">
-      : unknown
-    : Invalid<Intersected>
-  : never;
-
-/**
- * What a `ValRecord`'s value may be: any payload type. `undefined` is not one, since a key
- * holding it would still be listed. Leave the key out instead.
- */
-export type RecordValue<V> = [V] extends [infer X]
-  ? unknown extends X
-    ? Invalid<"`any` and `unknown` are not plain values; write the type">
-    : undefined extends X
-      ? Invalid<"a record's value cannot be undefined; leave the key out">
-      : [X] extends [Validate<X, false>]
-        ? unknown
-        : Validate<X, false>
-  : never;
-
-/**
- * Marker surfaced in the type when a declaration violates the allowed-type rules. Its key is a
- * symbol the package does not export, so no payload a user writes has this shape.
- */
-export type Invalid<Msg extends string> = { readonly [InvalidKey]: Msg };
-
-/**
- * An {@link Invalid} found in a payload. `Payload` leaves an `Invalid` in place of each part
- * that breaks a rule. `Validate` maps an `Invalid` to a `Refused` and a `Refused` back to an
- * `Invalid`, so a payload wrapped in `Payload` any number of times fails with the rule's message.
- */
-export type Refused<Msg extends string> = { readonly [RefusedKey]: Msg };
-
-/** Distributes, so each constituent is compared against the whole: they differ only in a union. */
-// The whole is assignable to a constituent the others are assignable to, so that constituent gives
-// `false` and the results together are `boolean`: `Dollar | { amount: number }`. `true extends`
-// reads any `true` among them. Two objects can each be assignable to the other, as
-// `{ a: number } | { a: number; b?: string }`, so the keys are compared too.
-export type IsUnion<T, U = T> = true extends (
-  T extends unknown
-    ? [U] extends [T]
-      ? [keyof T] extends [keyof U]
-        ? false
-        : true
-      : true
-    : false
-)
-  ? true
-  : false;
-
-/** `true` for one string literal, and `false` for a union, `string`, a template, `any` or `never`. */
-// `{}` fits a record keyed by `string` or a template, and none keyed by a literal. The values are
-// `never` because `{}` has the methods every object has, as `toString`.
-export type IsOneLiteral<K extends string> = true extends
-  | IsUnion<K>
-  | (Record<never, never> extends Record<K, never> ? true : never)
-  ? false
-  : true;
-
-/**
- * `string` for one string literal, and `Msg` otherwise. As a name's constraint, it reports the name
- * where the type is declared. `any` and `never` satisfy every constraint, so the verdict reports them.
- */
-// Read through `infer`: a constraint that passes `K` itself to a conditional is circular (TS2313).
-export type OneLiteral<K, Msg extends string> = [K] extends [infer X extends string]
-  ? IsOneLiteral<X> extends true
-    ? string
-    : Msg
-  : Msg;
-
-type OptionalKeys<T> = {
-  [K in keyof T]-?: Record<never, never> extends Pick<T, K> ? K : never;
-}[keyof T];
-
-/**
- * Tests for the key alone. Comparing `Rec<Tree>` against `Rec<unknown>` reads the type argument,
- * and that is the resolution `Rec` exists to defer.
- */
-// Not `keyof T`, which stays unresolved for `` `x${string}` & {} ``.
-export type IsRec<T> = [T] extends [HasRecKey]
-  ? [T] extends [never]
-    ? false
-    : // `any` is not a `Rec`.
-      unknown extends T
-      ? false
-      : true
-  : false;
-
-// Named, because an inline mapped type is instantiated for each `T`.
-type HasRecKey = { readonly [K in keyof Rec<unknown>]: unknown };
-
-// The messages that several checks give.
-type RootNull = "a top-level payload cannot include null; null cannot carry a Val brand";
-
-type Intersected = "a primitive cannot be intersected with an object type; write the plain type";
-
-type Unfillable = "no value fits a Val holding an object intersected with a primitive";
-
-type SharedField = "only null and undefined can share a field with a Val; declare an Enum";
-
-export type MisplacedTag = "write `Tag` in an enum's third type argument";
-
-type Collision = "a union cannot hold objects `equals` cannot tell apart; declare an Enum of them";
-
-// Resolves an allowed payload to `T` itself, which `Payload` relies on. `Owner` is what the payload
-// is declared for, read at the root alone.
-export type Validate<T, Root extends boolean = true, Owner extends "Val" | "Payload" = "Val"> =
-  // Arrays and objects are read before the table, because each index into it adds instantiation
-  // depth. With the two in the table, a chain of eight Vals, each holding the next in an array of
-  // objects and declared before it, gives TS2589. With objects before arrays, a call to `patch` or
-  // `match` gives TS2589 too.
-  [kindOf<T>] extends ["array"]
-    ? ValidateArray<T>
-    : [kindOf<T>] extends ["object"]
-      ? ValidateObject<T, Root>
-      : IsUnion<kindOf<T>> extends true
-        ? ValidateMixed<T, Root>
-        : ByKind<T, Root, Owner>[kindOf<T>];
-
-// One verdict per kind, for a `T` whose members are all of that kind.
-type ByKind<T, Root extends boolean, Owner extends "Val" | "Payload"> = {
-  // Below the root, this is a field. `any` satisfies every type but `never`, so the verdict rejects
-  // it without a message. The declaration names the field, through `AnyKeys`.
-  any: Root extends true ? Invalid<"a payload cannot be `any`; write its type"> : never;
-  never: T;
-  unknown: Invalid<"`unknown` is not a plain value; write the type">;
-  rec: OneType<T, Alone<T, keyof Rec<unknown>, "`Rec`">>;
-  // A record's payload does not list its keys.
-  val: OneType<T, [Declared<T>] extends [Collection] ? T : Alone<T, keyof Declared<T>, "Val">>;
-  // Only `Val.Record` declares the payload of a record, at its root.
-  // Each entry passes the seal as a typed `[key, value]`, so no value hides in it.
-  collection: T extends RecordOf<string, infer E>
-    ? [RecordValue<E>] extends [Invalid<string>]
-      ? RecordValue<E>
-      : T
-    : T;
-  // A field typed `Impl` holds any Val implementing the trait, so `equals` cannot tell which
-  // Val it holds.
-  impl: Root extends true
-    ? Invalid<"a payload cannot be an `Impl`; write its fields, and declare the trait instead">
-    : Invalid<"a field cannot hold an `Impl`; declare an Enum of the types it may hold">;
-  trait: Root extends true
-    ? Invalid<`a payload cannot declare a trait${Owner extends "Val" ? "; pass it as Val's third type argument" : ""}`>
-    : Invalid<"a field cannot hold a trait; declare an Enum of the types it may hold">;
-  invalid: [T] extends [Invalid<infer M>] ? Refused<M> : never;
-  refused: [T] extends [Refused<infer M>] ? Invalid<M> : never;
-  primitive: [Root, null] extends [true, T] ? Invalid<RootNull> : T;
-  tagged: Invalid<Intersected>;
-  // Never read, because `Validate` checks these two kinds before the table.
-  array: never;
-  object: never;
-  tag: Invalid<MisplacedTag>;
-  function: Invalid<"functions are not allowed">;
-  other: Invalid<"not a plain value">;
-};
-
-// Vals of different types with the same fields hold the same payload, so `equals` and a JSON
-// round trip cannot distinguish them. A Val with a boolean payload is a union of two types with
-// one brand, and an enum a union of variants with one name, so the check compares brands, or enum
-// names. `IsRec` reads a `Rec` by its keys, so the check compares the `Rec`s themselves.
-type OneType<T, Then> =
-  IsUnion<Kinds<T>> extends true
-    ? Invalid<SharedField>
-    : [T] extends [Primitive]
-      ? // A Val holding a primitive extends `Primitive` too, and a value fits it.
-        [Declared<T>] extends [Primitive]
-        ? [Tagged<T>] extends [never]
-          ? T
-          : Invalid<Intersected>
-        : Invalid<Unfillable>
-      : Then;
-
-// `PayloadOf` reads a Val by its payload, and drops a key the object type adds. A function type
-// adds no key, so it is checked separately.
-type Alone<T, Keys, Name extends string> = [
-  Exclude<keyof T, Keys>,
-  [T] extends [AnyFn] ? T : never,
-] extends [never, never]
-  ? T
-  : Invalid<`a ${Name} cannot be intersected with an object type; write the ${Name} alone`>;
-
-// What tells the types in a union apart: an enum's name, a Val's brand, or a `Rec` itself.
-type Kinds<T> = T extends AnyEnum
-  ? EnumName<NameOf<T>>
-  : T extends Phantom<infer B, unknown>
-    ? ValBrand<B>
-    : T;
-
-// Labelled by kind, since a Val may take an enum's name as its brand.
-type EnumName<K> = { readonly enum: K };
-type ValBrand<B> = { readonly val: B };
-
-// A union of several kinds. `string & {}` extends `object` too, so a union with a primitive in it
-// does not go to `Clash`.
-type ValidateMixed<T, Root extends boolean> = [Root, null] extends [true, T]
-  ? Invalid<RootNull>
-  : // A Val implementing a trait extends its `Impl`, so the two together are reported as the `Impl`.
-    [T] extends [AnyImpl]
-    ? ByKind<T, Root, "Val">["impl"]
-    : // A union of a plain array and an array intersected with a trait passes, by
-      // design (notes §9).
-      [T] extends [ReadonlyArray<unknown>]
-      ? ValidateArray<T>
-      : [T, Extract<kindOf<T>, "primitive" | "tagged">] extends [object, never]
-        ? Clash<T>
-        : [Tagged<T>] extends [never]
-          ? Beside<T, Root>
-          : Invalid<Intersected>;
-
-// Arrays are replaced whole, so a union of them passes unless their elements together break
-// a rule about Vals, or one is `any`.
-type ValidateArray<T> = [
-  // Read from the whole union, because `any[]` satisfies the verdict of a `string[]` beside it.
-  0 extends 1 & T[number & keyof T]
-    ? Invalid<"an element is `any`; write its type">
-    : IsUnion<T> extends true
-      ? [Extract<T, AnyVal>] extends [never]
-        ? Extract<Validate<T[number & keyof T], false>, Invalid<SharedField> | Invalid<Collision>>
-        : Invalid<SharedField>
-      : never,
-] extends [infer M]
-  ? [M] extends [never]
-    ? number extends T["length" & keyof T]
-      ? { [I in keyof T]: Validate<T[I], false> }
-      : {
-          // `Required<T>` tells an optional element from one typed `undefined`, since only the
-          // optional one loses its `undefined`. JSON writes `undefined` in an array as `null`.
-          [I in keyof T]: undefined extends Required<T>[I]
-            ? Invalid<"a tuple element cannot be undefined; use null">
-            : undefined extends T[I]
-              ? Invalid<"a tuple element cannot be optional; declare a union of tuples">
-              : Validate<T[I], false>;
-        }
-    : M
-  : never;
-
-type ValidateObject<T, Root extends boolean> =
-  IsUnion<T> extends true
-    ? Clash<T>
-    : // `keyof` a string index signature is `string | number`.
-      [Exclude<keyof T, string | (string extends keyof T ? number : never)>] extends [never]
-      ? Root extends true
-        ? ValidateFields<T>
-        : Fitting<T, ValidateFields<T>>
-      : // A `Date` or a `Map` has symbol keys too, and its methods say more about it.
-        [MethodKeys<T>] extends [never]
-        ? Invalid<"keys must be strings; a number or symbol key does not survive a JSON round trip">
-        : Invalid<"not a plain value">;
-
-/**
- * The members of `T` that intersect a primitive with an object type, such as `string & { format?:
- * "uuid" }`.
- */
-export type Tagged<T> = T extends object ? TaggedObject<T> : never;
-
-// A separate alias, because in the branch of `T extends object`, a check of `T` against a primitive
-// reads `string & object`, which is `never`.
-type TaggedObject<T> = T extends Primitive
-  ? // A function type adds no key for `Tag` to find.
-    // oxlint-disable-next-line no-unsafe-function-type
-    T extends Function
-    ? T
-    : Tag<T>
-  : never;
-
-// The object part is the tag where it holds a key neither the primitive nor `Object` has, or
-// narrows one the primitive has, as `string & { length: 5 }` does. `string & {}` does neither, so it
-// reads as `string`. For a literal or a template literal type, TypeScript infers the object part as
-// the whole type, so the members of `T` are compared with the primitive's too.
-type Tag<T> = T extends Plain<T> & (infer X)
-  ? // The members every object has, such as `constructor`, are not a tag.
-    // oxlint-disable-next-line no-wrapper-object-types
-    [Exclude<keyof X, keyof Plain<T> | keyof Object>] extends [never]
-    ? [{ [K in keyof Plain<T>]: Plain<T>[K] }] extends [{ [K in keyof Plain<T>]: T[K] }]
-      ? [X] extends [Primitive]
-        ? never
-        : // The brand of a Val holding a primitive is an object part the primitive does not fit.
-          T extends AnyVal
-          ? never
-          : // An overloaded member, such as `toLocaleString`, fits a narrower one in the comparison
-            // above.
-            [Plain<T>] extends [X]
-            ? never
-            : T
-      : T
-    : T
-  : never;
-
-type Plain<T> = T extends string
-  ? string
-  : T extends number
-    ? number
-    : T extends bigint
-      ? bigint
-      : T extends boolean
-        ? boolean
-        : T;
-
-/**
- * Checks a field that holds `null` or a primitive beside one other kind, which `patch` replaces
- * whole. The root rejects it.
- */
-// A Val stands beside `null` alone: JSON cannot tell it from a value its payload could be.
-type Beside<
-  T,
-  Root,
-  P = Extract<Exclude<T, AnyVal>, Primitive>,
-  O = Exclude<T, AnyVal | P | undefined> | Extract<T, AnyVal>,
-> = [Root, P, O] extends
-  | [true, unknown, unknown]
-  | [boolean, never, unknown]
-  | [boolean, unknown, never]
-  ? Invalid<"not a plain value">
-  : [Exclude<P, null>] extends [never]
-    ? P | Validate<O, false>
-    : [Extract<kindOf<O>, "val" | "rec">] extends [never]
-      ? P | Validate<O, false>
-      : Invalid<SharedField>;
-
-/**
- * Each broken constituent's message, else the Enum message where two objects hold a value in
- * common, else the `patch` message.
- */
-type Clash<T, E = T extends unknown ? Validate<T, false> : never> = [
-  Extract<kindOf<T>, "val" | "rec">,
-] extends [never]
-  ? [Extract<E, Invalid<string>>] extends [never]
-    ? true extends Collides<Exclude<T, ReadonlyArray<unknown>>>
-      ? Invalid<Collision>
-      : Invalid<"an object payload cannot be a union; patch sets one field at a time, so it cannot switch variants">
-    : Extract<E, Invalid<string>>
-  : Invalid<SharedField>;
-
-/** `true` where two constituents hold a value in common once each Val is read as its payload. */
-type Collides<N, A = N> = N extends unknown
-  ? Exclude<A, N> extends infer O
-    ? O extends unknown
-      ? Overlaps<Erased<O>, Erased<N>>
-      : never
-    : never
-  : never;
-
-// `true` where the two hold a value in common, which `equals` cannot attribute to either. An enum
-// is read variant by variant. Two arrays hold one unless both are tuples, since an empty array fits
-// both. Two tuples are compared by the union of their elements. Two `Rec`s count as holding one,
-// and a `Rec` beside anything else as holding none, since opening one is circular for a type that
-// references itself.
-type Overlaps<A, B> = A extends unknown ? (B extends unknown ? Meets<A, B> : never) : never;
-
-type Meets<A, B> = [kindOf<A> | kindOf<B>] extends ["rec"]
-  ? true
-  : "rec" extends kindOf<A> | kindOf<B>
-    ? never
-    : Opens<A, B>;
-
-type Opens<A, B> = [A, B] extends [Primitive, Primitive]
-  ? [A & B] extends [never]
-    ? never
-    : true
-  : [A, B] extends [infer X extends ReadonlyArray<unknown>, infer Y extends ReadonlyArray<unknown>]
-    ? number extends X["length"] | Y["length"]
-      ? true
-      : Overlaps<X[number], Y[number]>
-    : [A | B] extends [object]
-      ? [Lacks<A, B> | Lacks<B, A> | Apart<A, B>] extends [never]
-        ? true
-        : never
-      : never;
-
-// A key `A` requires and `B` lacks.
-type Lacks<A, B> = Exclude<keyof A, OptionalKeys<A> | keyof B>;
-
-// A key that both contain and at least one requires, where the two value types hold no value in common.
-type Apart<A, B> = {
-  [K in keyof A & keyof B]-?: [K] extends [OptionalKeys<A> & OptionalKeys<B>]
-    ? never
-    : true extends Overlaps<A[K], B[K]>
-      ? never
-      : K;
-}[keyof A & keyof B];
-
-/** Each nested Val read as its payload. */
-type Erased<T> = [T] extends [AnyVal]
-  ? Erased<Declared<T>>
-  : [T] extends [Primitive]
-    ? T
-    : { [K in keyof T]: Erased<T[K]> };
-
-// oxlint-disable-next-line no-unsafe-function-type
-type MethodKeys<T> = { [K in keyof T]-?: T[K] extends Function ? K : never }[keyof T];
-
-/**
- * The keys typed `any`. `ValidateFields` already rejects a listed one, and this lets the message name
- * it. An index signature is rejected only through this.
- */
-export type AnyKeys<T> = {
-  [K in keyof T]-?: 0 extends 1 & T[K] ? K : never;
-}[keyof T];
-
-/**
- * `Then`, or the message naming a field typed `any`. At the root only {@link Allowed} reads it.
- * `Payload` resolves to `Validate`, where reading a field resolves a {@link Rec} to the Val
- * still being declared.
- */
-type Fitting<T, Then> = [AnyKeys<T>] extends [never] ? Then : Invalid<AnyField<T>>;
-
-export type AnyField<T> = `${Code<AnyKeys<T> & string>} is \`any\`; write its type`;
-
-/**
- * The check {@link Validate} applies to each entry of an object. {@link Allowed} uses it, so the
- * type error names the field that breaks a rule.
- */
-type ValidateFields<T> = {
-  // An index signature satisfies `Record<never, never> extends Pick<T, K>`, so `OptionalKeys`
-  // counts it as optional, and it is checked first.
-  // `{}` fits a record only when its key is not a literal: `string`, a pattern or a branded string.
-  // Such a record claims a value under keys it never lists, and a variable whose type lists fewer
-  // can hold anything there.
-  // An array's elements map under `number`.
-  // `-?` keeps an optional key's `Invalid` required: without `exactOptionalPropertyTypes`, an
-  // optional `Invalid` takes `undefined`, and `{ a?: undefined }` would fit it.
-  [K in keyof T]-?: K extends number
-    ? Validate<T[K], false>
-    : // `never` rather than `unknown`: `{}` has a `toString`, which a field may be named too.
-      Record<never, never> extends Record<K, never>
-      ? Invalid<"a record keyed by any string can hide entries; declare a `Val.Record`">
-      : // A variable typed without the key can hide any value there, so every key is required.
-        K extends OptionalKeys<T>
-        ? Invalid<"a key cannot be optional; write `k: T | undefined`">
-        : unknown extends T[K]
-          ? Validate<T[K], false>
-          : Validate<Exclude<T[K], undefined>, false> | Extract<T[K], undefined>;
-};
-
-/**
- * What `Val` and `Payload` constrain the payload with. A constraint that is
- * `Validate<T>` itself is circular (TS2313). One that reads its result in a conditional is not.
- */
-export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [infer X]
-  ? [X] extends [AnyVal]
-    ? // Passed whole to `Val`, a Val's brand collides with the outer one, so the outer Val resolves
-      // to `never`.
-      Invalid<`a Val cannot be used as ${Owner extends "Val" ? "another Val's" : "a Payload's"} type. Define common shape using \`Payload<T>\`, and use it in Val's declaration.`>
-    : IsRec<X> extends true
-      ? Invalid<"a payload cannot be a `Rec`; write its fields, and use `Rec` in one of them">
-      : [Validate<X, true, Owner>] extends [Invalid<infer M>]
-        ? Invalid<M>
-        : // A `Payload` rejected at its top level resolves to an `Invalid`, which an `Invalid`
-          // constraint accepts.
-          [Validate<X, true, Owner>] extends [Refused<infer M>]
-          ? Refused<M>
-          : // `IsRecord` is false for an index signature, whose `any` only `Fitting` reports.
-            true extends IsRecord<X> | (string extends keyof X ? true : false)
-            ? Fitting<X, ValidateFields<X>>
-            : // Mapping over `string & {}` checks the methods of `string` as fields.
-              [X] extends [Primitive]
-              ? unknown
-              : ValidateFields<X>
-  : never;
-
-/**
- * A `Rec` opens to the Val it references. `Arg` marks an argument position, where an empty
- * object is narrowed to {@link EmptyField}.
- */
-// Not `Rec<infer V>`, which checks `V` against the constraint of `Rec`, and resolves the type still
-// being declared.
-export type DeepReadonly<T, Arg extends Position = false> =
-  IsRec<T> extends true
-    ? T extends { readonly [RecKey]: infer V }
-      ? V
-      : T
-    : DeepReadonlyValue<T, Arg>;
-
-/** Not an argument, the payload an argument takes, or a part of that payload. */
-type Position = boolean | "field";
-
-/** The value of a `ValRecord`, or the payload its seal takes: an object keyed by its keys. */
-type Collected<T, Inner extends Position> =
-  T extends RecordOf<infer K, infer V>
-    ? Inner extends false
-      ? { readonly [P in K]?: DeepReadonly<V, Inner> }
-      : // `?` would add `undefined` to the value.
-        { readonly [P in K]: DeepReadonly<V, Inner> }
-    : never;
-
-/** A key Val as the string it holds. */
-type OpenedKey<K> = K extends AnyVal ? Declared<K> & string : K;
-
-// Distributes, because one literal is enough to reject the key. A mapped type drops a literal
-// intersected with a brand, and `Record<string, 2>` fits only the empty object type left.
-type Patterns<K> = K extends string
-  ? Record<string, 2> extends Record<K, 1>
-    ? false
-    : Pattern<K>
-  : never;
-
-/** Whether no member of `K` is a literal, so that `{}` fits a `Record` keyed by it. */
-type Pattern<K extends string> = {} extends Record<K, 1> ? true : false;
-
-/** What a `ValRecord`'s `fromEntries` takes, and its `create` function returns: entries. */
-type Gathered<T> =
-  T extends RecordOf<infer K, infer V> ? Iterable<readonly [K, DeepReadonly<V, "field">]> : never;
-
-/** Recursion stops at a nested Val, because it is already deep-readonly. */
-type DeepReadonlyValue<
-  T,
-  Arg extends Position,
-  Split = true,
-  Inner extends Position = Arg extends false ? false : "field",
-> = [T] extends [AnyVal]
-  ? T
-  : [Extract<T, Primitive>] extends [never]
-    ? // The numeric key, not `[T] extends [ReadonlyArray<unknown>]`: that reads a property named
-      // after an array member, `entries` or `values`, and a `Rec` in one would resolve the type
-      // still being declared. Only an array has a numeric key.
-      number extends keyof T
-      ? number extends T["length" & keyof T]
-        ? ReadonlyArray<DeepReadonly<T[number], Inner>>
-        : { readonly [I in keyof T]: DeepReadonly<T[I], Inner> }
-      : [T] extends [Collection]
-        ? Collected<T, Inner>
-        : [T] extends [object]
-          ? [keyof T] extends [never]
-            ? Arg extends true
-              ? EmptyField | AnyVal
-              : Arg extends "field"
-                ? EmptyField
-                : Record<never, never>
-            : {
-                // A union stops the walk one level short, so a `Rec` beside `undefined` would never
-                // open. `undefined` is split off first.
-                readonly [K in keyof T]:
-                  | DeepReadonly<Exclude<T[K], undefined>, Inner>
-                  | Extract<T[K], undefined>;
-              } & (Arg extends "field" ? NotVal : unknown)
-          : T
-    : [T] extends [Primitive]
-      ? T
-      : Mixed<T, Arg, Split>;
-
-/**
- * `null` or a primitive beside one other kind, which only a field can hold. The rest is not split
- * again, because comparing it over a type parameter never ends (TS2321).
- */
-type Mixed<T, Arg extends Position, Split> = Split extends true ? MixedSplit<T, Arg> : T;
-
-type MixedSplit<T, Arg extends Position> =
-  | Extract<T, Primitive>
-  | (IsRec<Exclude<T, Primitive>> extends true
-      ? Exclude<T, Primitive> extends { readonly [RecKey]: infer V }
-        ? V
-        : never
-      : DeepReadonlyValue<Exclude<T, Primitive>, Arg, false>);
-
-/**
- * An empty object as an argument. `{}` takes every value but `null` and `undefined`. This rejects
- * a primitive, an array, a function, a promise and every class instance, which has no implicit
- * index signature. At the root an existing value is a class instance too, so the root also takes
- * any Val.
- */
-export type EmptyField = { readonly [key: string]: never };
-
-/**
- * Rejects a Val where a payload declares a plain object below the root. A Val declares the brand
- * key private, so it does not fit this public one.
- */
-export type NotVal = { readonly [PhantomBrand]?: never };
-
-/** The payload, or the annotated version of it when it breaks the allowed-type rules. */
-export type Checked<T> = [T] extends [Validate<T>] ? T : Validate<T>;
-
-/**
- * `true` for a payload the rules allow that holds what the declared traits require, and the reason
- * otherwise. Every gate takes an `AnyVal`, which carries `Verdict<true>`, so a broken
- * declaration fails where the type is used.
- *
- * The check lives in a private field's type. That position is not read while a type alias
- * resolves, which is what lets a payload reference the Val it belongs to: comparing the payload
- * against its validated form reads its properties, and that is the circularity `Rec` cannot
- * break on its own.
- *
- * `T extends Validate<T>` is the natural spelling. On a type alias that is TS2313 "circular
- * constraint", hence the conditional.
- */
-// `any` satisfies every constraint and every branch below, so it is read first.
-type Verdicted<T, Tr extends AnyTrait> = 0 extends 1 & T
-  ? Invalid<"a payload cannot be `any`; write its type">
-  : Checks<T, Tr>;
-
-type Checks<T, Tr extends AnyTrait> = [T] extends [Validate<T>]
-  ? Fits<T, Tr> extends true
-    ? true
-    : Invalid<Extract<Fits<T, Tr>, string>>
-  : Validate<T>;
-
-/** The declared payload, with the fields the traits require when it is a record. */
-type Holding<T, Tr extends AnyTrait> = [Tr] extends [never]
-  ? T
-  : IsRecord<T> extends true
-    ? // A payload that redeclares a trait's field is rejected. Here the payload's declaration of the field replaces the trait's, because the two would resolve each other where both hold a `Rec`.
-      [keyof T & keyof FieldsOf<Tr>] extends [never]
-      ? T & FieldsOf<Tr>
-      : T & Omit<FieldsOf<Tr>, keyof T>
-    : T;
-
-/** Reads the keys alone: a field may reference the Val being declared, see {@link Rec}. */
-type IsRecord<T> = [T] extends [Primitive] ? false : number extends keyof T ? false : true;
-
-/**
- * Whether the declared payload agrees with its traits, or the sentence saying why not.
- *
- * A union of traits is caught here, before its shape is read.
- */
-export type Fits<T, Tr extends AnyTrait> = [Tr] extends [never]
-  ? true
-  : [Tr] extends [UnionToIntersection<Tr>]
-    ? [Overlap<BrandsOf<Tr>>] extends [never]
-      ? Agrees<T, Tr>
-      : `two traits declare a member named ${Code<Overlap<BrandsOf<Tr>> & string>}`
-    : "declare several traits with `&`, not `|`";
-
-// As a constraint, so the type argument reports it. Read through `infer`, as a name's constraint is:
-// passing `Tr` itself to a conditional in its own constraint is circular (TS2313).
-type DeclarableTraits<Tr, T> = [Tr] extends [infer R extends AnyTrait]
-  ? Fits<T, R> extends true
-    ? unknown
-    : Invalid<Extract<Fits<T, R>, string>>
-  : unknown;
-
-/** Whether the payload holds what the traits' shape requires. */
-type Agrees<T, Tr extends AnyTrait> =
-  IsRecord<T> extends false
-    ? DeepReadonly<Checked<T>> extends ShapeOf<Tr>
-      ? true
-      : "the payload does not hold what the trait requires"
-    : // A shape that is a primitive, even in part, has no field for a record to disagree with.
-      [ShapeOf<Tr>] extends [Primitive]
-      ? "the payload does not hold what the trait requires"
-      : Redeclared<T, Tr>;
-
-/** A member name two of the traits declare. A Val registers each name once. */
-type Overlap<B> = {
-  [N in keyof B]: keyof B[N] & { [O in Exclude<keyof B, N>]: keyof B[O] }[Exclude<keyof B, N>];
-}[keyof B];
-
-// Reads the keys alone, because reading a field that holds a `Rec` would resolve the Val being declared.
-type Redeclared<T, Tr extends AnyTrait> = [keyof T & keyof FieldsOf<Tr>] extends [never]
-  ? true
-  : `a payload cannot redeclare the trait's field ${Code<(keyof T & keyof FieldsOf<Tr>) & string>}; the trait already adds it`;
-
-// Spelled without an escaped backtick, which the declaration bundler drops the whole file over.
-// oxlint-disable-next-line typescript/no-unnecessary-template-expression -- see above
-export type Code<S extends string> = `${"`"}${S}${"`"}`;
-
-// Distributes over the union to collect one parameter position per member, which infers as their
-// intersection. A single trait is its own intersection, and so is `never`.
-export type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (
-  k: infer I,
-) => void
-  ? I
-  : never;
-
-/**
- * The payload, or an empty object where the brand has nothing to attach to. `null & Phantom` is
- * `never`, and `never` satisfies every gate, so a payload the rules reject here would pass as a
- * value. `any` would swallow the brand the same way. The rule that rejected it is in the verdict
- * either way.
- */
-type Grounded<T> = 0 extends 1 & T
-  ? Record<never, never>
-  : [T] extends [never]
-    ? Record<never, never>
-    : [T] extends [{}]
-      ? T
-      : Record<never, never>;
-
 /**
  * A branded value type. A declared trait adds the fields it requires to the payload.
  *
@@ -887,7 +197,7 @@ export { Val };
 export type BrandOf<V extends AnyVal> = V extends Phantom<infer K, unknown> ? K : never;
 
 /** The payload as the declaration wrote it, {@link Rec} markers included. */
-type Declared<V> = V extends Phantom<string, infer T> ? T : never;
+export type Declared<V> = V extends Phantom<string, infer T> ? T : never;
 
 /**
  * The Val's payload type, with the brand removed at every depth: a nested Val, and the one a
@@ -910,35 +220,6 @@ export type PayloadOf<V extends AnyVal> = Opened<Declared<V>>;
  */
 export type Payload<T extends Allowed<T, "Payload">> = Validate<T, true, "Payload">;
 
-// Every nested Val and {@link Rec} opened to its payload, and nothing else changed: the `readonly`
-// the declaration wrote stays, and so does the mutability `Val.unwrap` hands back. The marker
-// is the declaration's, so no type derived from the payload may carry it.
-//
-// A homomorphic mapped type covers a tuple, and keeps its length, its positions and its mutability.
-type Opened<T> = T extends unknown
-  ? kindOf<T> extends "val"
-    ? Opened<Declared<T>>
-    : kindOf<T> extends "rec"
-      ? T extends Rec<infer V>
-        ? Opened<Declared<V>>
-        : T
-      : kindOf<T> extends "collection"
-        ? T extends RecordOf<infer K, infer V>
-          ? { [P in OpenedKey<K>]?: Opened<V> }
-          : never
-        : kindOf<T> extends "array"
-          ? // Rebuilds an array with `Array`, whose type argument is deferred. A mapped type over the array would resolve a `Rec` of the Val being opened.
-            // A tuple with a rest element has a `number` length too, but only an array satisfies `E[] extends T`.
-            (T extends readonly (infer E)[] ? (E[] extends T ? true : false) : false) extends true
-            ? "push" extends keyof T
-              ? Opened<T[number & keyof T]>[]
-              : readonly Opened<T[number & keyof T]>[]
-            : { [I in keyof T]: Opened<T[I]> }
-          : kindOf<T> extends "object"
-            ? { [K in keyof T]: Opened<Exclude<T[K], undefined>> | Extract<T[K], undefined> }
-            : T
-  : never;
-
 /**
  * The payload as constructors, `Val.of` and a custom seal accept it.
  *
@@ -948,11 +229,6 @@ type Opened<T> = T extends unknown
  */
 export type SeedOf<V extends AnyVal> = DeepReadonly<Declared<V>, true>;
 
-type Equal<X, Y> =
-  (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
-
-type ReadonlyKey<T, K extends keyof T> = Equal<Pick<T, K>, Readonly<Pick<T, K>>>;
-
 /**
  * The default seal without the copy. Like a cast, it is the caller's word that nothing else holds
  * the payload, so it takes a mutable one too: a value from a library need not be cast to readonly
@@ -960,120 +236,6 @@ type ReadonlyKey<T, K extends keyof T> = Equal<Pick<T, K>, Readonly<Pick<T, K>>>
  */
 // Exported, as `Sync` and `Drafts` are, so a user's `.d.ts` references it through `valof/internal/val`.
 export type Nocopy<V extends AnyVal, R = V> = (value: SeedOf<V>) => R;
-
-/**
- * The recipe `patch` takes: a function that assigns to a {@link Draft} of the payload.
- *
- * `(d) => { d.name = "b"; d.street.no = 2; }` sets two fields and leaves the rest. Only an
- * assignment changes the value, and each one is checked against its field's type.
- *
- * Internal: a recipe goes inline in the `patch` call, where its type is inferred.
- */
-export type Patch<T> = [T] extends [AnyVal]
-  ? [T] extends [never]
-    ? never
-    : 0 extends 1 & T
-      ? Recipe<T>
-      : Invalid<"`Patch` takes a payload; write `Patch<SeedOf<V>>`">
-  : Recipe<T>;
-
-// `never` for an array or a primitive, which `patch` leaves out.
-type Recipe<T> = T extends object
-  ? T extends ReadonlyArray<unknown> | AnyVal
-    ? never
-    : (draft: Draft<T>) => void
-  : never;
-
-/**
- * The payload a {@link Patch} recipe assigns to. A plain object field is a draft too. A Val and an
- * array are read-only: assign a new one, built by its own constructor or `patch`.
- *
- * The draft stands for the value only while the recipe runs. Inside it, a draft is not the node
- * it stands for, so `d.street === value.street` is false.
- */
-export type Draft<T> = { -readonly [K in keyof T]: Drafted<T[K]> };
-
-// The draft `D` with the keys `X` read-only, for `Unpatchable`. They come from the payload `T`,
-// because an object in the draft is writable.
-type Held<D, T, X extends keyof T> = [X] extends [never]
-  ? D
-  : { [K in Exclude<keyof D, X>]: D[K] } & { readonly [K in X]: T[K] };
-
-/** The draft without the keys `X`, as a plugin's state holds it, or `undefined` as it is. */
-export type Without<D, X> = [X] extends [never]
-  ? D
-  : [D] extends [undefined]
-    ? D
-    : Omit<D, X & string>;
-
-// `string & {}` extends `object`, so a primitive is tested first.
-type Drafted<T> = T extends AnyVal | Primitive | ReadonlyArray<unknown>
-  ? T
-  : T extends object
-    ? Draft<T>
-    : T;
-
-/**
- * `patch`, data-first and data-last. The recipe is a type parameter so its return type can be
- * read: an async recipe would write to its draft after `patch` returned.
- */
-// The `infer` reads `Patch<T>`, without `X`. A conditional with an `infer` that depends on a step's
-// type parameter, as `X` does under `option`, compares different from its own declaration.
-export type PatchFn<V, R, T, X extends keyof T> =
-  Patch<T> extends (draft: infer D) => void ? PatchBy<V, R, Held<D, T, X>> : never;
-
-type PatchBy<V, R, D> = {
-  <F extends (draft: D) => void>(recipe: F & Sync<F> & Drafts<F, D>): (self: V) => R;
-  <F extends (draft: D) => void>(value: V, recipe: F & Sync<F> & Drafts<F, D>): R;
-};
-
-// `never` is a recipe that only throws, and `any` fits `void` too.
-export type Sync<F> = F extends (...args: never[]) => infer T
-  ? [T] extends [void]
-    ? unknown
-    : [T] extends [PromiseLike<unknown>]
-      ? Invalid<"a recipe runs synchronously: await before `patch`, not inside the recipe">
-      : Invalid<"a recipe assigns to its draft and returns nothing">
-  : unknown;
-
-// A parameter typed with a key the draft lacks, or with a key made writable or optional, would let
-// the recipe write keys the draft does not allow: the tag, an `Unpatchable` key, a nested Val. Each
-// member of a union is checked. One holding at least one of the draft's keys, each as the draft has
-// it or read-only, fits.
-export type Drafts<F, D> = F extends (...args: infer A) => unknown
-  ? A extends [infer P, ...unknown[]]
-    ? true extends Mismatch<P, D>
-      ? Invalid<"a recipe's parameter is the draft; leave its type to inference">
-      : unknown
-    : unknown
-  : unknown;
-
-// Distributes over a union, so each member is compared on its own.
-// A key the parameter keeps read-only is compared as read-only, since the recipe then writes less.
-// A parameter with no key of the draft reaches no field, so it is rejected. An empty payload's
-// draft has an index signature and no field to write, so it takes any parameter.
-type Mismatch<P, D> = string extends keyof D
-  ? never
-  : P extends unknown
-    ? [keyof P & keyof D] extends [never]
-      ? true
-      : Same<Homomorphic<P>, Pick<D, keyof P & keyof D>> extends true
-        ? never
-        : Same<Homomorphic<P>, Homomorphic<AsRead<Pick<D, keyof P & keyof D>, P>>> extends true
-          ? never
-          : true
-    : never;
-
-type AsRead<D, P> = {
-  [K in keyof D as K extends ReadOnly<P> ? never : K]: D[K];
-} & { readonly [K in keyof D as K extends ReadOnly<P> ? K : never]: D[K] };
-
-type ReadOnly<P> = { [K in keyof P]: ReadonlyKey<P, K> extends true ? K : never }[keyof P];
-
-export type Homomorphic<P> = { [K in keyof P]: P[K] };
-
-export type Same<A, B> =
-  (<Y>() => Y extends A ? 1 : 2) extends <Y>() => Y extends B ? 1 : 2 ? true : false;
 
 export type AnyFn = (...args: never[]) => unknown;
 
@@ -1121,7 +283,7 @@ export type CompanionMembers<V> = Rejected &
   };
 
 /** The names a {@link ValRecord}'s companion carries, which its steps may not register. */
-type RecordNames<V> =
+export type RecordNames<V> =
   Declared<V> extends Collection
     ? "set" | "delete" | "has" | "keys" | "values" | "entries" | "fromEntries"
     : never;
@@ -1138,44 +300,6 @@ export type RecordMembers<V> = Partial<Record<RecordNames<V>, never>>;
  */
 type Constructed<V extends AnyVal, F> = F extends (...args: never[]) => infer R ? R : V;
 
-type SealImpl<V extends AnyVal> = (value: SeedOf<V>, sealed: () => V) => unknown;
-
-/**
- * The seal must take the payload and return synchronously. {@link OfPayload} rejects a parameter
- * wider than the payload.
- *
- * Resolves to `unknown` where the seal passes, because `implSeal` intersects this with the seal's
- * own type.
- */
-type CheckedSeal<V extends AnyVal, A extends readonly unknown[], R> =
-  ((...args: A) => R) extends SealImpl<V>
-    ? Synchronous<R, OfPayload<A, SeedOf<V>>>
-    : // Not `SealImpl<V>`. An overload with one fitting signature is assignable to it, and so is
-      // a seal whose second parameter has only optional keys.
-      (
-        value: SeedOf<V>,
-        sealed: () => V,
-      ) => Invalid<"a seal is one function taking the read-only payload, and the default seal alone after it">;
-
-/**
- * `unknown`, or the message for a seal whose first parameter is not the read-only payload `S`. A
- * wider parameter could read a key the payload lacks, and a variable that fits the payload can hide
- * any value there. Through a writable one, the seal could change the caller's object.
- */
-export type OfPayload<A extends readonly unknown[], S> = [A] extends [readonly []]
-  ? unknown
-  : [A[0], mismatched<A[0], S>] extends [S, never]
-    ? unknown
-    : Invalid<"a seal's parameter is the read-only payload; remove its annotation, or write `SeedOf<V>`">;
-
-export type Synchronous<R, Checked> =
-  // `any` is exempt. It matches a promise as it matches everything, so it shows nothing.
-  0 extends 1 & R
-    ? Checked
-    : [Extract<R, PromiseLike<unknown>>] extends [never]
-      ? Checked
-      : Invalid<"a seal is synchronous; await before sealing">;
-
 /**
  * What `create` returns: the payload, or the entries of a {@link ValRecord}, since a plain object
  * could hide entries.
@@ -1183,48 +307,6 @@ export type Synchronous<R, Checked> =
 type SourceOf<V extends AnyVal> = [Declared<V>] extends [Collection]
   ? Gathered<Declared<V>>
   : SeedOf<V>;
-
-// Checks the return of a generic function with each type parameter as its constraint.
-// `G extends (...args: never[]) => S` alone misses a wrong return, because TypeScript infers each
-// type parameter as `never` from the `never[]` parameters, and a return such as
-// `F & { id: string }` becomes `never`, which fits any payload. Without the conditional type,
-// TypeScript infers `never[]` as the parameters of a function such as `(id = "1") => …`.
-export type CheckedCreate<S, G extends AnyFn> = G extends unknown
-  ? G & ((...args: Parameters<G>) => S) & CheckedOverload<S, G>
-  : never;
-
-// Checks the return of the last overload, whose parameters `create` takes. TypeScript replaces type
-// parameters with `any` when it compares an overloaded function, so an overload such as
-// `<T>(x: T): T` fits any payload. The check is skipped where the last two signatures are the same,
-// with each type parameter read as its constraint. That covers a function with one signature, which
-// matches both patterns, and on which the check would stay deferred inside a generic function.
-type CheckedOverload<S, G> = G extends {
-  (...args: infer A): infer R;
-  (...args: infer B): infer Q;
-}
-  ? [A, B, R, Q] extends [B, A, Q, R]
-    ? unknown
-    : CheckedReturn<S, Q>
-  : unknown;
-
-/** `unknown` where `create` returns the payload `S`, for {@link CheckedCreate}'s intersection. */
-export type CheckedReturn<S, R> = [R] extends [S]
-  ? unknown
-  : Invalid<"`create` must return the payload">;
-
-/** Marks a `create` registered by `.implCreate.noseal`. */
-export type Unsealed = { readonly [NoSeal]: true };
-
-/**
- * No arguments, so no input reaches the payload unsealed. A wrong payload is checked against
- * `() => S`, so the error points at the returned value. `G` stays bare, because an intersection
- * stops TypeScript inferring it.
- */
-export type Argumentless<S, G extends AnyFn> = [Parameters<G>] extends [[]]
-  ? [ReturnType<G>] extends [S]
-    ? G
-    : () => S
-  : Invalid<"`.implCreate.noseal` takes a function with no arguments">;
 
 /** The public face of `create`: its own arguments, and whatever the seal returns. */
 type Creating<V extends AnyVal, N, F> = [N] extends [Unsealed]
@@ -1261,114 +343,8 @@ type SealMethod<V extends AnyVal, F> = {
   };
 };
 
-/** Type-only carrier for {@link Unpatchable}. */
-export declare class UnpatchablePhantom<K extends string> {
-  readonly [UnpatchableKey]: K;
-}
-
-/**
- * Removes `seal`, `create`, `fromRaw`, or a member registered with `.impl` or `.implAssoc`, from the
- * companion. A union removes several. A step's function still receives them. `.build()` rejects a
- * name that no step registered.
- *
- * Where `create` generates what a caller must not pass, such as an id, remove both `seal` and
- * `fromRaw`. Each of them accepts an id the caller chose.
- *
- * ```ts
- * const User = Val.companion<User>()
- *   .option<Private<"seal" | "fromRaw">>()
- *   .use(schema(UserSchema))
- *   .implCreate((name: string) => ({ id: crypto.randomUUID(), name }))
- *   .build();
- * ```
- */
-export declare class Private<K extends string> {
-  readonly [PrivateNames]: K;
-}
-
-export type Shown<A, H> = [H] extends [never] ? A : Omit<A, H & string>;
-
-/** The names that an option, or each option in a union, hides. */
-export type HiddenBy<X> = X extends Private<string> ? X[typeof PrivateNames] : never;
-
-/**
- * Takes keys out of `patch`: the companion's, and the one a step's function receives.
- *
- * For what a `create` generates and nothing afterwards may change: an id, a `createdAt`, a version
- * counter.
- *
- * ```ts
- * const User = Val.companion<User>().option<Unpatchable<"id" | "createdAt">>().build();
- * ```
- */
-// `any` satisfies every constraint, so the type itself reports it. It reads the key through
-// `infer`, because against the constraint, `1 & K` resolves to `never` before `K` is known.
-export type Unpatchable<K extends string> = [K] extends [infer X]
-  ? 0 extends 1 & X
-    ? Invalid<"`Unpatchable` takes key names, not `any`">
-    : UnpatchablePhantom<K>
-  : never;
-
-// What `option` takes. A record has no `patch` to restrict. `Private` takes any name here:
-// `Hideable` rejects one that no step can register, and `Unregistered` one that no step did.
-// The phantom rather than `Unpatchable`, which is an `Invalid` for a payload with no key.
-type CompanionOption<V extends AnyVal> =
-  | Private<string>
-  | ([Declared<V>] extends [Collection] ? never : UnpatchablePhantom<keyof SeedOf<V> & string>);
-
 // `"create"` where `implCreate` registered one. A Val has no default `create`, as a variant has.
 type Created<N> = [N] extends [undefined] ? never : "create";
-
-// The names `Private` cannot hide. A trait's member is one, because `dyn` calls it.
-type Unhideable<V extends AnyVal> =
-  | Unhidden
-  | Promised<V>
-  | ([Declared<V>] extends [Collection] ? "seal" | RecordNames<V> : never);
-
-// `option`'s parameters: none, or the reason the type argument is rejected. A missing argument is
-// `never`, and `any` satisfies every constraint. Options joined with `&` would hide only the names
-// they share, or nothing. `Kept` holds the names `Private` cannot hide, and a wide `string`
-// contains them.
-export type NoOption<X, Kept> = [X] extends [never]
-  ? [missing: OneOption]
-  : [Joined<X>] extends [never]
-    ? [HiddenBy<X> & Kept] extends [never]
-      ? []
-      : [kept: Invalid<"`Private` cannot hide a trait's member, or a name the companion keeps">]
-    : [joined: OneOption];
-
-// The keys `Unpatchable` may list on `V`. A record has no `patch` to restrict.
-type PatchableKeys<V extends AnyVal> = [Declared<V>] extends [Collection]
-  ? never
-  : keyof SeedOf<V> & string;
-
-// Why `build` rejects the chain: one message for each hidden name that no step registered. `At` is
-// `"Circle."` for a name that a variant's `option` hides.
-export type Unregistered<Hidden, Names, At extends string = ""> = Hidden extends Names
-  ? never
-  : `no step registers the member "${At}${Hidden & string}" that \`Private\` hides`;
-
-type OneOption =
-  Invalid<'`option` takes one option, as in `.option<Private<"seal">>()`, or several joined with `|`'>;
-
-// The members of the union that are options joined with `&`.
-type Joined<X> =
-  X extends Private<string>
-    ? Same<X, Private<X[typeof PrivateNames]>> extends true
-      ? never
-      : X
-    : X extends UnpatchablePhantom<string>
-      ? Same<X, UnpatchablePhantom<X[typeof UnpatchableKey]>> extends true
-        ? never
-        : X
-      : X;
-
-// The options a builder holds, one entry for each `option` or `use`.
-export type Options = readonly unknown[];
-
-/** The keys that an option, or each option in a union, takes out of `patch`. */
-export type UnpatchableKeys<X> =
-  X extends UnpatchablePhantom<string> ? X[typeof UnpatchableKey] : never;
 
 /**
  * `patch` exists only when there is something to patch: `Patch` is `never` for primitives and
@@ -1448,66 +424,6 @@ type CollectionMethods<V extends AnyVal, F> =
     : Record<never, never>;
 
 /**
- * What `.impl` accepts once a name is taken: anything but a name a trait already uses, its shared
- * members included, or one an earlier step registered. Shadowing a trait's member would make
- * `User.greet(u)` and `Greetable.greet(u)` disagree.
- *
- * The check is placed on the parameter rather than the constraint. In the constraint the inferred
- * `M & T` stops satisfying `CompanionMembers`, and `equals` breaks with it.
- */
-export type Grown<Taken, M> = M & {
-  [K in keyof M]: K extends Taken ? Invalid<"this name is already taken"> : unknown;
-};
-
-// The members `M` that a step registers, and none where the step returned `{}`. TypeScript infers
-// nothing from `{}` and falls back to the constraint `C`, whose index signature takes every name.
-export type Own<M, C> = string extends keyof M ? (C extends M ? Record<never, never> : M) : M;
-
-/**
- * What `implTrait` accepts for `Tr`, or the `Invalid` message saying why this type cannot implement
- * it.
- *
- * The checks are placed on a parameter. In the return type they would fail only where the companion
- * is assigned, which is a line away from the call and reads as something else.
- *
- * The shape is not among them: a Val whose payload contradicts a trait it declares is rejected
- * where it is declared, so it never reaches a companion. See `Val`.
- *
- * `Tr` infers only through a branch that names it structurally, as `TraitCompanion<Tr, G>` does.
- * Members passed in the companion's place leave `Tr` at its constraint, where `NamesOf<Tr>` is
- * `string`. The first branch catches that before the rest read a name that is not there.
- *
- * `V` is unconstrained so an enum's variant can name it. Intersected with `AnyVal` to meet a
- * constraint, a variant reads its payload off the wrong phantom, and the payload check passes.
- */
-export type Takes<V, Tr extends AnyTrait, T, Ok> =
-  string extends NamesOf<Tr>
-    ? "pass the trait's companion, then the members it leaves open"
-    : [NamesOf<Tr>] extends [TraitsOf<V>]
-      ? [keyof MembersOf<Tr> & keyof T] extends [never]
-        ? Ok
-        : "another member already answers to one of these names"
-      : "the type does not declare this trait";
-
-/** What the companion form takes once the trait itself has answered for every `Final`. */
-export type Complete<Tr extends LoneTrait<Tr>, G> = [Exclude<FinalsOf<Tr>, keyof G>] extends [never]
-  ? TraitCompanion<Tr, G>
-  : "this trait's companion has not implemented every member declared Final";
-
-/**
- * The second argument, absent where the trait answered for every member itself. Optional where `Tr`
- * was not inferred, so a call passing the function alone reports {@link Takes}'s message rather
- * than a missing argument.
- */
-export type Passes<Tr extends AnyTrait, G, I, S> =
-  // `NoInfer` for the type cost: see `Supplied`.
-  string extends NamesOf<Tr>
-    ? [impl?: unknown]
-    : [keyof Omit<MembersOf<Tr>, keyof G>] extends [never]
-      ? [impl?: (supplied: NoInfer<S>) => I & Arity<I> & ThisType<undefined>]
-      : [impl: (supplied: NoInfer<S>) => I & Arity<I> & ThisType<undefined>];
-
-/**
  * What a step's function receives, as `impl` on {@link ValBuilder} lists. `Private` removes
  * nothing here.
  */
@@ -1566,21 +482,6 @@ export type PluginState<V extends AnyVal, N, F, O extends Options> =
 export type PluginSeal<V extends AnyVal, F> = [F] extends [(...args: infer A) => infer R]
   ? CheckedSeal<V, A, R>
   : unknown;
-
-/**
- * The members the steps registered, as the companion holds them and as a later step's function
- * receives them.
- */
-export type Prior<V, M, A> = Duals<M, V> & Looses<A>;
-
-/** The steps a companion has taken. `"members"` stands for every step of the chain's second half. */
-type Taken = "option" | "implSeal" | "implCreate" | "members";
-
-// `option`, or why it is rejected once the steps `D` are taken, `option` included. Where it could
-// follow a step whose function received `patch`, `Unpatchable` would not restrict that `patch`.
-export type First<D, Step> = [D] extends [never]
-  ? Step
-  : Invalid<"write `.option` once, before the steps it restricts">;
 
 /**
  * What a builder holds where the companion holds its library's names: `.build()` is missing.
