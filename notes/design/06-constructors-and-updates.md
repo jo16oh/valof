@@ -560,9 +560,12 @@ The default seal that `.implSeal` passes used to take a payload. Now `sealed()` 
 
 In both, the default seal brands the payload that the custom seal received, and ignores the argument.
 
-**Open: a second parameter annotated as another function without parameters** (type-hunt), as in `(text: string, generate: () => string) => text || generate()`. `() => Email` is assignable to `() => string`, so the types accept it, and `generate` is the default seal at run time. A check that the function returns a Val costs 80 instantiations in core.
+**The types accept a second parameter annotated by hand as another type that the default seal fits** (type-hunt). This is not fixed (user, 2026-12-28). It occurs only where the author writes the wrong annotation, and a check costs 80 instantiations in core, 262 in enum, and 0.26 kB in `index.d.ts`. Two forms are accepted:
 
-**Rejected: compare the argument with the payload in development, and throw where they differ** (user). It would exist only for the two forms above.
+- A function without parameters, as in `(text: string, generate: () => string) => text || generate()`. `() => Email` is assignable to `() => string`, and `generate` is the default seal at run time
+- An object type that a function satisfies, as in `(user, other: { name: string }) => other.name`. Every function has a `name`
+
+**Rejected: compare the argument with the payload in development, and throw where they differ** (user). It would exist only for the two seals above that pass an argument.
 
 Cost: core 14,335 → 14,324, enum 61,592 → 61,569 instantiations, `index.d.ts` 124.00 → 123.94 kB. The production `Val` bundle grows by 3 B gzipped.
 
