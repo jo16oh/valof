@@ -1,6 +1,6 @@
 import type { AnyTrait } from "../../trait.ts";
 import type { UnionToIntersection } from "../../val.ts";
-import type { BrandsOf } from "./declaration.ts";
+import type { BrandsOf } from "./trait-declaration.ts";
 
 /** A trait, or several intersected, but not a union of them. */
 export type OneTrait<Tr> = Kind<Tr> & AnyTrait & Single<Tr>;

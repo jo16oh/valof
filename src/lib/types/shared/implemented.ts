@@ -1,6 +1,6 @@
 import type { AnyTrait, TraitPhantom } from "../../trait.ts";
 import type { Invalid } from "../../val.ts";
-import type { BrandsOf, NamesOf } from "./declaration.ts";
+import type { BrandsOf, NamesOf } from "./trait-declaration.ts";
 
 // The names among `Tr`'s traits that declare no members.
 export type Memberless<Tr extends AnyTrait> = {
