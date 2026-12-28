@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, test } from "vite-plus/test";
 
-import type { Enum, Impl, Rec, Self, Trait, Val } from "../index.ts";
-import type { ShapeFault } from "./shape-fault.ts";
+import type { Enum, Impl, Rec, Self, Trait, Val } from "../../index.ts";
+import type { ShapeFault } from "./fault.ts";
 
 type Money = Val<"Money", { yen: number }>;
 type List = Val<"List", string[]>;

@@ -1,13 +1,13 @@
 # 9. Open questions / to confirm
 
-- [ ] **Classify a type in one place, `kindOf` (2026-12-27, user).** Seven of the 13 `fix(types)` commits read (#292, #299, #301–#305)
+- [x] ~~**Classify a type in one place, `kindOf` (2026-12-27, user).**~~ Done, 2026-12-28. Seven of the 13 `fix(types)` commits read (#292, #299, #301–#305)
       each fixed a hand-written check that missed a kind of type: a Val, a `Rec`, a tagged primitive, an array and so on. In `val.ts`,
       `[T] extends [AnyVal]` was on 9 lines, `[Primitive]` on 10 and `IsRec<` on 10. A Val holding a primitive extends `Primitive` too, and several sites each
       handled that case separately. The other 6 commits were mostly about inference and builder steps, which this does not address
   - **Three PRs (user).**
     1. Done: `kindOf` in `src/lib/types/shared/kind.ts`, with its tests beside it, and the `Validate` family branches on it
     2. Done, 2026-12-28: `Opened` branches on it. `Erased`, `DeepReadonly`, `Drafted`, `DeepReadonlyRequirement` and `Thawed` do not (see "`kindOf` in `Opened`" below). The checks of an enum's variants and shared fields, and of a trait's shape, already did (see "`kindOf` in the declaration checks" below)
-    3. Split the types of `val.ts` into files, then those of `enum.ts` (both done, 2026-12-28), then those of `trait.ts`. See "Move the types that compute a result" below
+    3. Done, 2026-12-28: the types of `val.ts`, `enum.ts` and `trait.ts` that compute are in files under `src/lib/types/`, except those that "Move the types that compute a result" below lists
   - **A type that computes has a camelCase name, as in ArkType, unless TypeScript can print the name.** TypeScript prints a type
     under the name it is declared with (§15.2, 2026-12-24), so a type whose name can appear in an error, a hover or an emitted `.d.ts` stays in
     PascalCase. `kindOf` returns only string literals, which print as themselves
@@ -1163,7 +1163,8 @@
   - **The directory of a file says who uses its types (2026-12-28, user).** `val/` holds the files that only `val.ts` uses, `enum/` those that only `enum.ts` uses, and `trait/` those that only `trait.ts` uses. `shared/` holds a file that several modules use,
     or whose types are a part of a shared type, as `Collides` is of `Validate`. No file stays directly in `src/lib/types/`. The name `shared/` follows `src/shared` and `scripts/shared`
     - **A use through a re-export counts as a use by the module that imports the type.** `val.ts` alone imports `create.ts`, but `enum.ts` and `plugin.ts` import its `CheckedCreate` from `val.ts`, so `create.ts` is in `shared/`
-    - **`variant-of.ts` goes in `enum/`,** because its type is the enum's, though only the entry uses it
+    - **`trait/` holds only `fault.ts` and `members.ts`.** `val.ts`, `enum.ts` and `plugin.ts` also use types of `trait-declaration.ts`, `one-trait.ts` and `unbound.ts`, and `val.ts` and `enum.ts` use types of `implemented.ts`, so these four are in `shared/`
+    - **A re-export by the entry does not count as a use.** `variant-of.ts` is in `enum/`, because its type is the enum's and no module uses it. Only the entry re-exports it
     - **Nothing stays at the old paths of the files that 0.14.2 has,** such as `types/kind.ts`. `valof/internal/*` is published, so a declaration that a user emitted could reference an old path. A probe compiled 194 files against 0.14.2 on TypeScript 5.9, 6.0 and 7.1.
       The declarations of the 116 that compile without errors reference no file under `types/`. An earlier probe found `kindOf` only in the declarations of a generic enum, which `Enum` rejects (TS2344)
     - **The next release changes that.** `export const implSeal = Val.companion<User>().implSeal` now emits a reference to `types/shared/seal`, and exporting `option` alone emits one to `types/shared/options`. After that release, moving a file can break such a declaration
@@ -1171,16 +1172,17 @@
   - **A type that `val.ts` exports today stays exported from it after the move,** because the declarations a user emits reference `valof/internal/val`
   - **Rejected: one file of types beside each runtime file, as `val.type.ts`.** `val.type.ts` would still hold about 1,900 lines, and a type such as
     `IsUnion` serves `val.ts`, `enum.ts` and `trait.ts` alike
-  - Done: `mismatched`, `ShapeFault` (a trait's shape), `SharedFault` and `VariantFault` (an enum's shared fields and variants). Done, 2026-12-28: the types of `val.ts`, then those of `enum.ts`. Next: the types of `trait.ts`
+  - Done: `mismatched`, `ShapeFault` (a trait's shape), `SharedFault` and `VariantFault` (an enum's shared fields and variants). Done, 2026-12-28: the types of `val.ts`, `enum.ts` and `trait.ts`. Next: tests beside the new files, because the tests of the three companions cover the moved types only through a builder step
   - **A file that imported a type from `val.ts` before the move still imports it from there.** `val.ts` and the new files import it from its own file. Rejected: import it from its own file everywhere. That adds 1.1 kB of declarations
   - **A `{@link}` whose target is now in another file became a code span.** The link needs an import, and `no-unused-vars` rejects an import that only a comment uses
-  - **`val.ts` and `enum.ts` list by name each type that they re-export.** Rejected: `export type *`. In `val.ts`, it saves 0.6 kB of declarations, but also exports types that `val.ts` did not export before
+  - **`val.ts`, `enum.ts` and `trait.ts` list by name each type that they re-export.** Rejected: `export type *`. In `val.ts`, it saves 0.6 kB of declarations, but also exports types that `val.ts` did not export before
   - **Cost of the move out of `val.ts`.** core 14,076 → 14,008 instantiations, trait 27,811 → 27,760, enum 64,147 → 64,116 and plugin 68,562 → 68,515. `index.d.ts` 153.89 → 158.44 kB (§18.3)
   - **12 types that compute stay in `enum.ts`:** `VariantsIn`, `VariantTraitsIn`, `Dispatched`, `VariantStep`, `VariantTaken`, `VariantNames`, `EnumMissing`, `HideableVariantNames`, `VariantSealImpl`, `UnhideableOn`, `HiddenOn` and `VariantsTaken`. `enum.ts` does not export the first 11, and `VariantsTaken` reads one of them, `VariantTaken`.
     A type in a file of its own must be exported. TypeScript then prints its name in the declarations a user emits, as `import("valof/internal/types/enum/steps").Dispatched<…>`, instead of the resolved type
   - **Cost of the move out of `enum.ts`.** enum 64,116 → 64,038 instantiations and plugin 68,515 → 68,544. core and trait are unchanged. `index.d.ts` 158.44 → 160.48 kB (§18.3)
+  - **Cost of the move out of `trait.ts`.** trait 27,760 → 27,749 instantiations, enum 64,038 → 64,029 and plugin 68,544 → 68,543. core is unchanged. `index.d.ts` 160.48 → 161.91 kB (§18.3)
   - **`DeclarableShape`, `DeclarableVariants` and `DeclarableShared` stay beside `Trait` and `Enum`,** because each serves one signature
-  - **A type in `enum/fault.ts` or `shape-fault.ts` that an error can print has a PascalCase name,** as `VariantsFault` and `ShapeFault` do. Such a type stays unresolved
+  - **A type in `enum/fault.ts` or `trait/fault.ts` that an error can print has a PascalCase name,** as `VariantsFault` and `ShapeFault` do. Such a type stays unresolved
     where the declaration contains a type parameter, and TypeScript prints its name
 
 - [ ] **`kindOf` in the declaration checks (2026-12-27).** `ShapeFault` returns the message for a trait's shape. `DeclarableShape` and the trait's verdict both
