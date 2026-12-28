@@ -25,7 +25,7 @@ in its examples. Make a nested object a Val where it needs a name, a seal or an 
 **Withdrawn: `no-data-type-outside-valof` reports a nested object** (user, 2026-12-28). The rule reported an object nested in
 the payload of a Val or a variant, and was about to report one in a `Val.Record` too. Rust needs a name for every struct,
 because it has no anonymous ones. TypeScript has anonymous object types, so forbidding them gains little and makes a declaration
-longer. The rule still reports a named data type outside Valof.
+longer. The rule still reports an exported data type declared outside Valof (§14.31).
 
 ### Criteria for an allowed type, 2026-11-18
 

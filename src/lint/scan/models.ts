@@ -1,6 +1,6 @@
 import { Enum, Val, type VariantOf } from "../../lib/index.ts";
 import { keyName, Lines, unparenthesized, type Node, type Position } from "../parse/ast.ts";
-import { Bindings } from "./bindings.ts";
+import { Bindings, ImportMap } from "./bindings.ts";
 import { stepOf } from "./chains.ts";
 
 /** The types whose arguments Valof checks. */
@@ -47,19 +47,26 @@ export type Shape = Enum<
     Data: {};
     Primitive: {};
     Interface: {};
-    Class: {};
     Constraint: {};
     Extraction: {};
   }
 >;
 export const Shape = Enum.companion<Shape>().build();
 
-/** A data type declared outside Valof, or a shape in a place only a Valof type should hold. */
+/** An exported data type declared outside Valof, or a shape in a place only a Valof type should hold. */
 export type Model = Val<"Model", { at: Position; shape: Shape; name: string }>;
 export const Model = Val.companion<Model>().build();
 
 /** A use of a name in a type, outside every place a payload goes. */
-export type TypeUse = Val<"TypeUse", { at: Position; name: string }>;
+export type TypeUse = Val<
+  "TypeUse",
+  {
+    at: Position;
+    name: string;
+    /** The name in the project's file it was imported from, or `name` for any other type. */
+    original: string;
+  }
+>;
 export const TypeUse = Val.companion<TypeUse>().build();
 
 /** What one file says about modelling outside Valof. */
@@ -67,9 +74,12 @@ export type Models = Val<
   "Models",
   {
     models: Model[];
-    /** Names declared `type X = Payload<…>`. */
+    /** The name of each exported `type X = Payload<…>`. */
     payloadAliases: string[];
-    /** Type references outside a Valof type and outside a seal's or a create's function. */
+    /**
+     * Type references outside every place a payload goes. A reference to a type, a class or a type
+     * parameter that the file declares is left out, unless its name is in `payloadAliases`.
+     */
     outside: TypeUse[];
   }
 >;
@@ -77,15 +87,29 @@ export const Models = Val.companion<Models>().build();
 
 /**
  * Reads one file for `no-data-type-outside-valof`. It reads syntax alone. A name is matched to a Val
- * by spelling, the way the other rules match one. A `.d.ts` and the body of `declare global` /
- * `declare module` describe someone else's code, and are skipped.
+ * by spelling, the way the other rules match one. A type the file does not export is skipped, even
+ * where an exported signature references it. A `.d.ts` and the body of `declare global` / `declare module`
+ * describe someone else's code, and are skipped.
  */
 export function models(file: string, program: Node, bound: Bindings, lines: Lines): Models {
   const found: Model[] = [];
   const payloadAliases: string[] = [];
   const outside: TypeUse[] = [];
-  const done = (): Models => Models.seal({ models: found, payloadAliases, outside });
+  /** The names of the types, classes and type parameters the file declares, at any depth. */
+  const own = new Set<string>();
+  const declares = (id: Node | null | undefined): void => {
+    if (id?.type === "Identifier") {
+      own.add(id.name);
+    }
+  };
+  const done = (): Models =>
+    Models.seal({
+      models: found,
+      payloadAliases,
+      outside: outside.filter(({ name }) => !own.has(name) || payloadAliases.includes(name)),
+    });
   if (/\.d\.[cm]?ts$/.test(file)) return done();
+  const exported = exportedNodes(program);
   const report = (shape: Shape["_tag"], name: string, node: Node): void =>
     void found.push(
       Model.seal({ at: Lines.at(lines, node.start), shape: Shape[shape].create({}), name }),
@@ -162,18 +186,23 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
       case "TSModuleDeclaration":
         return;
       case "TSTypeAliasDeclaration":
-        alias(node);
+        declares(node.id);
+        if (exported.has(node)) {
+          alias(node);
+        }
         break;
       case "TSInterfaceDeclaration":
-        if (node.id.type === "Identifier") {
+        declares(node.id);
+        if (exported.has(node) && node.id.type === "Identifier") {
           report("Interface", node.id.name, node.id);
         }
         break;
       case "ClassDeclaration":
-      case "ClassExpression":
-        report("Class", "", node);
+        declares(node.id);
         break;
       case "TSTypeParameter": {
+        // The parser's tree gives the parameter's name as its first child.
+        declares(node.children[0]);
         const hit = node.constraint && data(node.constraint);
         if (hit) {
           report("Constraint", "", hit);
@@ -186,7 +215,15 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
         if (name && VALOF.has(name)) return;
         const written = node.typeName;
         if (!allowed && written.type === "Identifier") {
-          outside.push(TypeUse.seal({ at: Lines.at(lines, written.start), name: written.name }));
+          const imported = ImportMap.get(bound.imported, written.name);
+          outside.push(
+            TypeUse.seal({
+              at: Lines.at(lines, written.start),
+              name: written.name,
+              original:
+                imported && !imported.module.startsWith("package:") ? imported.name : written.name,
+            }),
+          );
         }
         break;
       }
@@ -236,6 +273,60 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
   };
   visit(program, false);
   return done();
+}
+
+/**
+ * The types a file exports, by any route: `export type X`, `export { X }`, `export { X as Y }`,
+ * `export default X` or `export = X`. A re-export from another module adds nothing here, because
+ * that module exports the type itself.
+ */
+function exportedNodes(program: Node): ReadonlySet<Node> {
+  const found = new Set<Node>();
+  const names = new Set<string>();
+  const statements = program.type === "Program" ? program.body : [];
+
+  /** Adds what `statement` declares, or only the declarations `names` holds. */
+  const add = (statement: Node, all: boolean): void => {
+    const taken = (id: Node | null): boolean =>
+      all || (id?.type === "Identifier" && names.has(id.name));
+    if (
+      (statement.type === "TSTypeAliasDeclaration" ||
+        statement.type === "TSInterfaceDeclaration") &&
+      taken(statement.id)
+    ) {
+      found.add(statement);
+    }
+  };
+
+  for (const statement of statements) {
+    if (statement.type === "ExportNamedDeclaration") {
+      if (statement.declaration) {
+        add(statement.declaration, true);
+      }
+      if (statement.source) continue;
+      for (const one of statement.specifiers) {
+        if (one.type === "ExportSpecifier" && one.local.type === "Identifier") {
+          names.add(one.local.name);
+        }
+      }
+    } else if (
+      statement.type === "Other" &&
+      (statement.nodeType === "ExportDefaultDeclaration" ||
+        statement.nodeType === "TSExportAssignment")
+    ) {
+      const value = unparenthesized(statement.children[0]);
+      if (value?.type === "Identifier") {
+        names.add(value.name);
+      } else if (value) {
+        add(value, true);
+      }
+    }
+  }
+  for (const statement of statements) {
+    add(statement, false);
+  }
+
+  return found;
 }
 
 function nameOf(node: Node, bound: Bindings): string | undefined {

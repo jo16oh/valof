@@ -104,7 +104,6 @@ export default defineConfig({
       rules: Object.fromEntries(CODING_RULES.map((rule) => [rule, "off"])),
     },
     {
-      // Both build their errors as classes, and the linter keeps state in classes.
       files: ["src/lint/**/*.ts", "scripts/check-dist/**/*.ts"],
       rules: { "valof/no-data-type-outside-valof": "error" },
     },

@@ -13,7 +13,6 @@ test("finds nothing in valof's own source and scripts", async () => {
   expect(findings.map(({ file, at: { line }, kind }) => `${file}:${line} ${kind}`)).toEqual([]);
 });
 
-// Every setting but `classes`: the linter keeps state in classes, and builds its errors as classes.
 test("finds no data type outside Valof in the linter", async () => {
   const files = globSync("src/lint/**/*.ts", { cwd: ROOT, exclude: untested });
   expect(files).toContain("src/lint/main.ts");

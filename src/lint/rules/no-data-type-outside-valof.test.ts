@@ -6,7 +6,7 @@ import { Options } from "../shared/options.ts";
 const { files, lint: run } = fixtures(import.meta.url);
 
 async function reported(
-  settings: { classes?: boolean; constraints?: boolean; extraction?: boolean },
+  settings: { constraints?: boolean; extraction?: boolean },
   file = "domain",
 ): Promise<string[]> {
   return (
@@ -27,7 +27,7 @@ test("runs only when enabled", async () => {
   expect((await run("domain")).filter(({ rule }) => rule === DataTypeOutsideValof)).toEqual([]);
 });
 
-test("reports a named data or primitive type outside Valof, and spares Valof types and functions", async () => {
+test("reports a named data or primitive type outside Valof, and spares Valof types, functions and classes", async () => {
   expect(await reported({})).toEqual([
     `9:13 ${data("Row")}`,
     `10:18 ${data("Props")}`,
@@ -56,14 +56,11 @@ test("reads a Valof type written through a namespace import", async () => {
   ]);
 });
 
-test("reports classes, constraints and types taken out of values, each only when asked", async () => {
+test("reports constraints and types taken out of values, each only when asked", async () => {
   const added = async (settings: Parameters<typeof reported>[0]): Promise<string[]> => {
     const always = new Set(await reported({}));
     return (await reported(settings)).filter((one) => !always.has(one));
   };
-  expect(await added({ classes: true })).toEqual([
-    "28:8 a class declares data outside Valof; model it as a Val",
-  ]);
   expect(await added({ constraints: true })).toEqual([
     "29:32 this constraint declares a data shape; write a Trait or an Enum",
   ]);
@@ -91,10 +88,7 @@ test("spares only Valof's own CompanionBuilderState, where another is in scope",
 
 test("spares the type argument of CompanionPlugin.create and CompanionPlugin", async () => {
   expect(
-    await reported(
-      { classes: true, constraints: true, extraction: true },
-      "create-companion-plugin",
-    ),
+    await reported({ constraints: true, extraction: true }, "create-companion-plugin"),
   ).toEqual([]);
 });
 
@@ -138,16 +132,49 @@ test("takes a payload type in the function passed to implSeal or implCreate, not
   ]);
 });
 
-test("takes a type out of a value below the top too, besides its data, and reports a class expression, when asked", async () => {
+test("takes a type out of a value below the top too, besides its data, when asked", async () => {
   const always = new Set(await reported({}, "extracted"));
   expect([...always]).toEqual([`3:13 ${data("Wrapped")}`]);
-  const added = (await reported({ classes: true, extraction: true }, "extracted")).filter(
+  const added = (await reported({ extraction: true }, "extracted")).filter(
     (one) => !always.has(one),
   );
   expect(added).toEqual([
     "2:13 Labeler takes its type out of a value; declare a Val instead",
     "3:13 Wrapped takes its type out of a value; declare a Val instead",
-    "5:21 a class declares data outside Valof; model it as a Val",
+  ]);
+});
+
+const EVERY = { constraints: true, extraction: true };
+
+test("spares a type that the file does not export, in an exported signature too", async () => {
+  expect(await reported(EVERY, "unexported")).toEqual([`26:6 ${data("Shown")}`]);
+});
+
+test("reports a type exported in place, by a list, under another name or by default", async () => {
+  expect(await reported(EVERY, "export-routes")).toEqual([
+    `1:6 ${data("Listed")}`,
+    `2:6 ${data("Renamed")}`,
+    `3:11 ${data("Defaulted")}`,
+    `9:13 ${data("Direct")}`,
+  ]);
+  expect((await reported(EVERY, "export-default")).toSorted()).toEqual([
+    `1:11 ${data("Assigned")}`,
+    `1:26 ${data("Props")}`,
+  ]);
+});
+
+test("reports a constraint on a type that the file does not export", async () => {
+  expect(await reported(EVERY, "unexported-constraint")).toEqual([
+    "1:23 this constraint declares a data shape; write a Trait or an Enum",
+  ]);
+});
+
+test("follows a payload type through a renamed import, and spares a type of the same name from the file or a package", async () => {
+  const outside = (name: string): string =>
+    `${name} is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate`;
+  expect((await reported({}, "payload")).toSorted()).toEqual([
+    `3:30 ${outside("Named")}`,
+    `6:32 ${outside("Imported")}`,
   ]);
 });
 
@@ -161,9 +188,12 @@ test("is enabled on the command line, with its settings after an equals sign", (
   expect(cli(UNDER, "--enable", "no-data-type-outside-valof").stdout).toContain(
     "domain.ts:9:13  no-data-type-outside-valof",
   );
-  const classes = cli(UNDER, "--enable=no-data-type-outside-valof=classes").stdout;
-  expect(classes).toContain("domain.ts:28:8  no-data-type-outside-valof");
-  expect(classes).not.toContain("domain.ts:29:32");
+  const constraints = cli(UNDER, "--enable=no-data-type-outside-valof=constraints").stdout;
+  expect(constraints).toContain("domain.ts:29:32  no-data-type-outside-valof");
+  expect(constraints).not.toContain("domain.ts:30:13");
+  const both = cli(UNDER, "--enable=no-data-type-outside-valof=constraints,extraction").stdout;
+  expect(both).toContain("domain.ts:29:32  no-data-type-outside-valof");
+  expect(both).toContain("domain.ts:30:13  no-data-type-outside-valof");
 });
 
 test.each(["no-unused-member", "typo"])(
@@ -187,6 +217,6 @@ test("refuses a setting it does not take", () => {
   const { status, stderr } = cli(UNDER, "--enable", "no-data-type-outside-valof=typo");
   expect(status).toBe(2);
   expect(stderr).toBe(
-    'valof-lint: no setting called "typo"\n  known settings: classes, constraints, extraction',
+    'valof-lint: no setting called "typo"\n  known settings: constraints, extraction',
   );
 });

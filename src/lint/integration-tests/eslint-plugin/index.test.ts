@@ -222,7 +222,7 @@ test("names every rule, under the plugin's own name", () => {
 test("runs no-data-type-outside-valof with the settings under its name, and not from an older run's", () => {
   const file = at("model/row.ts");
   const text = readFileSync(file, "utf8");
-  const reported = (model?: { classes: boolean }): string[] => {
+  const reported = (model?: { constraints: boolean }): string[] => {
     const reports: string[] = [];
     plugin.rules["no-data-type-outside-valof"]!.create({
       filename: file,
@@ -237,8 +237,8 @@ test("runs no-data-type-outside-valof with the settings under its name, and not 
   };
   const row = "1:Row declares a data type outside Valof; model it as a Val, an Enum or a Trait";
   expect(reported()).toEqual([row]);
-  expect(reported({ classes: true })).toEqual([
+  expect(reported({ constraints: true })).toEqual([
     row,
-    "3:a class declares data outside Valof; model it as a Val",
+    "3:this constraint declares a data shape; write a Trait or an Enum",
   ]);
 });

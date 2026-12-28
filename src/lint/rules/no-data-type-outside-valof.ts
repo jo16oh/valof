@@ -7,10 +7,7 @@ import { Finding, Kind, Rule } from "./rule.ts";
 
 /** What each shape says, and the setting that has to ask for it. */
 const SAID: Readonly<
-  Record<
-    Shape["_tag"],
-    { setting?: "classes" | "constraints" | "extraction"; say: (name: string) => string }
-  >
+  Record<Shape["_tag"], { setting?: "constraints" | "extraction"; say: (name: string) => string }>
 > = {
   Data: {
     say: (name) =>
@@ -24,10 +21,6 @@ const SAID: Readonly<
     say: (name) =>
       `${name} names a primitive type outside Valof; make it a Val, or Payload<…> for a payload`,
   },
-  Class: {
-    setting: "classes",
-    say: () => "a class declares data outside Valof; model it as a Val",
-  },
   Constraint: {
     setting: "constraints",
     say: () => "this constraint declares a data shape; write a Trait or an Enum",
@@ -39,7 +32,7 @@ const SAID: Readonly<
 };
 
 /**
- * A named data type outside Valof: an object type, an array, a tuple, a primitive, a utility type
+ * An exported data type outside Valof: an object type, an array, a tuple, a primitive, a utility type
  * or an interface, declared with `type` or `interface`. `Payload<…>` names a type for a payload,
  * which may then appear in a Valof type, in the first type argument of `CompanionPlugin.create`,
  * as the type of `val` or `readPayload` in an intersection with `CompanionBuilderState`, and in the
@@ -47,12 +40,14 @@ const SAID: Readonly<
  *
  * An object nested in a payload passes, because TypeScript has anonymous object types.
  *
+ * A type that stays in its file passes, even where an exported signature references it. A class
+ * passes too, because the syntax does not show whether it holds state or only data.
+ *
  * Off unless enabled, because it enforces a way of modelling and reports nothing broken.
  */
 export type DataTypeOutsideValof = Val<
   "DataTypeOutsideValof",
   {
-    classes: boolean;
     constraints: boolean;
     extraction: boolean;
   },
@@ -60,12 +55,11 @@ export type DataTypeOutsideValof = Val<
 >;
 export const DataTypeOutsideValof = Val.companion<DataTypeOutsideValof>()
   .option<Private<"seal">>()
-  .implCreate(({ classes, constraints, extraction }: DataTypeSettings) => ({
+  .implCreate(({ constraints, extraction }: DataTypeSettings) => ({
     kind: Kind.seal("no-data-type-outside-valof"),
-    description: "a data type declared outside Valof, off by default",
+    description: "an exported data type declared outside Valof, off by default",
     warns: false,
     optIn: true,
-    classes,
     constraints,
     extraction,
   }))
@@ -85,7 +79,7 @@ function findings(rule: DataTypeOutsideValof, scans: readonly Scan[]): Finding[]
       })
       .map((one) => at(file, one, SAID[one.shape._tag].say(one.name))),
     ...models.outside
-      .filter(({ name }) => payloads.has(name))
+      .filter(({ original }) => payloads.has(original))
       .map((one) =>
         at(
           file,

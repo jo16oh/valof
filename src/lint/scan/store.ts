@@ -25,8 +25,8 @@ import { Scan } from "./index.ts";
 export class ScanStore {
   readonly #path: string | undefined;
   readonly #fingerprint: string;
-  readonly #saved: Record<string, { hash: string; scan: Scan }>;
-  #touched = new Map<string, { hash: string; scan: Scan }>();
+  readonly #saved: Record<string, Kept>;
+  #touched = new Map<string, Kept>();
   #changed = false;
 
   /** A store at `path`, or one that keeps nothing when `path` is `undefined`. */
@@ -93,15 +93,15 @@ export class ScanStore {
   }
 }
 
+/** A scan and the hash of the text it was walked from. */
+type Kept = { hash: string; scan: Scan };
+
 /** The saved scans at `path`, if the file holds a store of this build. */
-function readSaved(
-  path: string,
-  fingerprint: string,
-): Record<string, { hash: string; scan: Scan }> {
+function readSaved(path: string, fingerprint: string): Record<string, Kept> {
   try {
     const saved = JSON.parse(readFileSync(path, "utf8")) as {
       fingerprint?: string;
-      scans?: Record<string, { hash: string; scan: Scan }>;
+      scans?: Record<string, Kept>;
     };
     return saved.fingerprint === fingerprint ? (saved.scans ?? {}) : {};
   } catch {
