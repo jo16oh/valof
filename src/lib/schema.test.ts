@@ -863,6 +863,23 @@ describe("toSchema inside another schema", () => {
     expectTypeOf<PayloadOf<Post>>().toExtend<StandardSchemaV1.InferInput<typeof standard>>();
   });
 
+  test("takes the `PayloadOf` of a record, alone and in a Val, as a client sends it", () => {
+    type Scores = Val.Record<"RawScores", { [id: Id]: number }>;
+    const Scores = Val.Record.companion<Scores>()
+      .use(schema(type("Record<string, number>").as<Record<Id, number>>()))
+      .build();
+    const SheetSchema = type({ headers: toSchema(Headers), scores: toSchema(Scores) });
+    type Sheet = Val<"Sheet", typeof SheetSchema.infer>;
+    const Sheet = Val.companion<Sheet>().use(schema(SheetSchema)).build();
+    const headers = toSchema(Headers);
+    const scores = toSchema(Scores);
+    const sheet = toSchema(Sheet);
+
+    expectTypeOf<PayloadOf<Headers>>().toExtend<StandardSchemaV1.InferInput<typeof headers>>();
+    expectTypeOf<PayloadOf<Scores>>().toExtend<StandardSchemaV1.InferInput<typeof scores>>();
+    expectTypeOf<PayloadOf<Sheet>>().toExtend<StandardSchemaV1.InferInput<typeof sheet>>();
+  });
+
   test("fits a schema two levels up", () => {
     const BookSchema = type({ first: toSchema(Page) });
     type Book = Val<"Book", { first: Page }>;
