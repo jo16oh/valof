@@ -71,41 +71,43 @@ grep -rnE '^#+ .*(Rejected|Withdrawn)|^ *(- )?\*\*(Rejected|Withdrawn)' notes/de
 
 Before changing the code on the left, read the sections on the right. A path matches every row it starts with.
 
-| Code                                                                        | Sections                   |
-| --------------------------------------------------------------------------- | -------------------------- |
-| `src/lib/val.ts`, `src/lib/namespace/val.ts`, `src/lib/namespace/record.ts` | §2–6, §8.3, §11            |
-| `src/lib/types/`                                                            | §3, §9, §11                |
-| `src/lib/types/shared/mismatched.ts`                                        | §6.7                       |
-| `src/lib/types/shared/create.ts`                                            | §6.7, §6.11                |
-| `src/lib/types/shared/deep-readonly.ts`                                     | §4                         |
-| `src/lib/types/shared/options.ts`                                           | §6.12, §6.10, §8.4         |
-| `src/lib/types/shared/patch.ts`                                             | §6.2, §6.10                |
-| `src/lib/types/shared/record.ts`                                            | §8.3                       |
-| `src/lib/types/shared/seal.ts`                                              | §6.7                       |
-| `src/lib/types/shared/steps.ts`                                             | §6.5, §6.12, §15.4         |
-| `src/lib/types/shared/verdict.ts`                                           | §15.1                      |
-| `src/lib/types/enum/`                                                       | §15.2                      |
-| `src/lib/types/enum/options.ts`, `src/lib/types/enum/variant-of.ts`         | §6.12                      |
-| `src/lib/types/enum/seal.ts`                                                | §6.7                       |
-| `src/lib/types/enum/steps.ts`                                               | §15.4                      |
-| `src/lib/types/trait/`                                                      | §15.1                      |
-| `src/lib/plugin.ts`                                                         | §21, §6.12, §3             |
-| `src/lib/schema.ts`                                                         | §22, §8.3, §6.7            |
-| `src/lib/keys.ts`                                                           | §2.1, §11                  |
-| `src/lib/env.ts`                                                            | §6.11, §7.1, §20           |
-| `src/lib/dual/`                                                             | §6.11, §6.13               |
-| `src/lib/trait.ts`, `src/lib/namespace/trait.ts`                            | §15.1, §15.4               |
-| `src/lib/enum.ts`, `src/lib/namespace/enum.ts`                              | §15.2, §6.12               |
-| `src/lib/index.ts`                                                          | §18                        |
-| `src/lint/`                                                                 | §14.1–14.7                 |
-| `src/lint/rules/`, `src/lint/scan/`                                         | §14.8, §14.12–14.31, §15.1 |
-| `src/lint/eslint-plugin/`                                                   | §14.9, §14.19–14.20        |
-| `src/lint/integration-tests/`, the `*.test.ts` files under `src/lint/`      | §14.10–14.11               |
-| `scripts/check-dist/`                                                       | §16, §18                   |
-| `scripts/check-dist/check/compat/`, `scripts/shared/typescript-lines.ts`    | §10.1, §18.5               |
-| `scripts/shared/repository.ts`                                              | §10.1                      |
-| `scripts/bump-version.sh`                                                   | §19                        |
-| `.github/workflows/ci.yml`                                                  | §16.4–16.5, §19            |
-| `scripts/pin-valof/`                                                        | §19                        |
+| Code                                                                             | Sections                   |
+| -------------------------------------------------------------------------------- | -------------------------- |
+| `src/lib/val.ts`, `src/lib/namespace/val.ts`, `src/lib/namespace/record.ts`      | §2–6, §8.3, §11            |
+| `src/lib/types/`                                                                 | §3, §9, §11                |
+| `src/lib/types/shared/mismatched.ts`                                             | §6.7                       |
+| `src/lib/types/shared/create.ts`                                                 | §6.7, §6.11                |
+| `src/lib/types/shared/deep-readonly.ts`                                          | §4                         |
+| `src/lib/types/shared/options.ts`                                                | §6.12, §6.10, §8.4         |
+| `src/lib/types/shared/patch.ts`                                                  | §6.2, §6.10                |
+| `src/lib/types/shared/record.ts`                                                 | §8.3                       |
+| `src/lib/types/shared/seal.ts`                                                   | §6.7                       |
+| `src/lib/types/shared/steps.ts`                                                  | §6.5, §6.12, §15.4         |
+| `src/lib/types/shared/verdict.ts`                                                | §15.1                      |
+| `src/lib/types/shared/trait-declaration.ts`, `src/lib/types/shared/one-trait.ts` | §15.1                      |
+| `src/lib/types/shared/implemented.ts`, `src/lib/types/shared/unbound.ts`         | §15.1                      |
+| `src/lib/types/enum/`                                                            | §15.2                      |
+| `src/lib/types/enum/options.ts`, `src/lib/types/enum/variant-of.ts`              | §6.12                      |
+| `src/lib/types/enum/seal.ts`                                                     | §6.7                       |
+| `src/lib/types/enum/steps.ts`                                                    | §15.4                      |
+| `src/lib/types/trait/`                                                           | §15.1                      |
+| `src/lib/plugin.ts`                                                              | §21, §6.12, §3             |
+| `src/lib/schema.ts`                                                              | §22, §8.3, §6.7            |
+| `src/lib/keys.ts`                                                                | §2.1, §11                  |
+| `src/lib/env.ts`                                                                 | §6.11, §7.1, §20           |
+| `src/lib/dual/`                                                                  | §6.11, §6.13               |
+| `src/lib/trait.ts`, `src/lib/namespace/trait.ts`                                 | §15.1, §15.4               |
+| `src/lib/enum.ts`, `src/lib/namespace/enum.ts`                                   | §15.2, §6.12               |
+| `src/lib/index.ts`                                                               | §18                        |
+| `src/lint/`                                                                      | §14.1–14.7                 |
+| `src/lint/rules/`, `src/lint/scan/`                                              | §14.8, §14.12–14.31, §15.1 |
+| `src/lint/eslint-plugin/`                                                        | §14.9, §14.19–14.20        |
+| `src/lint/integration-tests/`, the `*.test.ts` files under `src/lint/`           | §14.10–14.11               |
+| `scripts/check-dist/`                                                            | §16, §18                   |
+| `scripts/check-dist/check/compat/`, `scripts/shared/typescript-lines.ts`         | §10.1, §18.5               |
+| `scripts/shared/repository.ts`                                                   | §10.1                      |
+| `scripts/bump-version.sh`                                                        | §19                        |
+| `.github/workflows/ci.yml`                                                       | §16.4–16.5, §19            |
+| `scripts/pin-valof/`                                                             | §19                        |
 
 A lint rule still being planned is in §9.

@@ -96,7 +96,7 @@ The 15 new files add imports and exports, and no new type.
 
 **The declaration budget goes to 161 kB, from 159 kB, 2026-12-28.** The move of the types out of `enum.ts` (§9) takes `index.d.ts` to 160.48 kB.
 
-**The declaration budget goes to 162 kB, from 161 kB, 2026-12-28.** The move of the types out of `trait.ts` (§9) takes `index.d.ts` to 161.88 kB.
+**The declaration budget goes to 162 kB, from 161 kB, 2026-12-28.** The move of the types out of `trait.ts` (§9) takes `index.d.ts` to 161.91 kB.
 
 ## 18.4 The `internal/*` that users' declaration output references, 2026-10-25
 
