@@ -88,7 +88,7 @@ Before changing the code on the left, read the sections on the right. A path mat
 | `src/lib/types/enum/options.ts`, `src/lib/types/enum/variant-of.ts`         | §6.12                      |
 | `src/lib/types/enum/seal.ts`                                                | §6.7                       |
 | `src/lib/types/enum/steps.ts`                                               | §15.4                      |
-| `src/lib/types/shape-fault.ts`                                              | §15.1                      |
+| `src/lib/types/trait/`                                                      | §15.1                      |
 | `src/lib/plugin.ts`                                                         | §21, §6.12, §3             |
 | `src/lib/schema.ts`                                                         | §22, §8.3, §6.7            |
 | `src/lib/keys.ts`                                                           | §2.1, §11                  |
