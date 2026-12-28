@@ -470,13 +470,13 @@ type VariantSealImpl<E extends AnyEnum, N extends keyof VariantsOf<E>> = (
 
 /**
  * Checks the seal passed to `.implSeal`. `S` is the seal the step expects. See `CheckedSeal` in
- * `types/seal.ts`.
+ * `types/shared/seal.ts`.
  */
 type CheckedSeal<S extends (...args: never[]) => unknown, A extends readonly unknown[], R> = ((
   ...args: A
 ) => R) extends S
   ? Synchronous<R, OfPayload<A, Parameters<S>[0]>>
-  : // See `CheckedSeal` in `types/seal.ts`.
+  : // See `CheckedSeal` in `types/shared/seal.ts`.
     (
       ...args: Parameters<S>
     ) => Invalid<"a seal is one function taking the read-only payload, and the default seal alone after it">;
@@ -493,7 +493,7 @@ type AnyKey<E extends AnyEnum> = {
 }[keyof VariantsOf<E>] &
   string;
 
-/** What the enum's `option` takes. See `CompanionOption` in `types/options.ts`. */
+/** What the enum's `option` takes. See `CompanionOption` in `types/shared/options.ts`. */
 type EnumOption<E extends AnyEnum> = Private<string> | UnpatchablePhantom<AnyKey<E>>;
 
 /** The names `Private` cannot hide on the enum. */
@@ -615,7 +615,7 @@ type VariantPatch<E extends AnyEnum, N extends keyof VariantsOf<E>, R, U> = {
   patch: PatchFn<VariantOf<E, N>, R, SeedFor<E, N>, U & keyof SeedFor<E, N>>;
 };
 
-// The members one variant's steps registered. See `Prior` in `types/steps.ts`.
+// The members one variant's steps registered. See `Prior` in `types/shared/steps.ts`.
 type VariantPrior<E extends AnyEnum, VM, N extends keyof VariantsOf<E> & string> = Prior<
   VariantOf<E, N>,
   At<VM, N, "members", Record<never, never>>,
