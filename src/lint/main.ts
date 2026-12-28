@@ -96,7 +96,7 @@ function usage(): string {
     "  valof-lint --skip no-unused-member",
     "",
     "Turn on no-data-type-outside-valof, with any of its settings:",
-    "  valof-lint --enable no-data-type-outside-valof=classes,constraints,extraction",
+    "  valof-lint --enable no-data-type-outside-valof=constraints,extraction",
     "",
     "Silence one line with a comment in the block above it, by the same names:",
     "  // valof-lint-disable-next-line no-unused-member, no-brand-mismatch -- why",

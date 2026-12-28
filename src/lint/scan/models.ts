@@ -47,7 +47,6 @@ export type Shape = Enum<
     Data: {};
     Primitive: {};
     Interface: {};
-    Class: {};
     Constraint: {};
     Extraction: {};
   }
@@ -78,8 +77,9 @@ export type Models = Val<
     /** The name of each exported `type X = Payload<…>`. */
     payloadAliases: string[];
     /**
-     * Type references outside a Valof type and outside a seal's or a create's function. One to a
-     * type or a type parameter of the file's own is left out, unless it is in `payloadAliases`.
+     * Type references outside a Valof type and outside a seal's or a create's function. A
+     * reference to a type, a class or a type parameter that the file declares is left out, unless its
+     * name is in `payloadAliases`.
      */
     outside: TypeUse[];
   }
@@ -88,9 +88,9 @@ export const Models = Val.companion<Models>().build();
 
 /**
  * Reads one file for `no-data-type-outside-valof`. It reads syntax alone. A name is matched to a Val
- * by spelling, the way the other rules match one. A type or a class the file does not export is
- * skipped, even where an exported signature names it. A `.d.ts` and the body of `declare global` /
- * `declare module` describe someone else's code, and are skipped.
+ * by spelling, the way the other rules match one. A type the file does not export is skipped, even
+ * where an exported signature references it. A `.d.ts` and the body of `declare global` / `declare module`
+ * describe someone else's code, and are skipped.
  */
 export function models(file: string, program: Node, bound: Bindings, lines: Lines): Models {
   const found: Model[] = [];
@@ -199,13 +199,7 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
         }
         break;
       case "ClassDeclaration":
-      case "ClassExpression":
-        if (node.type === "ClassDeclaration") {
-          declares(node.id);
-        }
-        if (exported.has(node)) {
-          report("Class", "", node);
-        }
+        declares(node.id);
         break;
       case "TSTypeParameter": {
         // The parser's tree gives the parameter's name as its first child.
@@ -283,9 +277,9 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
 }
 
 /**
- * The types and classes a file exports, by any route: `export type X`, `export { X }`,
- * `export { X as Y }` or `export default X`. A re-export from another module adds nothing here,
- * because that module exports the type itself. A class expression counts as the const it is bound to.
+ * The types a file exports, by any route: `export type X`, `export { X }`, `export { X as Y }`,
+ * `export default X` or `export = X`. A re-export from another module adds nothing here, because
+ * that module exports the type itself.
  */
 function exportedNodes(program: Node): ReadonlySet<Node> {
   const found = new Set<Node>();
@@ -296,18 +290,9 @@ function exportedNodes(program: Node): ReadonlySet<Node> {
   const add = (statement: Node, all: boolean): void => {
     const taken = (id: Node | null): boolean =>
       all || (id?.type === "Identifier" && names.has(id.name));
-    if (statement.type === "VariableDeclaration") {
-      for (const one of statement.declarations) {
-        if (one.type !== "VariableDeclarator" || !taken(one.id)) continue;
-        const value = unparenthesized(one.init);
-        if (value?.type === "ClassExpression") {
-          found.add(value);
-        }
-      }
-    } else if (
+    if (
       (statement.type === "TSTypeAliasDeclaration" ||
-        statement.type === "TSInterfaceDeclaration" ||
-        statement.type === "ClassDeclaration") &&
+        statement.type === "TSInterfaceDeclaration") &&
       taken(statement.id)
     ) {
       found.add(statement);
@@ -333,8 +318,6 @@ function exportedNodes(program: Node): ReadonlySet<Node> {
       const value = unparenthesized(statement.children[0]);
       if (value?.type === "Identifier") {
         names.add(value.name);
-      } else if (value?.type === "ClassExpression") {
-        found.add(value);
       } else if (value) {
         add(value, true);
       }

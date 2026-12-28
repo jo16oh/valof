@@ -7,11 +7,9 @@ import { KindSet, type Kind } from "../rules/rule.ts";
 export type DataTypeSettings = Val<
   "DataTypeSettings",
   {
-    /** Report a class, declared or as an expression. */
-    classes: boolean;
     /** Report a data shape in a type parameter's constraint: `<T extends { id: string }>`. */
     constraints: boolean;
-    /** Report a type taken out of a value: `typeof`, `ReturnType`, `Awaited` and the like. */
+    /** Report an exported type taken out of a value: `typeof`, `ReturnType`, `Awaited` and the like. */
     extraction: boolean;
   }
 >;
@@ -19,11 +17,9 @@ export const DataTypeSettings = Val.companion<DataTypeSettings>()
   .option<Private<"seal">>()
   .implCreate(
     ({
-      classes = false,
       constraints = false,
       extraction = false,
-    }: { classes?: boolean; constraints?: boolean; extraction?: boolean } = {}) => ({
-      classes,
+    }: { constraints?: boolean; extraction?: boolean } = {}) => ({
       constraints,
       extraction,
     }),

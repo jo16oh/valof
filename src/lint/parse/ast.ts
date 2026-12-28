@@ -52,7 +52,6 @@ export type Node = Enum<
     TSModuleDeclaration: {};
     /** `id` is `null` for `export default class {}`. */
     ClassDeclaration: { id: Rec<Node> | null };
-    ClassExpression: {};
     TSLiteralType: { literal: Rec<Node> };
     ExportNamedDeclaration: {
       declaration: Rec<Node> | null;
@@ -316,8 +315,6 @@ function build(
       return Node.TSModuleDeclaration.create.nocopy(shared);
     case "ClassDeclaration":
       return Node.ClassDeclaration.create.nocopy({ ...shared, id: maybe(raw.id) });
-    case "ClassExpression":
-      return Node.ClassExpression.create.nocopy(shared);
     case "FunctionExpression":
       return Node.FunctionExpression.create.nocopy({
         ...shared,

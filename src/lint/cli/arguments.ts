@@ -24,7 +24,6 @@ const OPT_IN = "no-data-type-outside-valof";
 
 /** What `--enable no-data-type-outside-valof=` takes, separated by commas. */
 const SETTINGS = [
-  "classes",
   "constraints",
   "extraction",
 ] as const satisfies readonly (keyof DataTypeSettings)[];
