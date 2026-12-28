@@ -81,9 +81,8 @@ the headroom left in the core budget.
 for `Enum`. Every byte the core grows takes a byte from the headroom for everything. That contradicts
 §16's "the relation holds when the core budget moves".
 
-- **Compare only the core with its measurement.** For the others, compare
-  `entry measured - core measured` with the increment budget. Only the core budget stops core
-  budget alone
+- **Compare only the core's own measurement with its budget.** For the others, compare
+  `entry measured - core measured` with the increment budget. Only the core budget stops core growth
 - **The increments were set again:** `equals` +256, `Trait` +256 (unchanged), `Enum` +640, everything
   +1024. Each has at least 26% headroom
 - **The budget table prints the increment:** `added by Enum  +474 B / +640 B`
@@ -242,7 +241,7 @@ command (`scripts/check-dist/main.ts` and `scripts/check-dist/cli/`), the build
 ## 16.5 CI updates a stale claim, 2026-12-28
 
 **Where every bundle is within its budget but the claim in `docs/src/introduction.md` is stale, CI commits the update to the PR's branch.**
-`check-dist` still fails that run. The `ci` job then runs `check-dist --size --write` and passes the diff to the
+`check-dist` still fails that run. The `ci` job then runs `check-dist --size --write`, formats the file and passes the diff to the
 `claim` job, which commits it.
 
 - **Someone approves the new run.** The CI run for a commit pushed with `GITHUB_TOKEN` waits for approval. Someone with write access selects "Approve workflows to run" on the PR. Until then, the required checks are missing on the new commit, so the PR cannot merge unchecked
@@ -250,10 +249,17 @@ command (`scripts/check-dist/main.ts` and `scripts/check-dist/cli/`), the build
   job, which has `contents: read`
 - **Not on a PR from a fork.** Its token cannot push. `check-dist` still fails
 - **Only on a PR to `main`.** In a stack, every branch above the bottom one has the same stale claim. A commit on each would change the same line, and the commits would conflict when the stack is rebased. The branches above still have to be rebased onto the bottom branch's commit
+- **The file is formatted before the diff is taken.** `--write` puts the claim on one line, and the formatter wraps that line in `docs/src/introduction.md`. Without the formatting, `vp check` would fail on the commit
 - **`README.md` and `package.json` stay out.** They state the size of the last release, and only `--release` checks them (§16.4)
 - **The ruleset of `main` does not block the commit.** `require_extra_approval_for_unattributed_changes` applies to PRs that Copilot
   opens, and only where the ruleset requires an approval, which this one does not. GitHub signs the squash merge, so `required_signatures`
   passes too
+
+**Tried on GitHub, 2026-12-28.** Two draft PRs to `main`, each with a stale claim. Both were closed without merging.
+
+- In both, `ci` failed, `claim` pushed its commit about 100 seconds after the PR opened, and the CI run on that commit waited for approval. Nobody approved it, so a full CI run on such a commit is still untried
+- In the first (#416), the commit had the right size but was not formatted. Formatting the file before the diff is taken fixes that
+- In the second (#417), with that step, the commit made `docs/src/introduction.md` identical to the one on `main`
 
 **Rejected: starting CI on the new commit with `workflow_dispatch`.** `GITHUB_TOKEN` can start it, but GitHub does not count the jobs
 of such a run as required checks of a PR.
