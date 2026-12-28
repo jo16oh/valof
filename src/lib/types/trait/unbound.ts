@@ -1,4 +1,4 @@
-import type { Self } from "../trait.ts";
+import type { Self } from "../../trait.ts";
 
 /** A trait's members as a Val implements them: the receiver first, as in every companion. */
 export type Unbound<M, S> = {

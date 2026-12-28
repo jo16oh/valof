@@ -1,5 +1,5 @@
-import type { IsUnion } from "../val.ts";
-import type { kindOf } from "./shared/kind.ts";
+import type { IsUnion } from "../../val.ts";
+import type { kindOf } from "../shared/kind.ts";
 
 // Why `S` cannot be a trait's shape, or `never`. The payload rules apply to a shape too. The callers
 // check them, through `Checked`.

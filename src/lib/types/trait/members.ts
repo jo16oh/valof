@@ -1,6 +1,6 @@
-import type { Omission } from "../dual/index.ts";
-import type { FinalMark, Members, Self } from "../trait.ts";
-import type { AnyVal, Invalid, IsUnion, Reserved } from "../val.ts";
+import type { Omission } from "../../dual/index.ts";
+import type { FinalMark, Members, Self } from "../../trait.ts";
+import type { AnyVal, Invalid, IsUnion, Reserved } from "../../val.ts";
 
 export type AnyMembers<M> = { [K in keyof M]-?: 0 extends 1 & M[K] ? K : never }[keyof M];
 

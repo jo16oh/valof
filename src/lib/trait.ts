@@ -8,9 +8,6 @@ import {
 import { Shared, Traits } from "./keys.ts";
 import type { InvalidKey, RefusedKey, TraitBrands, TraitTypes } from "./keys.ts";
 import * as Trait from "./namespace/trait.ts";
-import type { Memberless } from "./types/implemented.ts";
-import type { LoneTrait, OneTrait } from "./types/one-trait.ts";
-import type { ShapeFault } from "./types/shape-fault.ts";
 import type {
   BrandsOf,
   FinalsOf,
@@ -18,9 +15,12 @@ import type {
   NamesOf,
   ShapeOf,
   TraitsOf,
-} from "./types/trait-declaration.ts";
-import type { AnyMembers, Declarable, OneMembers } from "./types/trait-members.ts";
-import type { Bound, Unbound } from "./types/unbound.ts";
+} from "./types/trait/declaration.ts";
+import type { ShapeFault } from "./types/trait/fault.ts";
+import type { Memberless } from "./types/trait/implemented.ts";
+import type { AnyMembers, Declarable, OneMembers } from "./types/trait/members.ts";
+import type { LoneTrait, OneTrait } from "./types/trait/one-trait.ts";
+import type { Bound, Unbound } from "./types/trait/unbound.ts";
 import {
   type AssocMembers,
   type Checked,
@@ -37,7 +37,7 @@ import {
   type Wired,
 } from "./val.ts";
 
-export type { LoneTrait, OneTrait } from "./types/one-trait.ts";
+export type { LoneTrait, OneTrait } from "./types/trait/one-trait.ts";
 export type {
   BrandsOf,
   FieldsOf,
@@ -47,9 +47,9 @@ export type {
   ShapeOf,
   TraitsOf,
   VerdictOf,
-} from "./types/trait-declaration.ts";
-export type { Bound, Unbound } from "./types/unbound.ts";
-export type { Build, MissingOf, Promised, Undone } from "./types/implemented.ts";
+} from "./types/trait/declaration.ts";
+export type { Bound, Unbound } from "./types/trait/unbound.ts";
+export type { Build, MissingOf, Promised, Undone } from "./types/trait/implemented.ts";
 
 declare const SelfMark: unique symbol;
 

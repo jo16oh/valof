@@ -1,5 +1,5 @@
-import type { AnyTrait, FinalMark, TraitDeclaration, TraitPhantom } from "../trait.ts";
-import type { DeepReadonly } from "../val.ts";
+import type { AnyTrait, FinalMark, TraitDeclaration, TraitPhantom } from "../../trait.ts";
+import type { DeepReadonly } from "../../val.ts";
 
 /** The fields a trait requires, read-only. */
 export type ShapeOf<Tr extends AnyTrait> = DeepReadonly<FieldsOf<Tr>>;
