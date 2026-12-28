@@ -1174,3 +1174,26 @@
   - No value fits an entry, so only an empty record can be built. `Val.Record<"C", Record<H, never>>` is accepted too, but a `never` written as
     a type is outside the guarantees (§1)
   - Possible fix, not tried: reject a value type of `never` in `CheckedRecord`
+
+- [ ] **Move the types that compute a result from their arguments out of `val.ts`, `enum.ts` and `trait.ts` (2026-12-27, user).** `val.ts` has about 1,900 lines of types
+      and 700 of runtime code, and most of the types that compute are tested only through a builder step
+  - **Each file in `src/lib/types/` holds the types of one task, with its tests beside it,** as `mismatched.ts` does. A type moves there if it computes a
+    result from its arguments and can be tested without a companion
+  - **`Val`, `Enum` and `Trait` stay with their companions,** and a type that serves only one signature stays beside that signature
+  - **A type that `val.ts` exports today stays exported from it after the move,** because the declarations a user emits reference `valof/internal/val`
+  - **Rejected: one file of types beside each runtime file, as `val.type.ts`.** `val.type.ts` would still hold about 1,900 lines, and a type such as
+    `IsUnion` serves `val.ts`, `enum.ts` and `trait.ts` alike
+  - Done: `mismatched`. Next: the checks of a trait's shape and an enum's declaration, then `DeepReadonly`, `Opened` and `Erased`, with
+    `Thawed` from `schema.ts` and `DeepReadonlyRequirement` from `plugin.ts`
+
+- [ ] **`implSeal` rejects every seal with a parameter where a field holds two Vals of one brand, one assignable to the other
+      (2026-12-27, a test audit).**
+
+  ```ts
+  type Wide = Val<"Page", { of: string }>;
+  type Narrow = Val<"Page", { of: "a" }>;
+  Val.companion<Val<"Book", { page: Wide | Narrow }>>().implSeal((_p, sealed) => sealed()); // rejected
+  ```
+
+  - The message says to remove the parameter's annotation, but the seal above has none
+  - Likely cause: `mismatchedIn` compares `Wide` with the union of its counterparts, `Wide | Narrow`
