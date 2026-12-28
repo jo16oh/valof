@@ -6,7 +6,7 @@
       handled that case separately. The other 6 commits were mostly about inference and builder steps, which this does not address
   - **Three PRs (user).**
     1. Done: `kindOf` in `src/lib/types/kind.ts`, with its tests beside it, and the `Validate` family branches on it
-    2. `DeepReadonly`, `Opened`, `Erased` and the like branch on it. The checks of an enum's variants and shared fields, and of a trait's shape, already do (see "`kindOf` in the declaration checks" below)
+    2. Done, 2026-12-28: `Opened` branches on it. `Erased`, `DeepReadonly`, `Drafted`, `DeepReadonlyRequirement` and `Thawed` do not (see "`kindOf` in `Opened`" below). The checks of an enum's variants and shared fields, and of a trait's shape, already did (see "`kindOf` in the declaration checks" below)
     3. Split the types of `val.ts` into files, then those of `enum.ts` and `trait.ts`
   - **A type that computes has a camelCase name, as in ArkType, unless TypeScript can print the name.** TypeScript prints a type
     under the name it is declared with (§15.2, 2026-12-24), so a type whose name can appear in an error, a hover or an emitted `.d.ts` stays in
@@ -34,6 +34,23 @@
     - `(Rec<Money> & UserId) | Flag` gets another message. No value fits its member `Rec<Money> & UserId`
     - A type that references itself without `Rec`, as `type N = string | N[]`, may get a second error beside its TS2589
   - **Cost.** core 15,354 → 14,397, trait 28,351 → 28,375, enum 65,233 → 65,390, plugin 69,525 → 69,416 instantiations, `index.d.ts` 153.17 → 153.87 kB
+
+- [x] ~~**`kindOf` in `Opened`.**~~ Done, 2026-12-28. `PayloadOf` returns the same type as before for every payload
+  - **`Opened` reads each member of a union separately,** so it no longer separates the Vals and the primitives of a union by hand
+  - **A generic function can now read the payload of its type parameter's constraint.** With `V extends Money`, `Val.unwrap(v).yen` was TS2339, and is now a `number`. TypeScript resolves a deferred conditional type through the constraint of
+    the type parameter only where the conditional distributes. Code that reads a field as another type, or returns the payload as a `V`, is still rejected (type hunt)
+  - **`Opened` compares an array with `readonly unknown[]` again, through `kindOf`.** That comparison made `Val<"C", Rec<C>[]>` TS2456 (§3.7). It no longer does, and a test in `val.test.ts` covers the declaration
+  - **Rejected: in `Opened`, a table indexed by the kind,** as `Validate` has. `Opened<Rec<C>[]>` was TS5115 on TypeScript 7.1, and a hover that should list the fields printed the name of the type that maps over them
+  - **Rejected: `kindOf` in `Erased`.** The cost did not change, but a trait that holds itself in a union of objects, as `Trait<"A", { f: { k: A; x: 1 } | { k: A; x: 2 } }>`, got four TS2615 errors in place of "an object payload cannot
+    be a union" (type hunt). The likely cause, not probed, is that `kindOf` compares the trait with `AnyTrait`, which reads the declaration
+  - **Rejected: `kindOf` in `DeepReadonly`.** With every branch on `kindOf`, `Val<"C", Rec<C>[]>` is TS2456 again, because TypeScript evaluates `DeepReadonly` while it resolves the type alias, and `kindOf` compares an array with
+    `readonly unknown[]`. With only the test for a Val on `kindOf`, trait costs 511, enum 2,713 and plugin 3,180 more instantiations
+  - **Rejected: `kindOf` in `Drafted`.** core costs 314 more instantiations, trait 200, enum 169 and plugin 213
+  - **Rejected: `kindOf` in `DeepReadonlyRequirement`.** plugin costs 27 more instantiations
+  - **Not tried: `Thawed`.** It passes a Val to `SeedOf`, whose constraint needs the test `T extends AnyVal`, so `kindOf` would add a test and replace none
+  - **How it was checked.** A probe compared the old and the new `Opened` and `PayloadOf` on about 3,700 types, made of 61 types, their unions and their intersections. The results differ only for types that no payload holds.
+    Chains of 8 to 40 nested Vals give the same errors with the old and the new types, on each of TypeScript 5.9, 6.0 and 7.1. The declarations that the compatibility check emits are identical
+  - **Cost.** core 14,204 → 14,076 instantiations. trait, enum and plugin are unchanged
 
 - [ ] **Seals that `implSeal` accepts, found by the type hunt of 2026-12-23 (§6.7).**
   - **A seal that declares `this` is accepted.** `this` is `undefined` at run time. `this: void` in `SealImpl` might reject it
@@ -1147,8 +1164,7 @@
   - **A type that `val.ts` exports today stays exported from it after the move,** because the declarations a user emits reference `valof/internal/val`
   - **Rejected: one file of types beside each runtime file, as `val.type.ts`.** `val.type.ts` would still hold about 1,900 lines, and a type such as
     `IsUnion` serves `val.ts`, `enum.ts` and `trait.ts` alike
-  - Done: `mismatched`, `ShapeFault` (a trait's shape), and `SharedFault` and `VariantFault` (an enum's shared fields and variants). Next: `DeepReadonly`, `Opened` and `Erased`, with
-    `Thawed` from `schema.ts` and `DeepReadonlyRequirement` from `plugin.ts`
+  - Done: `mismatched`, `ShapeFault` (a trait's shape), and `SharedFault` and `VariantFault` (an enum's shared fields and variants). Next: `DeepReadonly`, `Opened` and `Erased`
   - **`DeclarableShape`, `DeclarableVariants` and `DeclarableShared` stay beside `Trait` and `Enum`,** because each serves one signature
   - **A type in `enum-fault.ts` or `shape-fault.ts` that an error can print has a PascalCase name,** as `VariantsFault` and `ShapeFault` do. Such a type stays unresolved
     where the declaration contains a type parameter, and TypeScript prints its name
