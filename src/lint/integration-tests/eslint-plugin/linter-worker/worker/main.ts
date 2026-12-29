@@ -3,13 +3,14 @@ import { renameSync, writeFileSync } from "node:fs";
 import { Result as R } from "@praha/byethrow";
 
 import {
+  Answer,
   LinterWorker,
   WorkerFailure,
   type Reply,
 } from "../../../../eslint-plugin/linter-worker.ts";
 import { Position } from "../../../../parse/ast.ts";
 import { Finding, Kind } from "../../../../rules/index.ts";
-import { FilePath } from "../../../../shared/files.ts";
+import { Configs, FilePath } from "../../../../shared/files.ts";
 
 function main(): void {
   /** How many queries this thread has answered. */
@@ -33,11 +34,8 @@ function main(): void {
       }
       if (file === "env") return says(file, String(process.env["NODE_ENV"]));
       if (file === "reject") throw new Error("rejected");
-      // A function cannot be cloned, even as a property of the list, which is what this one is for.
-      if (file === "uncloneable") {
-        const findings: Finding[] = [];
-        return R.succeed(Object.assign(findings, { send: () => file }));
-      }
+      // A function cannot be cloned, even as a property of the answer, which is what this one is for.
+      if (file === "uncloneable") return R.succeed(Object.assign(answer([]), { send: () => file }));
       return says(file, `answered ${file} ${text}`.trim());
     },
     (error) => R.fail(WorkerFailure.seal({ message: `failed: ${String(error)}` })),
@@ -46,14 +44,21 @@ function main(): void {
 
 /** A reply holding one finding that says `message`. */
 function says(file: string, message: string): Reply {
-  return R.succeed([
-    Finding.seal({
-      kind: Kind.seal("no-unused-member"),
-      file: FilePath.seal(file),
-      at: Position.seal({ line: 1, column: 1 }),
-      message,
-    }),
-  ]);
+  return R.succeed(
+    answer([
+      Finding.seal({
+        kind: Kind.seal("no-unused-member"),
+        file: FilePath.seal(file),
+        at: Position.seal({ line: 1, column: 1 }),
+        message,
+      }),
+    ]),
+  );
+}
+
+/** An answer that no configuration file decides. */
+function answer(findings: Finding[]): Answer {
+  return Answer.seal({ findings, configs: Configs.seal([]), stamp: "" });
 }
 
 main();

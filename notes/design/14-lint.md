@@ -219,7 +219,7 @@ What remains is 30 ms of init and 45 ms for the first query, once per run. **We 
 
 ### `typescript` is not a peer dependency
 
-`oxc-parser` is an optional peer dependency because the linter **`import`s it into its own process**. Module resolution has to find the user's copy, and two copies mean two parsers.
+`oxc-parser` is an optional peer dependency because the linter **`import`s it into its own process**. Module resolution has to find the user's copy, and two copies mean two parsers. `oxc-resolver` is an optional peer dependency too (§14.32).
 
 `tsc` is different. On 7.x the linter spawns it as a subprocess, and on 5.x / 6.x it `require`s it, but **it never hands a TS object back to the user**, so there is no single instance to share. The binary it shells out to is an external tool, like `git`.
 
@@ -229,10 +229,10 @@ Not declaring it has these benefits: zero install footprint, no peer warnings an
 
 We also measured declaring it as a peer dependency. No nested copy was created (as the definition of peer says), and pnpm v11 stopped at the warning `[WARN] Issues with peer dependencies found`. Nothing breaks the user's code. But `typescript@7` is a thin shim whose real content is a 26 MB platform-specific optional dependency, so a duplicate would cost real space. Since we do not declare it, the issue does not arise.
 
-|              | dependency form                   | when missing                               |
-| ------------ | --------------------------------- | ------------------------------------------ |
-| `oxc-parser` | optional peer (imported)          | the whole CLI exits 2 and asks for install |
-| `tsc`        | not declared (spawned / required) | only the equals rule is skipped            |
+|                              | dependency form                   | when missing                                   |
+| ---------------------------- | --------------------------------- | ---------------------------------------------- |
+| `oxc-parser`, `oxc-resolver` | optional peer (imported)          | the whole CLI exits 2 and says what to install |
+| `tsc`                        | not declared (spawned / required) | only the equals rule is skipped                |
 
 ### The AST pass stays
 

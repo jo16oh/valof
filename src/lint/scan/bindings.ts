@@ -1,8 +1,6 @@
-import { dirname, extname, normalize, resolve } from "node:path";
-
 import { Val, type Private } from "../../lib/index.ts";
 import type { Node } from "../parse/ast.ts";
-import type { FilePath } from "../shared/files.ts";
+import { FilePath } from "../shared/files.ts";
 
 /** What an import binds a local name to: the exporting module and the name it exports. */
 export type ImportBinding = Val<"ImportBinding", { name: string; module: string }>;
@@ -106,7 +104,7 @@ export const Bindings = Val.companion<Bindings>()
      * `qualifier` is the namespace it was reached through, or `undefined`.
      */
     refOf: (bound, file: FilePath, local: string, qualifier: string | undefined): SymbolRef => {
-      const module = normalize(resolve(file));
+      const module = FilePath.key(file);
       if (qualifier !== undefined) {
         // The module `import * as ns` bound `ns` to, when `ns` is a namespace.
         const importedModule = own(bound.namespaces, qualifier);
@@ -119,42 +117,6 @@ export const Bindings = Val.companion<Bindings>()
     },
   }))
   .build();
-
-/** The files in this lint run, which a relative module specifier resolves against. */
-export type Modules = Val<"Modules", { known: KnownFiles }>;
-export const Modules = Val.companion<Modules>()
-  .option<Private<"seal">>()
-  .implCreate((files: readonly string[]) => ({
-    known: KnownFiles.fromEntries(files.map((file) => [normalize(resolve(file)), true] as const)),
-  }))
-  .impl(() => ({
-    /** The module `source` names from `file`: a file in the run, or a package. */
-    resolve: (modules, file: FilePath, source: string) => {
-      if (!source.startsWith(".")) return `package:${source}`;
-      const base = normalize(resolve(dirname(file), source));
-      const extension = extname(base);
-      const candidates = extension
-        ? [
-            base,
-            ...(
-              { ".js": [".ts", ".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] }[extension] ?? []
-            ).map((typescript) => `${base.slice(0, -extension.length)}${typescript}`),
-          ]
-        : [
-            base,
-            ...[".ts", ".tsx", ".mts", ".cts"].map((extension) => `${base}${extension}`),
-            ...["index.ts", "index.tsx", "index.mts", "index.cts"].map((entry) =>
-              resolve(base, entry),
-            ),
-          ];
-      return candidates.find((candidate) => Object.hasOwn(modules.known, candidate)) ?? base;
-    },
-  }))
-  .build();
-
-/** The resolved paths of the files in a run. */
-type KnownFiles = Val.Record<"KnownFiles", { [path: string]: true }>;
-const KnownFiles = Val.Record.companion<KnownFiles>().build();
 
 /** An own entry of a record, never one inherited from `Object.prototype`. */
 function own<T>(record: Readonly<Partial<Record<string, T>>>, key: string): T | undefined {

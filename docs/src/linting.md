@@ -5,7 +5,7 @@ valof-lint reports the mistakes the type checker cannot catch. It runs as a
 [standalone command](linting.md#cli).
 
 ```bash
-pnpm add -D oxc-parser   # valof does not install it for you
+pnpm add -D oxc-parser oxc-resolver   # valof does not install them for you
 ```
 
 ## Rules
@@ -48,6 +48,16 @@ exits 1 on any of them.
 
 `no-unused-member` reports what other tools miss. A member registered with `.impl(() => ({…}))` is
 not tree-shaken, and knip does not report it when it becomes unused.
+
+## Linting a workspace
+
+Include every workspace package in the project, as in `valof-lint 'packages/*/src/**/*.ts'` or in
+`settings.valof.project`. The rules do not follow an import to a file outside the project.
+
+If the `exports` of a package lead to built files, add a condition to them that leads to its source,
+and set the condition in
+[`customConditions`](https://www.typescriptlang.org/tsconfig/#customConditions) in the tsconfig of
+the importing file.
 
 ## Enforcing Valof for data types
 

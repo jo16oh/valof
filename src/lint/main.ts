@@ -105,8 +105,8 @@ function usage(): string {
     "  // valof-lint-disable-whole-file no-unused-member -- why",
     "  // valof-lint-disable-all-whole-file -- every rule, for a generated file",
     "",
-    "Needs oxc-parser, which valof leaves for you to install:",
-    "  pnpm add -D oxc-parser",
+    "Needs oxc-parser and oxc-resolver, which valof leaves for you to install:",
+    "  pnpm add -D oxc-parser oxc-resolver",
   ].join("\n");
 }
 

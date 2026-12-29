@@ -1,6 +1,6 @@
 import { ErrorFactory } from "@praha/error-factory";
 
-import type { MissingParserError } from "../parse/parser.ts";
+import type { PeersError } from "../shared/peers.ts";
 
 /** `--skip <kind>` with a kind no rule has. */
 export class UnknownRuleError extends ErrorFactory({
@@ -59,7 +59,7 @@ export class NoFilesMatchedError extends ErrorFactory({
 
 /** What the command reports before exiting 2, because the run never started. */
 export type UsageError =
-  | MissingParserError
+  | PeersError
   | UnknownRuleError
   | NotOptInError
   | UnknownSettingError

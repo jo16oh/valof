@@ -1,5 +1,3 @@
-import { normalize, resolve } from "node:path";
-
 import type { Enum, EnumCompanion } from "../../lib/enum.ts";
 import { Val } from "../../lib/index.ts";
 import type { Companion, Reserved } from "../../lib/val.ts";
@@ -13,7 +11,7 @@ import {
   type Position,
 } from "../parse/ast.ts";
 import type { Parser } from "../parse/parser.ts";
-import type { FilePath } from "../shared/files.ts";
+import { FilePath } from "../shared/files.ts";
 import {
   Aliases,
   type Alias,
@@ -23,7 +21,7 @@ import {
   type ReadonlyWritten,
   type TraitAlias,
 } from "./aliases.ts";
-import { Bindings, ImportBinding, ImportMap, Modules, Names, SymbolRef } from "./bindings.ts";
+import { Bindings, ImportBinding, ImportMap, Names, SymbolRef } from "./bindings.ts";
 import {
   CompanionSite,
   chainRoot,
@@ -36,6 +34,7 @@ import {
 } from "./chains.ts";
 import { directives, type Directive } from "./directives.ts";
 import { models, type Models } from "./models.ts";
+import type { Modules } from "./modules.ts";
 
 // The pieces a `Scan` is made of, for the rules to read off it.
 export { ImportMap } from "./bindings.ts";
@@ -259,7 +258,7 @@ export const Exports = Val.Record.companion<Exports>()
     from: (scans: readonly Scan[]): Exports =>
       pipe(
         scans.flatMap(({ file, exportedRefs }) => {
-          const module = normalize(resolve(file));
+          const module = FilePath.key(file);
           return Refs.entries(exportedRefs).map(
             ([name, target]) => [SymbolRef.fromExport(module, name).key, target] as const,
           );
@@ -351,7 +350,7 @@ function scan(
   const lines = Lines.from(source);
   const resolved = new Map<string, string>();
   const resolveModule = (module: string): string => {
-    const found = Modules.resolve(modules, file, module);
+    const found = modules.resolve(file, module);
     resolved.set(module, found);
     return found;
   };

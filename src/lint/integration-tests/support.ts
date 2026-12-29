@@ -52,7 +52,7 @@ export type Reported = { rule: Kind; at: string };
 /** The package root, which is where the command runs. */
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-/** One run in process, as the command makes it. Throws when oxc-parser is not installed. */
+/** One run in process, as the command makes it. Throws when a peer is missing or too old. */
 export async function lint(
   files: readonly string[],
   options: LintOptions = LintOptions.create(),
@@ -145,20 +145,32 @@ export function cliKeepingIn(cwd: string, ...args: string[]): Run {
   return spawn([], args, undefined, cwd, keeping());
 }
 
+/** The same, failing where it loads oxc-parser. */
+export function cliKeepingUnparsedIn(cwd: string): Run {
+  const hook = fileURLToPath(new URL("unloaded-oxc-parser.ts", import.meta.url));
+  return spawn(["--import", hook], [], undefined, cwd, keeping());
+}
+
 /** The environment without `VALOF_LINT_CACHE`, so the linter keeps its scans on disk. */
 export function keeping(): NodeJS.ProcessEnv {
   const { VALOF_LINT_CACHE: _, ...env } = process.env;
   return env;
 }
 
-/** The same, with a parser that fails to load for another reason. */
-export function cliWithBrokenParser(...args: string[]): Run {
-  return spawn(["--import", fileURLToPath(new URL("broken-oxc-parser.ts", import.meta.url))], args);
+/** What importing each peer finds: no package, one that fails to load, or one too old. */
+export type Peers = { parser?: "no" | "broken"; resolver?: "no" | "broken" | "old" };
+
+/** The flags that make each import of a peer find what `peers` says. */
+function preloads(peers: Peers): string[] {
+  return Object.entries(peers).flatMap(([name, state]) => [
+    "--import",
+    fileURLToPath(new URL(`${state}-oxc-${name}.ts`, import.meta.url)),
+  ]);
 }
 
-/** The same, with the parser out of reach, as it is before anyone installs it. */
-export function cliWithoutParser(...args: string[]): Run {
-  return spawn(["--import", fileURLToPath(new URL("no-oxc-parser.ts", import.meta.url))], args);
+/** The command, with its peers as `peers` says. */
+export function cliWithPeers(peers: Peers, ...args: string[]): Run {
+  return spawn(preloads(peers), args);
 }
 
 /** The same, with TypeScript out of reach. */
@@ -166,17 +178,7 @@ export function cliWithoutTypeScript(...args: string[]): Run {
   return spawn(["--import", fileURLToPath(new URL("no-typescript.ts", import.meta.url))], args);
 }
 
-/**
- * Runs a module's default export with the parser out of reach, and prints what it threw. `broken`
- * makes the parser fail to load for another reason than a missing install.
- */
-export function withoutParser(module: string, broken = false): Run {
-  return spawn(
-    [
-      "--import",
-      fileURLToPath(new URL(broken ? "broken-oxc-parser.ts" : "no-oxc-parser.ts", import.meta.url)),
-    ],
-    [module],
-    fileURLToPath(new URL("no-parser/run.ts", import.meta.url)),
-  );
+/** Runs a module's default export with its peers as `peers` says, and prints what it threw. */
+export function moduleWithPeers(peers: Peers, module: string): Run {
+  return spawn(preloads(peers), [module], fileURLToPath(new URL("peers/run.ts", import.meta.url)));
 }

@@ -11,6 +11,11 @@ const UNDER = "**/*.{ts,tsx,mts,cts}";
 export type FilePath = Val<"FilePath", string>;
 export const FilePath = Val.companion<FilePath>()
   .impl(() => ({
+    /**
+     * The absolute path, however the run spelled it. It identifies the file as a module, so a
+     * declaration in it and an import that leads to it agree.
+     */
+    key: (file): string => resolve(file),
     /** Whether a finding in the file is reported. `targets` is `null` when every file is. */
     isTarget: (file, targets: Readonly<Partial<Record<string, true>>> | null): boolean =>
       targets === null || Object.hasOwn(targets, resolve(file)),
@@ -70,6 +75,15 @@ export const Project = Val.companion<Project>()
      * it, so a run's answer can be kept for as long as it holds.
      */
     stat: (project): string => stamp(project),
+  }))
+  .build();
+
+/** The files that decide where a project's imports lead, whether or not each exists. */
+export type Configs = Val<"Configs", FilePath[]>;
+export const Configs = Val.companion<Configs>()
+  .impl(() => ({
+    /** Each file's path, modification time and size, or that it is gone. */
+    stat: (configs): string => stamp(configs),
   }))
   .build();
 
