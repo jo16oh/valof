@@ -181,11 +181,21 @@ export type Collection = RecordOf<string, unknown>;
  * The third type argument declares traits, as a {@link Val}'s does. A trait with fields is a type
  * error. Hold the record in a field of a Val that declares it.
  */
+// Not an `UncheckedVal`, whose payload depends on the traits. TypeScript would leave that payload
+// unresolved until the record is used, and a Val that the record holds and that references the record
+// would be circular.
 export type ValRecord<
   B extends OneLiteral<B, "a Val's brand must be one string literal">,
   R extends CheckedRecord<R>,
   Tr extends AnyTrait & DeclarableTraits<Tr, Collection> = never,
-> = UncheckedVal<B, RecordOf<keyof R & string, R[keyof R]>, Tr>;
+> = DeepReadonly<RecordOf<keyof R & string, R[keyof R]>> &
+  Phantom<B, RecordOf<keyof R & string, R[keyof R]>> &
+  Verdict<
+    IsOneLiteral<B> extends false
+      ? Invalid<"a Val's brand must be one string literal">
+      : Verdicted<RecordOf<keyof R & string, R[keyof R]>, Tr>
+  > &
+  TraitBrand<Tr>;
 
 /**
  * A branded value type. A declared trait adds the fields it requires to the payload.

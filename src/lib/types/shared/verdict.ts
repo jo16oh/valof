@@ -32,14 +32,12 @@ type Checks<T, Tr extends AnyTrait> = [T] extends [Validate<T>]
 /** The declared payload, with the fields the traits require when it is a record. */
 export type Holding<T, Tr extends AnyTrait> = [Tr] extends [never]
   ? T
-  : [T] extends [Collection]
-    ? T
-    : IsRecord<T> extends true
-      ? // A payload that redeclares a trait's field is rejected. Here the payload's declaration of the field replaces the trait's, because the two would resolve each other where both hold a `Rec`.
-        [keyof T & keyof FieldsOf<Tr>] extends [never]
-        ? T & FieldsOf<Tr>
-        : T & Omit<FieldsOf<Tr>, keyof T>
-      : T;
+  : IsRecord<T> extends true
+    ? // A payload that redeclares a trait's field is rejected. Here the payload's declaration of the field replaces the trait's, because the two would resolve each other where both hold a `Rec`.
+      [keyof T & keyof FieldsOf<Tr>] extends [never]
+      ? T & FieldsOf<Tr>
+      : T & Omit<FieldsOf<Tr>, keyof T>
+    : T;
 
 /**
  * Whether the declared payload agrees with its traits, or the sentence saying why not.
