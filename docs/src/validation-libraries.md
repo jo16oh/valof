@@ -82,7 +82,7 @@ Item.fromRaw({ name: "apple", price: { yen: -1, note: "" } }); // { issues: […
 
 Pass the schema to any library that takes a Standard Schema, as in tRPC's
 `procedure.input(toSchema(Item))`. Zod and Valibot do not accept a Standard Schema inside their own
-schemas. There, call `Money.fromRaw` in a custom schema.
+schemas, so call `Money.fromRaw` in a custom schema instead.
 
 `toSchema` does not keep the structure of the original schema, so a library cannot generate a JSON
 Schema from it.
