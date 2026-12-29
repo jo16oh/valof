@@ -1,5 +1,5 @@
 import { development } from "../env.ts";
-import type { Invalid } from "../val.ts";
+import type { Invalid, Wired } from "../val.ts";
 import { hidesParameter } from "./parameters.ts";
 
 /**
@@ -42,14 +42,18 @@ export type Looses<M> = { [K in keyof M]: Loose<M[K]> };
  * Placed on the parameter beside `CompanionMembers`, which has to stay a single function
  * type to give the Val parameter its contextual type.
  */
-export type Arity<M> = { [K in keyof M]: Omission<M[K]> };
+export type Arity<M, Names = Wired> = { [K in keyof M]: Omission<M[K]> } & Listing<M, Names>;
 
 /**
  * {@link Arity} for a member that does not take the value, which may take no argument at all. It
  * must be a function: a value would be made when the companion is built, before the declarations
  * that follow it in the file.
  */
-export type LooseArity<M> = {
+export type LooseArity<M, Names = Wired> = Functions<M> & Listing<M, Names>;
+
+// An alias of its own. Written inside `LooseArity`, it makes a variant's builder differ from its own
+// declaration.
+export type Functions<M> = {
   [K in keyof M]: M[K] extends (...args: infer P) => unknown
     ? P extends []
       ? unknown
@@ -57,6 +61,22 @@ export type LooseArity<M> = {
     : // An `Invalid` rather than a bare message, because the message intersected with a primitive constant resolves to `never`.
       Invalid<"`implAssoc` holds only functions, so write a value as a function that takes no argument">;
 };
+
+// Rejects members whose index signature matches one of `Names`, which the companion takes. A step's
+// constraint declares such a name `never`, but TypeScript does not compare an index signature with
+// an optional key. While TypeScript types the parameters, `M` is the constraint itself, whose value
+// under each name is `undefined`.
+export type Listing<M, Names> = [
+  // Distributes, because `keyof` a union hides a signature that only one of its types has.
+  M extends unknown
+    ? // A lookup by `never` gives the value of the index signature.
+      keyof M & Names extends never
+      ? never
+      : M[keyof M & Names] & {}
+    : never,
+] extends [never]
+  ? unknown
+  : Invalid<"an index signature can hide a name the companion takes; list the members">;
 
 /** Why {@link Arity} rejects a member, or `unknown` where it does not. */
 export type Omission<F> = F extends (...args: infer P) => unknown

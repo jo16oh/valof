@@ -3840,12 +3840,6 @@ describe("building", () => {
 
       expectTypeOf(Item).not.toHaveProperty("whatever");
       expect(Item.doubled(Item.seal({ cents: 2 }))).toBe(4);
-      const fns: Record<string, () => number> = { any: () => 1 };
-      // A step that returns a record keeps it.
-      const Held = Val.companion<Money>()
-        .implAssoc(() => fns)
-        .build();
-      expect(Held["any"]?.()).toBe(1);
       Val.companion<Money>()
         .impl(() => ({}))
         // @ts-expect-error nothing registered `nope`
@@ -5413,16 +5407,18 @@ describe("building", () => {
       test("a record that does not list its keys does not implement them", () => {
         type Member = (c: Crate) => string;
         const start = Val.companion<Crate>();
-        const wide: Record<string, Member> = {};
-        const optional: Record<string, Member | undefined> = {};
+        const greets: Record<`${string}t`, Member> = {};
+        const optional: Record<`${string}t`, Member | undefined> = {};
         const pattern: Record<`${string}y`, Member> = {};
-        expectTypeOf(start.impl(() => wide).build).toExtend<Invalid<string>>();
+        expectTypeOf(start.impl(() => greets).build).toExtend<Invalid<string>>();
         expectTypeOf(start.impl(() => optional).build).toExtend<Invalid<string>>();
         const weighed = start.implTrait(Greetable, () => ({
           toWire: (c, sep) => `${c.id}${sep}`,
         }));
         expectTypeOf(weighed.impl(() => pattern).build).toExtend<Invalid<string>>();
-        expectTypeOf(start.use((b) => b.impl(() => wide)).build).toExtend<Invalid<string>>();
+        // @ts-expect-error the plugin's names include a trait's member
+        const used = start.use((b) => b.impl(() => greets));
+        expectTypeOf(used.build).toExtend<Invalid<string>>();
       });
 
       test("nor does an optional member, whose key is listed", () => {
@@ -5438,7 +5434,7 @@ describe("building", () => {
       });
 
       test("nor does it hide the ones the chain implements", () => {
-        const wide: Record<string, (c: Crate) => string> = { zed: (c) => c.id };
+        const wide: Record<`z${string}`, (c: Crate) => string> = { zed: (c) => c.id };
         const Wide = Val.companion<Crate>()
           .implTrait(Greetable, () => ({ toWire: (c, sep) => `${c.id}${sep}` }))
           .implTrait(Weighed)
