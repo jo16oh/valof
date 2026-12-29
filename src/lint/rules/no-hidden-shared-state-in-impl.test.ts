@@ -26,6 +26,12 @@ test("reports a step function that declares something, and spares a block that o
   );
 });
 
+test("reports the function passed to a `Val.Record`'s `implTrait`", async () => {
+  expect(await lint("record-trait")).toEqual([
+    { rule: HiddenSharedStateInImpl, at: "record-trait.ts:8:23" },
+  ]);
+});
+
 test("reports a step function written after an option step", async () => {
   expect(await lint("options")).toEqual([
     { rule: HiddenSharedStateInImpl, at: "options.ts:6:9" },

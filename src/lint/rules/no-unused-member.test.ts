@@ -331,6 +331,14 @@ describe("Trait members", () => {
     expect(await messages("plugin-trait")).toEqual(["Loud.mute is never read"]);
   });
 
+  test("reads the traits a `Val.Record` declares, implemented by hand or by a plugin", async () => {
+    expect(await messages("record-trait")).toEqual([
+      "Counted.hidden is never read",
+      "Tags.hidden is never read",
+      "Loud.mute is never read",
+    ]);
+  });
+
   test.each(["plugin-trait-spelling", "plugin-trait-grouped-alias"])(
     "reads the traits a type declares in %s",
     async (fixture) => {

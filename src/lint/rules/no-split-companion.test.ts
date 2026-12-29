@@ -46,6 +46,12 @@ test("reports a Trait companion split from its declaration", async () => {
   expect(await lint("trait")).toEqual([{ rule: SplitCompanion, at: "trait/companion.ts:4:51" }]);
 });
 
+test("reports the companion of a `Val.Record` that declares a trait", async () => {
+  expect(await lint("record-trait")).toEqual([
+    { rule: SplitCompanion, at: "record-trait/companion.ts:5:48" },
+  ]);
+});
+
 test("reports an Enum companion written beside an imported declaration", async () => {
   expect(await lint("enum")).toEqual([{ rule: SplitCompanion, at: "enum/companion.ts:7:37" }]);
 });

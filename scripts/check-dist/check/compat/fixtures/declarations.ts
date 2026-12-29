@@ -129,6 +129,15 @@ export const named = Name.seal({ text: "a" });
 export type Prices = Val.Record<"Prices", { [key: string]: number }>;
 export const Prices = Val.Record.companion<Prices>().implSeal(sealing()).build();
 export const priced = Prices.fromEntries([["a", 1]]);
+export type Counted = Trait<"Counted", Record<never, never>, { count: (self: Self) => number }>;
+export const Counted = Trait.companion<Counted>().build();
+export type Stocked = Val.Record<"Stocked", { [key: string]: number }, Counted>;
+export const Stocked = Val.Record.companion<Stocked>()
+  .implSeal(sealing())
+  .implTrait(Counted, ({ keys }) => ({ count: (s) => keys(s).length }))
+  .build();
+export const stocked = Stocked.fromEntries([["a", 1]]);
+export const boxedStock = (stock: Stocked) => Stocked.dyn<Counted>(stock);
 export type Titled = Val<"Titled", { id: string }, Greetable>;
 export const Titled = Val.companion<Titled>().implSeal(sealing()).implTrait(Greetable).build();
 export const titled = Titled.seal({ id: "a", name: "alice" });
