@@ -35,7 +35,6 @@ test("reports a named data or primitive type outside Valof, and spares Valof typ
     `14:13 ${primitive("Status")}`,
     `15:13 ${data("Ids")}`,
     `16:13 ${data("Partialed")}`,
-    `17:27 ${data("OnRow")}`,
     "23:29 Name is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
     `38:13 ${primitive("Flag")}`,
     `39:13 ${primitive("Code")}`,
@@ -120,6 +119,19 @@ test("spares a payload type under `val` or `readPayload` in a plugin's state, an
 
 test("spares an object nested in the payload of a Val, a variant or a `Val.Record`", async () => {
   expect(await reported({}, "nested")).toEqual([]);
+});
+
+test("spares the data types in a function type's signature, and reports the others beside it", async () => {
+  expect(await reported(EVERY, "function-types")).toEqual([
+    "14:34 Named is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
+    `15:13 ${data("Handlers")}`,
+    `16:44 ${data("Mixed")}`,
+    `17:13 ${data("Method")}`,
+    `18:18 ${data("Reader")}`,
+    "21:34 this constraint declares a data shape; write a Trait or an Enum",
+    "25:13 TakesQuery takes its type out of a value; declare a Val instead",
+    "26:13 ReturnsExtracted takes its type out of a value; declare a Val instead",
+  ]);
 });
 
 test("spares what a Valof type holds: a payload type at any depth, and a type taken out of a value", async () => {
