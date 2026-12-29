@@ -9,6 +9,7 @@ import {
   DataTypeOutsideValof,
   UnnecessaryAlias,
   cliKeepingIn,
+  cliKeepingUnparsedIn,
   lint,
 } from "../support.ts";
 import { inProject, json, misuse, reExport, USER, write, type Tree } from "./project.ts";
@@ -176,6 +177,16 @@ test("resolves imports from and between buffers that disk does not hold", async 
   });
 });
 
+test.each([
+  { from: "./user.js", buffer: "src/user.ts" },
+  { from: "./user.mjs", buffer: "src/user.mts" },
+  { from: "./user", buffer: "src/user/index.ts" },
+])("resolves $from to the buffer $buffer", async ({ from, buffer }) => {
+  await inProject({ files: { "src/app.ts": misuse(from) } }, async (dir) => {
+    expect(await found(dir, { overlay: { [buffer]: USER } })).toEqual(both("src/app.ts"));
+  });
+});
+
 test("prefers a buffer to the file on disk that a relative import would otherwise name", async () => {
   const files = { "src/user/index.ts": "export class User {}\n", "src/app.ts": misuse("./user") };
   await inProject({ files }, async (dir) => {
@@ -295,6 +306,16 @@ test.each<{ route: string; tree: Tree }>([
     );
   },
 );
+
+test("loads no parser where every scan is stored", async () => {
+  await inProject(PATHS_PROJECT, (dir) => {
+    write(join(dir, "node_modules/.keep"), "");
+    expect(cliKeepingUnparsedIn(dir).stderr).toContain("loaded the parser");
+    const first = cliKeepingIn(dir);
+    expect(first.stdout).toContain(BypassedCompanion);
+    expect(cliKeepingUnparsedIn(dir)).toEqual(first);
+  });
+});
 
 test("walks a stored scan again once a tsconfig sends its imports elsewhere", async () => {
   await inProject(PATHS_PROJECT, (dir) => {

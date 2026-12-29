@@ -145,6 +145,12 @@ export function cliKeepingIn(cwd: string, ...args: string[]): Run {
   return spawn([], args, undefined, cwd, keeping());
 }
 
+/** The same, failing where it loads oxc-parser. */
+export function cliKeepingUnparsedIn(cwd: string): Run {
+  const hook = fileURLToPath(new URL("unloaded-oxc-parser.ts", import.meta.url));
+  return spawn(["--import", hook], [], undefined, cwd, keeping());
+}
+
 /** The environment without `VALOF_LINT_CACHE`, so the linter keeps its scans on disk. */
 export function keeping(): NodeJS.ProcessEnv {
   const { VALOF_LINT_CACHE: _, ...env } = process.env;
