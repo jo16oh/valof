@@ -72,6 +72,9 @@ listing it. A payload cannot list one of them again.
 The companion must implement every trait its type declares. Until it does, `.build()` is a type
 error that says which trait is missing.
 
+A [record](records.md#implement-traits-on-a-record) can declare traits too, but only those that
+require no fields.
+
 ## Give a default implementation
 
 Every Val writing its own `greet` repeats the same line. A trait can implement a member itself, from

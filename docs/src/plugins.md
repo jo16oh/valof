@@ -193,7 +193,9 @@ Scores.total(
 ```
 
 For `"record"`, the first type argument describes the entries, as `Record<string, number>`, or is a
-`Val.Record`.
+`Val.Record`. It cannot be an `Impl`. A plugin that takes a `Val.Record` applies to that record
+alone. To accept every record that declares a trait, constrain the plugin's own `S` with
+[`CompanionBuilderState<unknown, "record"> & { val: Impl<Tr> }`](api.md#plugin-types).
 
 An enum has no `.implSeal` or `.implCreate` of its own. Apply a plugin that registers a seal or
 `create` to each variant.

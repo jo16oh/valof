@@ -125,6 +125,42 @@ const Headers = Val.Record.companion<Headers>()
 Headers.fromRawEntries([["x-id", " a1 "]]); // { "x-id": "a1" }
 ```
 
+## Implement traits on a record
+
+A record declares its [traits](traits.md) in the third type argument, and its companion implements
+them as a Val's does:
+
+```ts
+import { Trait, Val, type Dyn, type Self } from "valof";
+
+type Countable = Trait<"Countable", Record<never, never>, { count: (self: Self) => number }>;
+const Countable = Trait.companion<Countable>().build();
+
+type Tags = Val.Record<"Tags", { [tag: string]: true }, Countable>;
+const Tags = Val.Record.companion<Tags>()
+  .implTrait(Countable, ({ keys }) => ({ count: (tags) => keys(tags).length }))
+  .build();
+
+type Note = Val<"Note", { text: string }, Countable>;
+const Note = Val.companion<Note>()
+  .implTrait(Countable, () => ({ count: (note) => note.text.length }))
+  .build();
+
+const counted: Dyn<Countable>[] = [
+  Tags.dyn<Countable>(Tags.fromEntries([["new", true]])),
+  Note.dyn<Countable>(Note.seal({ text: "hello" })),
+];
+counted.map((box) => box.count()); // [1, 5]
+```
+
+`dyn` [boxes a record](traits.md#hold-values-of-different-types-together) as it boxes a Val, so both
+can be stored in one array.
+
+- A record can declare only a trait that requires no fields. To implement a trait with fields, hold
+  the record in a field of a Val that declares the trait.
+- A trait that a record declares cannot have a member named `set`, `delete`, `has`, `keys`,
+  `values`, `entries` or `fromEntries`, because the record's companion has its own.
+
 ## Keys and self-reference
 
 A record's key cannot be a literal, such as `"en" | "ja"`. Where the keys are known in advance,
