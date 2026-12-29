@@ -41,9 +41,12 @@ export class Modules {
 
   /**
    * The module `source` names from `file`: the {@link FilePath.key} of a file in the run, or a key
-   * no file in the run has.
+   * no file in the run has. `valof` always has the key `package:valof`.
    */
   resolve(file: FilePath, source: string): string {
+    // A rule that looks for an export of Valof looks for this key, so `paths` or a workspace link to
+    // Valof's source must not change it.
+    if (source === "valof") return "package:valof";
     if (!source.startsWith(".")) return this.#onDisk(file, source) ?? `package:${source}`;
 
     const base = resolve(dirname(file), source);
