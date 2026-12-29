@@ -179,3 +179,7 @@ export const withPet = <
   b: CompanionBuilder<S>,
 ) => b.implAssoc(() => ({ zero: () => 0 }));
 export const PetBoth = petSchema.use(withPet).build();
+export const stated = <S extends CompanionBuilderState<Record<string, number>, "record">>(
+  b: CompanionBuilder<S>,
+) => b.impl(({ values }) => ({ size: (self) => values(self).length }));
+export const Stated = Val.Record.companion<Scores>().use(stated).build();

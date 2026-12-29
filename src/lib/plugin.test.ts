@@ -1336,6 +1336,204 @@ describe("a plugin that writes a field", () => {
   });
 });
 
+describe("a plugin that declares its own `S`", () => {
+  const initialed = CompanionPlugin.create<{ name: string }>()((b) =>
+    b.impl(() => ({ initial: (self) => self.name.charAt(0) })),
+  );
+
+  test("reads the fields it requires, and cannot write them", () => {
+    const shouting = <S extends CompanionBuilderState<{ name: string }>>(b: CompanionBuilder<S>) =>
+      b
+        .implSeal((value, sealed) => {
+          expectTypeOf(value.name).toEqualTypeOf<string>();
+
+          return value.name === "" ? undefined : sealed();
+        })
+        .use(initialed)
+        .impl(({ initial }) => ({
+          shout: (self) => `${initial(self)}: ${self.name.toUpperCase()}`,
+        }));
+    const User = Val.companion<User>().use(shouting).build();
+
+    expect(User.seal({ id: "1", name: "" })).toBeUndefined();
+    expect(User.shout(Val.of<User>(ada))).toBe("A: ADA");
+    // @ts-expect-error the `name` is a number
+    Val.companion<Val<"PluginStateNumbered", { name: number }>>().use(shouting);
+    // @ts-expect-error a Circle has no `name`
+    Enum.companion<Shape>().Circle.use(shouting);
+
+    const writes = <S extends CompanionBuilderState<{ name: string }>>(b: CompanionBuilder<S>) =>
+      b
+        .implSeal((value, sealed) => {
+          // @ts-expect-error the payload is read-only
+          value.name = "";
+
+          return sealed();
+        })
+        .impl(({ seal }) => ({
+          clear: (self) => {
+            // @ts-expect-error and so is the Val
+            self.name = "";
+          },
+          // @ts-expect-error the field may be a Val
+          blank: (self) => seal({ ...self, name: "" }),
+        }))
+        .implAssoc(({ seal }) => ({
+          // @ts-expect-error the field of a payload it receives may be a Val too
+          remade: (payload: S["payload"]) => seal({ ...payload, name: "" }),
+        }));
+    Val.companion<User>().use(writes);
+  });
+
+  test("reads a record's entries, keys and values", () => {
+    const counts = CompanionPlugin.create<Record<string, number>, "record">()((b) =>
+      b.impl(({ keys }) => ({ count: (self) => keys(self).length })),
+    );
+    const capped = <S extends CompanionBuilderState<Record<string, number>, "record">>(
+      b: CompanionBuilder<S>,
+    ) =>
+      b
+        .implSeal((entries, sealed) =>
+          Object.values(entries).some((n) => n > 10) ? undefined : sealed(),
+        )
+        .use(counts)
+        .impl(({ values, entries, count }) => ({
+          mean: (self) => values(self).reduce<number>((sum, n) => sum + n, 0) / count(self),
+          highest: (self) => Math.max(...entries(self).map(([, n]): number => n)),
+        }));
+    const Scores = Val.Record.companion<Scores>().use(capped).build();
+    const scores = Val.Record.companion<Scores>()
+      .build()
+      .fromEntries(Object.entries({ a: 1, b: 3 }));
+
+    expect(Scores.fromEntries([["a", 11]])).toBeUndefined();
+    expect([Scores.mean(scores), Scores.highest(scores)]).toEqual([2, 3]);
+    // @ts-expect-error the values are strings
+    Val.Record.companion<Val.Record<"PluginStateNames", { [key: string]: string }>>().use(capped);
+
+    type Id = Val<"PluginStateId", string>;
+    const byId = <S extends CompanionBuilderState<Record<Id, number>>>(b: CompanionBuilder<S>) =>
+      b.impl(({ keys, entries }) => ({
+        ids: (self): readonly Id[] => keys(self),
+        first: (self): Id | undefined => entries(self)[0]?.[0],
+      }));
+    Val.Record.companion<Val.Record<"PluginStateRanks", { [key: Id]: number }>>().use(byId);
+    // @ts-expect-error the keys are plain strings
+    Val.Record.companion<Scores>().use(byId);
+
+    const places = <S extends CompanionBuilderState<Record<string, { city: string }>>>(
+      b: CompanionBuilder<S>,
+    ) =>
+      b
+        .implSeal((entries, sealed) => {
+          // @ts-expect-error a value is read-only
+          entries["a"]!.city = "";
+
+          return sealed();
+        })
+        .impl(({ set, values }) => ({
+          moved: (self, key: S["key"]) => {
+            const [place] = values(self);
+            // @ts-expect-error a value is read-only here too
+            place!.city = "";
+
+            // @ts-expect-error the field may be a Val
+            return set(self, key, { ...place!, city: "" });
+          },
+        }));
+    type Places = Val.Record<"PluginStatePlaces", { [key: string]: { city: string } }>;
+    Val.Record.companion<Places>().use(places);
+  });
+
+  test("takes an enum, a `Val.Record` or a trait's `Impl`, and `use` rejects any other type", () => {
+    const measured = <S extends CompanionBuilderState<Shape>>(b: CompanionBuilder<S>) =>
+      b.impl(({ match, [Tag]: { key } }) => ({
+        size: (self) => match(self, { Circle: ({ r }): number => r, Square: ({ side }) => side }),
+        named: (self) => {
+          expectTypeOf(self[key]).toEqualTypeOf<"Circle" | "Square">();
+
+          return self[key];
+        },
+      }));
+    const Shape = Enum.companion<Shape>().use(measured).build();
+    const square = Shape.Square.create({ side: 2 });
+    expect([Shape.size(square), Shape.named(square)]).toEqual([2, "Square"]);
+    // @ts-expect-error a variant is not the enum
+    Enum.companion<Shape>().Circle.use(measured);
+
+    const same = <S extends CompanionBuilderState<Scores>>(b: CompanionBuilder<S>) =>
+      b.impl(({ values }) => ({
+        same: (self): Scores => self,
+        numbers: (self): readonly number[] => values(self),
+      }));
+    Val.Record.companion<Scores>().use(same);
+    // @ts-expect-error another record with the same entries
+    Val.Record.companion<Val.Record<"PluginStateOther", { [key: string]: number }>>().use(same);
+
+    type Greet = Trait<"PluginStateGreet", { name: string }, { greet: (self: Self) => string }>;
+    const Greet = Trait.companion<Greet>().build();
+    const greets = <S extends CompanionBuilderState<Impl<Greet>>>(b: CompanionBuilder<S>) =>
+      b.implTrait(Greet, () => ({ greet: (self) => `I am ${self.name}` }));
+    Val.companion<Val<"PluginStatePet", { age: number }, Greet>>().use(greets);
+    // Without `implTrait`, only the constraint can reject the plugin.
+    const introduces = <S extends CompanionBuilderState<Impl<Greet>>>(b: CompanionBuilder<S>) =>
+      b.impl(() => ({ introduced: (self) => self.name }));
+    // @ts-expect-error a User has a `name`, and does not declare the trait
+    Val.companion<User>().use(introduces);
+  });
+
+  test("takes a kind, with or without a requirement, and every kind without arguments", () => {
+    const labelled = <S extends CompanionBuilderState<unknown, "enum">>(b: CompanionBuilder<S>) =>
+      b.implAssoc((supplied) => ({ tagKey: (): string => supplied[Tag].key }));
+    expect(Enum.companion<Shape>().use(labelled).build().tagKey()).toBe("_tag");
+    // @ts-expect-error a User is not an enum
+    Val.companion<User>().use(labelled);
+
+    type Event = Enum<"PluginStateEvent", { Opened: { at: number }; Closed: {} }, { id: string }>;
+    const identified = <S extends CompanionBuilderState<{ id: string }, "enum">>(
+      b: CompanionBuilder<S>,
+    ) => b.impl((supplied) => ({ path: (self): string => `${supplied[Tag].key}/${self.id}` }));
+    const Event = Enum.companion<Event>().use(identified).build();
+    expect(Event.path(Event.Closed.create({ id: "1" }))).toBe("_tag/1");
+    // @ts-expect-error a Shape has no `id`
+    Enum.companion<Shape>().use(identified);
+
+    const one = <S extends CompanionBuilderState>(b: CompanionBuilder<S>) =>
+      b.implAssoc(() => ({ one: () => 1 }));
+    Val.companion<User>().use(one);
+    Val.Record.companion<Scores>().use(one);
+    Enum.companion<Shape>().use(one);
+    Enum.companion<Shape>().Circle.use(one);
+  });
+
+  test("intersects a key that the arguments do not constrain", () => {
+    const remakes = <
+      S extends CompanionBuilderState<{ name: string }> & {
+        readonly create: (name: string) => unknown;
+      },
+    >(
+      b: CompanionBuilder<S>,
+    ) => b.impl(({ create }) => ({ remake: (self) => create(self.name) }));
+    const User = Val.companion<User>()
+      .implCreate((name: string) => ({ id: "new", name }))
+      .use(remakes)
+      .build();
+
+    expect(User.remake(Val.of<User>(ada))).toEqual({ id: "new", name: "Ada" });
+    // @ts-expect-error no `create` is registered
+    Val.companion<User>().use(remakes);
+  });
+
+  test("checks its type arguments as `CompanionPlugin.create` does", () => {
+    // @ts-expect-error a key cannot be optional
+    expectTypeOf<CompanionBuilderState<{ name: string; nick?: string }>>();
+    // @ts-expect-error an index signature is for a record, not a Val
+    expectTypeOf<CompanionBuilderState<Record<string, number>, "val">>();
+    // @ts-expect-error nor an enum
+    expectTypeOf<CompanionBuilderState<Record<string, number>, "enum">>();
+  });
+});
+
 describe("`CompanionPlugin`", () => {
   test("types a plugin written with `satisfies`", () => {
     const initial = ((b) =>
