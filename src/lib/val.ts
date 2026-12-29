@@ -1282,7 +1282,9 @@ export const steps = <P>(
   return {
     implSeal: (seal: NonNullable<Registered<P>["seal"]>) => grow({ seal }),
     implCreate: Object.assign((create: AnyFn) => grow({ create, noseal: false }), {
-      noseal: (create: AnyFn) => grow({ create, noseal: true }),
+      // The types accept some functions with parameters, such as `<A extends string[]>(...a: A) => …`.
+      // The arguments are dropped, so `["x"].map(User.create)` cannot pass input that bypasses the seal.
+      noseal: (create: AnyFn) => grow({ create: () => create(), noseal: true }),
     }),
     impl: (fns: Members) => add({ fns }),
     // A variant's step returns the enum's builder, so a plugin takes a builder that only records.
