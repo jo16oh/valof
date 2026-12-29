@@ -34,9 +34,9 @@ const SAID: Readonly<
 /**
  * An exported data type outside Valof: an object type, an array, a tuple, a primitive, a utility type
  * or an interface, declared with `type` or `interface`. `Payload<…>` names a type for a payload,
- * which may then appear in a Valof type, in the first type argument of `CompanionPlugin.create`,
- * as the type of `val` or `readPayload` in an intersection with `CompanionBuilderState`, and in the
- * function passed to `implSeal` or `implCreate`.
+ * which may then appear in a Valof type, in the first type argument of `CompanionPlugin.create` or
+ * `CompanionBuilderState`, as the type of `val` or `readPayload` in an intersection with
+ * `CompanionBuilderState`, and in the function passed to `implSeal` or `implCreate`.
  *
  * An object nested in a payload passes, because TypeScript has anonymous object types.
  *
