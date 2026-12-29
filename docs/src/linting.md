@@ -58,8 +58,9 @@ class and an object nested in a payload pass. A data type written in a function 
 passes too, as in `(row: { id: string }) => void`. The rule is off until a project turns it on.
 
 Mark an exported type meant for a payload with `Payload`. It may appear inside a Valof type, in the
-first type argument of `CompanionPlugin.create`, as the type of `val` or `readPayload` in an
-intersection with `CompanionBuilderState`, and in the function passed to `implSeal` or `implCreate`.
+first type argument of `CompanionPlugin.create` or `CompanionBuilderState`, as the type of `val` or
+`readPayload` in an intersection with `CompanionBuilderState`, and in the function passed to
+`implSeal` or `implCreate`.
 [`PayloadOf`](patterns.md#return-payloads-across-serialization-boundaries) removes the brand and
 `readonly` from a Val, so `Payload` accepts it:
 
