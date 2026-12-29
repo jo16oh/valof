@@ -689,7 +689,7 @@ type VariantTrait<
     At<VM, N, "members", Record<never, never>> & At<VM, N, "assoc", Record<never, never>>,
     Complete<Tr, G>
   >,
-  ...impl: Passes<Tr, G, I, VariantSupplied<E, O, VM, N>>
+  ...impl: Passes<Tr, G, I, VariantSupplied<E, O, VM, N>, VariantNames<VM, N>>
 ) => EnumBuilder<
   E,
   O,
@@ -974,7 +974,7 @@ export type EnumBuilder<
      */
     implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, E>>(
       trait: UnionTakes<E, Tr, M & A, Complete<Tr, G>>,
-      ...impl: Passes<Tr, G, I, EnumSupplied<E, VM, M, A>>
+      ...impl: Passes<Tr, G, I, EnumSupplied<E, VM, M, A>, keyof M | keyof A | keyof VariantsOf<E>>
     ) => EnumBuilder<E, O, VM, M & Unbound<MembersOf<Tr>, E>, L, D | "members", A>;
   };
 
