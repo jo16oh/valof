@@ -417,7 +417,7 @@
     `{ readonly [key: string]: never }`. A class instance has no implicit index signature, so even a class with no fields
     fails. Production stored whatever it was given. `DeepReadonly`'s `Arg` gains `"field"`
     - **The root becomes an index signature too** (2026-11-06). At first the root stayed `EmptySeed`, because an index
-      signature at the root rejected existing values and tagged payloads (the 2026-10-19 item below). With the root as `EmptyField | AnyVal`,
+      signature at the root rejected existing values and tagged payloads (the 2026-10-19 item below). With the root as `EmptyField | AnyVal` (narrowed 2026-12-29, below),
       existing values pass. A tagged payload is not an empty object, because `Tagged` adds the tag before building the seed type.
       `EmptySeed` was removed. enum 40,190 → 40,781
   - **Cost (TypeScript 5.9.3).** core 7,713 → 8,318, trait 21,101 → 23,635, enum 35,874 → 39,583, `index.d.ts`
@@ -457,6 +457,17 @@
     even development checked nothing. A string became an object keyed by its indices, and a class
     instance silently lost its prototype. A non-object throws in production too
     (as in `patch`). The prototype check is development only
+  - **A Val with fields no longer fits an empty payload, 2026-12-29.** The root's argument type was `EmptyField | AnyVal`, so an empty payload took any
+    Val, in `seal`, `.nocopy`, `Val.of`, what the function passed to `.implCreate` returns, and a variant's default `create`. `C.Check.create(p)`, with `p` a `Val<"P", { a: number }>` holding
+    `{ a: 1 }`, returned `{ a: 1, _tag: "Check" }`. A Val holding a string threw in the variant's `create`, and `seal` returned the string typed as the empty Val. The type is
+    now `EmptyField | Phantom<string, EmptyField>`: an empty object, or a Val whose payload has no fields. The phantom's payload includes the fields the Val's traits require,
+    so a `Val<"Guest", Empty, Named>` does not fit
+    - **Breaking for one harmless call.** `C.Check.create(check)`, with `check` already a value of that variant, is a type error, because the value's payload holds the
+      tag. `C.Check.create({ ...check })` was already a type error. `C.Check.seal(check)` still passes
+    - **Breaking where the empty payload is an interface or `object`.** With `interface None {}`, passing a value of `Val<"M", None>`, or of a Val whose trait has the shape `None`, to its own seal
+      again is a type error, because neither an interface nor `object` has an implicit index signature. `M.seal({})` passes. `Empty`, `{}` and `Record<string, never>` are not affected
+      - **Left out: also accepting the Val itself in `SeedOf`.** In a trial, such a value fit its own seal again, but a schema made by `toSchema` that was accepted before was rejected
+    - **Rejected: `EmptyField` alone.** Sealing an existing value again, `Marker.seal(marker)`, would be a type error
   - **A Val's constructor does not check at run time.** The library does not know the payload's shape at run time.
     Some payloads are primitives, so it cannot require an object
   - **Place the check after the declaration of `development`.** Placed before it, the minifier could not fold `development`,
