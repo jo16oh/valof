@@ -298,6 +298,42 @@ test("recognises Valof where `paths` leads to its source in the run", async () =
   ).toEqual(both("src/app.ts"));
 });
 
+const VALOF = "export type Empty = Record<never, never>;\n";
+
+test.each<{ route: string; tree: Tree }>([
+  {
+    route: "`paths`",
+    tree: {
+      files: {
+        "tsconfig.json": json({ compilerOptions: { paths: { valof: ["./src/valof.ts"] } } }),
+        "src/valof.ts": VALOF,
+      },
+    },
+  },
+  {
+    route: "a workspace link",
+    tree: {
+      files: {
+        "packages/valof/package.json": json({ name: "valof", exports: "./src/index.ts" }),
+        "packages/valof/src/index.ts": VALOF,
+      },
+      links: { "node_modules/valof": "packages/valof" },
+    },
+  },
+])(
+  "recognises `Empty` from Valof where $route leads to its source in the run",
+  async ({ tree }) => {
+    const app = 'import type { Empty } from "valof";\nexport type Nothing = Empty;\n';
+    const findings = await inProject(
+      { ...tree, files: { ...tree.files, "src/app.ts": app } },
+      (dir) => lint(glob(dir), Options.create({ enable: { "no-data-type-outside-valof": {} } })),
+    );
+    expect(findings.map(({ message }) => message)).toContain(
+      "Nothing declares a data type outside Valof; model it as a Val, an Enum or a Trait",
+    );
+  },
+);
+
 test("walks a stored scan again once a tsconfig sends its imports elsewhere", async () => {
   await inProject(PATHS_PROJECT, (dir) => {
     write(join(dir, "node_modules/.keep"), "");
