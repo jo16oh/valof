@@ -138,8 +138,8 @@ export const Stocked = Val.Record.companion<Stocked>()
   .build();
 export const stocked = Stocked.fromEntries([["a", 1]]);
 export const boxedStock = (stock: Stocked) => Stocked.dyn<Counted>(stock);
-// A record and the Val it holds reference each other. TypeScript 5 and 6 resolve them in another
-// order than 7 does.
+// A record and the Val it holds reference each other. With the record declared first, a circular
+// declaration is an error on TypeScript 5 and 6 alone.
 export type Shelf = Val.Record<"Shelf", { [key: string]: Book }>;
 export type Book = Val<"Book", { shelf: Rec<Shelf> | null }>;
 export const Shelf = Val.Record.companion<Shelf>().build();
