@@ -49,22 +49,13 @@ exits 1 on any of them.
 `no-unused-member` reports what other tools miss. A member registered with `.impl(() => ({…}))` is
 not tree-shaken, and knip does not report it when it becomes unused.
 
-## Following imports
+## Linting a workspace
 
-`no-bypassed-companion`, `no-unnecessary-alias` and other rules follow an import to the file that
-declares the type, through each `export { User } from "./user.ts"`. They do not follow
-`export * from "./user.ts"`. Besides relative imports, they follow these:
+Include every workspace package in the project, as in `valof-lint 'packages/*/src/**/*.ts'` or in
+`settings.valof.project`. The rules do not follow an import to a file outside the project.
 
-| import                          | resolved through                                          |
-| ------------------------------- | --------------------------------------------------------- |
-| `@/user`                        | `paths` in the tsconfig that includes the importing file  |
-| `#model/user`                   | `imports` in the nearest `package.json`                   |
-| `@acme/user`, in your workspace | `exports` or `types` in the `package.json` of the package |
-
-The rules follow an import only to a file in the project the linter reads. Include every workspace
-package in the project, as in `valof-lint 'packages/*/src/**/*.ts'` or in `settings.valof.project`.
-A package whose `exports` lead to built files is not followed. Add a condition to its `exports` that
-leads to its source, and set the condition in
+If the `exports` of a package lead to built files, add a condition to them that leads to its source,
+and set the condition in
 [`customConditions`](https://www.typescriptlang.org/tsconfig/#customConditions) in the tsconfig of
 the importing file.
 
