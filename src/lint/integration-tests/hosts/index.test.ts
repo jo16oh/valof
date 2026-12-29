@@ -85,9 +85,9 @@ test.each([
     });
     expect(status).not.toBe(0);
     expect(`${stdout}${stderr}`).toContain(
-      'no setting called "classes" in settings.valof["no-data-type-outside-valof"]',
+      'settings.valof["no-data-type-outside-valof"].classes must be removed',
     );
-    expect(`${stdout}${stderr}`).toContain("known settings: constraints, extraction");
+    expect(`${stdout}${stderr}`).toContain("known settings: project");
   },
 );
 

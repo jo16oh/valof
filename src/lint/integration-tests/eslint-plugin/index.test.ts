@@ -7,14 +7,17 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { expect, test } from "vite-plus/test";
+import { build, type UserConfig } from "vite-plus/pack";
+import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 
+import config from "../../../../vite.config.ts";
 import plugin from "../../eslint-plugin/index.ts";
 import { KINDS } from "../../rules/index.ts";
 import { keeping } from "../support.ts";
@@ -219,69 +222,132 @@ test("names every rule, under the plugin's own name", () => {
   });
 });
 
-test.each([
-  {
-    settings: { valof: { "no-data-type-outside-valof": { classes: true } } },
-    message:
-      'valof-lint: no setting called "classes" in settings.valof["no-data-type-outside-valof"]\n  known settings: constraints, extraction',
-  },
-  {
-    settings: { valof: { "no-data-type-outside": { constraints: true } } },
-    message:
-      'valof-lint: no setting called "no-data-type-outside" in settings.valof\n  known settings: project, no-data-type-outside-valof',
-  },
-  {
-    settings: { valof: { "no-data-type-outside-valof": { constraints: "true" } } },
-    message:
-      'valof-lint: settings.valof["no-data-type-outside-valof"].constraints must be true or false, not "true"',
-  },
-  {
-    settings: { valof: { "no-data-type-outside-valof": true } },
-    message: 'valof-lint: settings.valof["no-data-type-outside-valof"] must be an object, not true',
-  },
-  {
-    settings: { valof: { project: ["src", 1] } },
-    message: 'valof-lint: settings.valof.project must be a path or a list of paths, not ["src",1]',
-  },
-  {
-    settings: { valof: { project: null } },
-    message: "valof-lint: settings.valof.project must be a path or a list of paths, not null",
-  },
-  {
-    settings: { valof: null },
-    message: "valof-lint: settings.valof must be an object, not null",
-  },
-  {
-    settings: { valof: ["src"] },
-    message: 'valof-lint: settings.valof must be an object, not ["src"]',
-  },
-])("every rule refuses settings it cannot read: $message", ({ settings, message }) => {
-  for (const rule of Object.values(plugin.rules)) {
-    expect(() => rule.create({ ...context("money.ts"), settings })).toThrow(message);
-  }
-});
+describe("the settings", () => {
+  // The build replaces the schema with a compiled validator, so both are checked.
+  const plugins: { source: typeof plugin; built?: typeof plugin } = { source: plugin };
+  let outDir: string;
+  beforeAll(async () => {
+    // Inside the repository, so the built files resolve `oxc-parser`.
+    outDir = mkdtempSync(
+      fileURLToPath(new URL("../../../../node_modules/.valof-plugin-", import.meta.url)),
+    );
+    await build({
+      ...(config.pack as UserConfig),
+      config: false,
+      dts: false,
+      exports: false,
+      logLevel: "warn",
+      outDir,
+    });
+    const url = pathToFileURL(join(outDir, "eslint-plugin/index.mjs")).href;
+    plugins.built = ((await import(url)) as { default: typeof plugin }).default;
+  }, 60_000);
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }));
 
-test("runs no-data-type-outside-valof with the settings under its name, and not from an older run's", () => {
-  const file = at("model/row.ts");
-  const text = readFileSync(file, "utf8");
-  const reported = (model?: { constraints: boolean | undefined }): string[] => {
-    const reports: string[] = [];
-    plugin.rules["no-data-type-outside-valof"]!.create({
-      filename: file,
-      settings: {
-        valof: { project: file, ...(model ? { "no-data-type-outside-valof": model } : {}) },
+  test("are checked in the built plugin without ArkType's parser, which takes 700 kB", () => {
+    expect(statSync(join(outDir, "eslint-plugin/index.mjs")).size).toBeLessThan(32 * 1024);
+  });
+
+  const under = 'settings.valof["no-data-type-outside-valof"]';
+
+  describe.each(["source", "built"] as const)("in the %s plugin", (name) => {
+    test.each([
+      {
+        valof: { "no-data-type-outside-valof": { classes: true } },
+        message: `${under}.classes must be removed`,
       },
-      sourceCode: { text },
-      report: ({ loc, message }: { loc: { start: Where }; message: string }) =>
-        void reports.push(`${loc.start.line}:${message}`),
-    }).Program();
-    return reports;
-  };
-  const row = "1:Row declares a data type outside Valof; model it as a Val, an Enum or a Trait";
-  expect(reported()).toEqual([row]);
-  expect(reported({ constraints: undefined })).toEqual([row]);
-  expect(reported({ constraints: true })).toEqual([
-    row,
-    "3:this constraint declares a data shape; write a Trait or an Enum",
-  ]);
+      {
+        valof: { "no-data-type-outside": { constraints: true } },
+        message: 'settings.valof["no-data-type-outside"] must be removed',
+      },
+      {
+        valof: { "no-data-type-outside-valof": { constraints: "true" } },
+        message: `${under}.constraints must be undefined, false or true`,
+      },
+      {
+        valof: { "no-data-type-outside-valof": { extraction: null } },
+        message: `${under}.extraction must be undefined, false or true`,
+      },
+      {
+        valof: { "no-data-type-outside-valof": true },
+        message: `${under} must be an object or undefined`,
+      },
+      {
+        valof: { "no-data-type-outside-valof": [] },
+        message: `${under}.length must be absent: write an object, not an array`,
+      },
+      { valof: { project: ["src", 1] }, message: "settings.valof.project[1] must be a string" },
+      {
+        valof: { project: null },
+        message: "settings.valof.project must be a string, an array or undefined",
+      },
+      { valof: null, message: "settings.valof must be an object or undefined" },
+      {
+        valof: [],
+        message: "settings.valof.length must be absent: write an object, not an array",
+      },
+    ])("every rule refuses what it cannot read: $message", ({ valof, message }) => {
+      for (const rule of Object.values(plugins[name]!.rules)) {
+        expect(() => rule.create({ ...context("money.ts"), settings: { valof } })).toThrow(
+          `valof-lint: ${message}\n  known settings: project, no-data-type-outside-valof.constraints, no-data-type-outside-valof.extraction`,
+        );
+      }
+    });
+
+    test.each([
+      { name: "no settings", settings: undefined },
+      { name: "settings.valof as undefined", settings: { valof: undefined } },
+      {
+        name: "each setting as undefined",
+        settings: { valof: { project: undefined, "no-data-type-outside-valof": undefined } },
+      },
+      {
+        name: "each setting of the rule as undefined",
+        settings: {
+          valof: {
+            "no-data-type-outside-valof": { constraints: undefined, extraction: undefined },
+          },
+        },
+      },
+      {
+        name: "another plugin's settings",
+        settings: { valof: { project: ["src"] }, "import/resolver": { node: true } },
+      },
+    ])("takes $name", ({ settings }) => {
+      const rule = plugins[name]!.rules["no-unused-member"]!;
+      expect(() => rule.create({ ...context("money.ts"), settings })).not.toThrow();
+    });
+
+    test("runs no-data-type-outside-valof with the settings under its name, and not from an older run's", () => {
+      const file = at("model/row.ts");
+      const text = readFileSync(file, "utf8");
+      const reported = (model?: {
+        constraints?: boolean | undefined;
+        extraction?: boolean;
+      }): string[] => {
+        const reports: string[] = [];
+        plugins[name]!.rules["no-data-type-outside-valof"]!.create({
+          filename: file,
+          settings: {
+            valof: { project: file, ...(model ? { "no-data-type-outside-valof": model } : {}) },
+          },
+          sourceCode: { text },
+          report: ({ loc, message }: { loc: { start: Where }; message: string }) =>
+            void reports.push(`${loc.start.line}:${message}`),
+        }).Program();
+        return reports;
+      };
+      const row = "1:Row declares a data type outside Valof; model it as a Val, an Enum or a Trait";
+      expect(reported()).toEqual([row]);
+      expect(reported({ constraints: undefined })).toEqual([row]);
+      expect(reported({ constraints: true })).toEqual([
+        row,
+        "3:this constraint declares a data shape; write a Trait or an Enum",
+      ]);
+      expect(reported({ extraction: true })).toEqual([
+        row,
+        "5:Picked takes its type out of a value; declare a Val instead",
+      ]);
+    });
+  });
 });
