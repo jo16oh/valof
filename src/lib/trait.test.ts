@@ -791,13 +791,6 @@ describe("dyn", () => {
     expectTypeOf<"not a trait">().toExtend<keyof LoneTrait<Plain>>();
   });
 
-  test("a trait's companion and `implTrait` take one trait, not a union", () => {
-    type Weighed = Trait<"Weighed", { kg: number }, { heavy: (self: Self) => boolean }>;
-    expectTypeOf<"`Trait.companion` and `implTrait` take one trait; write one for each trait">().toExtend<
-      keyof LoneTrait<Greetable | Weighed>
-    >();
-  });
-
   describe("the members", () => {
     test("cannot be `any`", () => {
       type Fault = Invalid<"a trait's members cannot be `any`; write them">;

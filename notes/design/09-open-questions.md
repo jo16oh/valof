@@ -335,7 +335,7 @@
     "no value fits" on a distant line, and it is silently assignable to any type. A test cannot read the message (`never` has no brand)
   - **Cost.** enum 45,236 → 45,146, `index.d.ts` 100.60 → 99.92 kB
 
-- [x] ~~**Messages that missed the point.**~~ Fixed, 2026-11-06. Passing `any`, `never`, `unknown` or the wrong kind of type raised another check's message.
+- [x] ~~**Messages that did not name the fault.**~~ Fixed, 2026-11-06. Passing `any`, `never`, `unknown` or the wrong kind of type raised another check's message.
       Each time, either a conditional type took both branches on `any`, or another check failed first
   - `Enum<…, Tag<any>>`: "the tag cannot take the name of a field the payload holds" → the tag-name message. The check for a clash with the tag
     runs only when `IsOneLiteral<Tg>` holds. The error now lands on the third argument
@@ -460,7 +460,7 @@
   - **A Val's constructor does not check at run time.** The library does not know the payload's shape at run time.
     Some payloads are primitives, so it cannot require an object
   - **Place the check after the declaration of `development`.** Placed before it, the minifier could not fold `development`,
-    and every development branch stayed in production (the Enum increase went from +474 to +633 B). Moving it brought it to +487 B
+    and every development branch stayed in production (the Enum increase went from +474 to +633 B). After the move, the increase was +487 B
 
 - [x] ~~**A `create` that skips the seal.**~~ Added as `.implCreate.noseal`, 2026-10-14. A `create` that always generates a payload
       the seal accepts still returned the seal's return type as is. The step that defines `create` removes the seal from it
@@ -637,7 +637,7 @@
       members included) passes, and anything below it is reported. A local `type M = Payload<PayloadOf<X>>` is followed
       one level. It errors by default. The syntactic position distinguishes it from the legitimate use (the base of a
       top-level intersection)
-  - **Dropped, 2026-11-11.** It catches one mistake, and what led readers to it is gone: the README's
+  - **Dropped, 2026-11-11.** It catches one mistake, and what led readers to it no longer exists. The README's
     `Reusing a Val` composed `PayloadOf<User> & { … }` at the top level, and neither the README nor the book composes
     `PayloadOf` any more. The rule cost a scan pass of its own and its tests. The hole stays, recorded in §4.1. The
     types cannot close it, since `PayloadOf<Money>` is a plain object type
@@ -731,11 +731,11 @@
       The rule asks to move state out of the Val, not to remove it
     - **Rejected: recommending a class as the destination.** A closure with a narrow scope fits more cases (user).
       The plugin itself later moved its state into classes (§14.8, "State lives in classes")
-  - **`block-step` became `hidden-state-in-impl`, and narrowed (2026-11-11).** `block` gave no picture of what the
+  - **`block-step` became `hidden-state-in-impl`, and narrowed (2026-11-11).** `block` did not say what the
     rule reports (user). The name says what goes wrong and where, and `impl` stands for every `impl*` step. It
     reports only a body whose own statements declare a variable, a function or a class. A body that only returns
     holds no state. A member's own locals, inside its function, are created per call and are not read
-    - **Rejected: `step-block-body`.** It describes the form, and `block` was the word that gave no picture
+    - **Rejected: `step-block-body`.** It describes the form, and `block` was the word that did not say what the rule reports
     - **Rejected: `hidden-state-in-impl-block`.** Only a block body can declare anything, so `block` adds nothing
     - **Then `hidden-shared-state-in-impl`, the same day.** The state is both hidden from a reader of a member and
       shared by every member, and both are the harm (user)
@@ -830,7 +830,7 @@
     but that alone does not justify a rule
   - **`unrelated-assoc` was dropped too (2026-11-11).** It guesses from syntax whether a member belongs to its type,
     and what it guards is a style: a companion used as a place for helpers. It needed a fix for members passed by
-    name, and its sibling `constructor-name` was already gone (user)
+    name, and the related rule `constructor-name` was already removed (user)
 - [x] ~~**A valof-lint false positive, from §6.12.** `detached-impl` reports a member named `fixed`, called from another file,
       as "a step written outside the chain".~~ Fixed after `fixed` moved to a type argument and left `STEPS`
       (2026-10-22). The types reject a member named like a step, so no other false positive of this kind can occur
@@ -906,7 +906,7 @@
   - **Enabled in this repo too.** It allows two: `Phantom` from `src/lib/val.ts` (the tests import from `src/lib`), and the same
     package specifier as the docs (`#valof` is named `valof`). `tests/no-misused-spread.ts` pins each form where the warning disappears or stays, one per line. An unused disable comment is an error, so the test fails whichever way the rule's behavior changes.
     The three disable comments in the tests that silenced spreading a Val are no longer needed
-- [x] ~~**Spreading a `Dyn` lies about the type.**~~ Treated as misuse, left to the `no-misused-spread` warning, 2026-11-03.
+- [x] ~~**The type of a spread `Dyn` is wrong.**~~ Treated as misuse, left to the `no-misused-spread` warning, 2026-11-03.
       The type of `{ ...Greetable.dyn(User, user) }` is `{ name: string; greet: () => string }`, but at run time it is
       `{ id, name }`, with no `greet`. There is almost no use for spreading a box (reading the fields is enough, and the result is neither a Val
       nor a box), so the docs do not mention it
@@ -1155,9 +1155,9 @@
   - `createCompanionPlugin` rejects an optional key in its first type argument. Here the constraint is on the user's own type parameter, and `use`
     receives the plugin's result, not its constraint
 
-- [ ] **Move the types that compute a result from their arguments out of `val.ts`, `enum.ts` and `trait.ts` (2026-12-27, user).** `val.ts` has about 1,900 lines of types
-      and 700 of runtime code, and most of the types that compute are tested only through a builder step
-  - **Each file under `src/lib/types/` holds the types of one task, with its tests beside it,** as `mismatched.ts` does. A type moves there if it computes a
+- [x] ~~**Move the types that compute a result from their arguments out of `val.ts`, `enum.ts` and `trait.ts` (2026-12-27, user).**~~ Done, 2026-12-28. `val.ts` had about 1,900 lines of types
+      and 700 of runtime code, and most of the types that compute were tested only through a builder step
+  - **Each file under `src/lib/types/` holds the types of one task, with any tests of its own beside it,** as `mismatched.ts` does. A type moves there if it computes a
     result from its arguments and can be tested without a companion
   - **The directory of a file says who uses its types (2026-12-28, user).** `val/` holds the files that only `val.ts` uses, `enum/` those that only `enum.ts` uses, and `trait/` those that only `trait.ts` uses. `shared/` holds a file that several modules use,
     or whose types are a part of a shared type, as `Collides` is of `Validate`. No file stays directly in `src/lib/types/`. The name `shared/` follows `src/shared` and `scripts/shared`
@@ -1171,7 +1171,15 @@
   - **A type that `val.ts` exports today stays exported from it after the move,** because the declarations a user emits reference `valof/internal/val`
   - **Rejected: one file of types beside each runtime file, as `val.type.ts`.** `val.type.ts` would still hold about 1,900 lines, and a type such as
     `IsUnion` serves `val.ts`, `enum.ts` and `trait.ts` alike
-  - Done: `mismatched`, `ShapeFault` (a trait's shape), `SharedFault` and `VariantFault` (an enum's shared fields and variants). Done, 2026-12-28: the types of `val.ts`, `enum.ts` and `trait.ts`. Next: tests beside the new files, because the tests of the three companions cover the moved types only through a builder step
+  - Done: `mismatched`, `ShapeFault` (a trait's shape), `SharedFault` and `VariantFault` (an enum's shared fields and variants). Done, 2026-12-28: the types of `val.ts`, `enum.ts` and `trait.ts`, and the tests beside the new files
+  - **A file has tests of its own if the tests of the companions miss a fault in it.** Each conditional, union, intersection and modifier in the files was changed in turn, and so was each error message.
+    For the files that had no tests of their own, new tests beside them now cover each change that alters a result and that no test caught before. The exception is a change to how a field that is a union of an array and an array intersected with a trait, as `(string[] & Named) | string[]`, is checked. The types accept such a field by design (see "Closed without a check" below). Before these tests, 35 of the 120 messages could change with no test failing, because `@ts-expect-error` passes on any error
+    - **Among the changes that no test caught:** an enum that declares both shared fields and a trait lost the shared fields, a record's entries became writable, and `patch` accepted an async recipe in the data-last form
+    - **`shared/implemented.ts`, `shared/trait-declaration.ts`, `shared/unbound.ts`, `enum/variant-of.ts` and `val/opened.ts` have no tests of their own.** The tests of the companions catch each change that alters a result
+      - A change to `RecPayload` or `RecEnumPayload` in `val/opened.ts` can also alter what a `.d.ts` writes without altering the type. The declaration round trip of `check-dist` catches that where the `.d.ts` then contains `any` (§18.5)
+    - **`shared/tagged.ts` and `shared/same.ts` have no tests of their own.** `validate.test.ts` tests `Tagged` through `Allowed`, which returns the message for a type that `Tagged` finds. `patch.test.ts` and `mismatched.test.ts` test `Same` and `ReadonlyKey` through the types that use them to compare
+    - **`shared/invalid.ts` has no tests of its own,** because it computes nothing
+    - **The tests of one type alone moved from `val.test.ts` and `trait.test.ts` to the test file beside that type.** A test that also declares a Val or a trait stays, because it shows that the declaration reports the message
   - **A file that imported a type from `val.ts` before the move still imports it from there.** `val.ts` and the new files import it from its own file. Rejected: import it from its own file everywhere. That adds 1.1 kB of declarations
   - **A `{@link}` whose target is now in another file became a code span.** The link needs an import, and `no-unused-vars` rejects an import that only a comment uses
   - **`val.ts`, `enum.ts` and `trait.ts` list by name each type that they re-export.** Rejected: `export type *`. In `val.ts`, it saves 0.6 kB of declarations, but also exports types that `val.ts` did not export before

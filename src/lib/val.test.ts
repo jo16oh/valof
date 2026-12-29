@@ -6,10 +6,8 @@ import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./in
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
 import type { ValBuilder, NotVal } from "./val.ts";
-// `AnyVal`, `BrandOf`, `Patch` and `Draft` are not published from the entry point.
+// `AnyVal` and `BrandOf` are not published from the entry point.
 import type {
-  Patch,
-  Draft,
   Allowed,
   AnyVal,
   BrandOf,
@@ -455,17 +453,6 @@ describe("Val", () => {
         at: (`x${string}` & {}) | { a: string };
         owner: (string & {}) | { a: string[] } | null;
       }>();
-
-      type NotPlain = Invalid<"not a plain value">;
-      expectTypeOf<Allowed<(string & {}) | { a: string }, "Val">>().toEqualTypeOf<NotPlain>();
-      expectTypeOf<Allowed<(`x${string}` & {}) | { a: string }, "Val">>().toEqualTypeOf<NotPlain>();
-      expectTypeOf<Allowed<(`x${string}` & {}) | string[], "Val">>().toEqualTypeOf<NotPlain>();
-      type Fields<T> = Allowed<{ f: T }, "Val"> extends { f: infer F } ? F : never;
-      type Shared =
-        Invalid<"only null and undefined can share a field with a Val; declare an Enum">;
-      expectTypeOf<Fields<(`x${string}` & {}) | Rec<ArticleId>>>().toEqualTypeOf<Shared>();
-      // A Val holding a primitive also extends both `Primitive` and `object`.
-      expectTypeOf<Fields<ArticleId | { a: string }>>().toEqualTypeOf<Shared>();
     });
 
     test("a mixed field is rejected at the root, beside a symbol, or in an object union", () => {
@@ -575,30 +562,6 @@ describe("Val", () => {
       type Field = Val<"Field", { id: Uuid }>;
       expectTypeOf<VerdictOf<Field>>().toEqualTypeOf<{ id: Tagged }>();
 
-      expectTypeOf<Allowed<string & { format: "uuid" }, "Val">>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Allowed<number & { type?: "int32" }, "Payload">>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Allowed<bigint & { type?: "int64" }, "Val">>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Allowed<("a" | "b") & { tag?: 1 }, "Val">>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Allowed<Uuid | number, "Val">>().toEqualTypeOf<Tagged>();
-      type Fields<T> = Allowed<{ f: T }, "Val"> extends { f: infer F } ? F : never;
-      expectTypeOf<Fields<boolean & { tag?: 1 }>>().toEqualTypeOf<Tagged>();
-      // A tag may narrow a member the primitive has.
-      expectTypeOf<Allowed<string & { length: 5 }, "Val">>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<true & { valueOf(): true }>>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<string & { toLocaleString(): "x" }>>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<"a" & { length: 1 }>>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<`x${string}` & { length: 5 }>>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<Uuid | null>>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<Uuid | undefined>>().toEqualTypeOf<Tagged | undefined>();
-      expectTypeOf<Fields<Uuid | string[]>>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<Uuid | null | { id: string }>>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<Uuid[]>>().toEqualTypeOf<Tagged[]>();
-      expectTypeOf<Fields<[Uuid]>>().toEqualTypeOf<[Tagged]>();
-      // A function type adds no key.
-      expectTypeOf<Allowed<`x${string}` & (() => void), "Val">>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<"x" & (() => void)>>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<1 & (new () => object)>>().toEqualTypeOf<Tagged>();
-
       // @ts-expect-error a primitive cannot be intersected with an object type
       type Variant = Enum<"Variant", { A: Uuid; B: { n: number } }>;
       // @ts-expect-error a primitive cannot be intersected with an object type
@@ -612,35 +575,12 @@ describe("Val", () => {
       expectTypeOf<[Variant, InVariant, InShared, Shape, InShape]>().not.toBeNever();
     });
 
-    test("a tag is rejected on a Val holding a primitive and on a record's key", () => {
-      type Tagged =
-        Invalid<"a primitive cannot be intersected with an object type; write the plain type">;
-      type Fields<T> = Allowed<{ f: T }, "Val"> extends { f: infer F } ? F : never;
-      expectTypeOf<Fields<ArticleId & { format?: "uuid" }>>().toEqualTypeOf<Tagged>();
-      expectTypeOf<Fields<(ArticleId & { length: 5 }) | null>>().toEqualTypeOf<Tagged>();
-      // Beside a Val holding a primitive, the tag is still the fault reported.
-      expectTypeOf<Fields<ArticleId | (string & { format?: "uuid" })>>().toEqualTypeOf<Tagged>();
-
+    test("a tag is rejected on a record's key", () => {
       // @ts-expect-error a primitive cannot be intersected with an object type
       type Keyed = Val.Record<"Keyed", Record<string & { length: 5 }, number>>;
       // @ts-expect-error a primitive cannot be intersected with an object type
       type ValKeyed = Val.Record<"ValKeyed", Record<ArticleId & { format?: "uuid" }, number>>;
       expectTypeOf<[Keyed, ValKeyed]>().not.toBeNever();
-    });
-
-    test("a Val or a `Rec` intersected with an object type is rejected in a field", () => {
-      type Fields<T> = Allowed<{ f: T }, "Val"> extends { f: infer F } ? F : never;
-      type Amount = Val<"ExtraAmount", { cents: number }>;
-      type OnVal = Invalid<"a Val cannot be intersected with an object type; write the Val alone">;
-      type OnRec =
-        Invalid<"a `Rec` cannot be intersected with an object type; write the `Rec` alone">;
-      expectTypeOf<Fields<Amount & { x: 1 }>>().toEqualTypeOf<OnVal>();
-      expectTypeOf<Fields<(Amount & { x: 1 }) | null>>().toEqualTypeOf<OnVal | null>();
-      // A function type adds no key, and no value is both.
-      expectTypeOf<Fields<Amount & (() => void)>>().toEqualTypeOf<OnVal>();
-      expectTypeOf<Fields<Rec<Amount> & (() => void)>>().toEqualTypeOf<OnRec>();
-
-      expectTypeOf<Fields<Rec<ArticleId> & { length: 5 }>>().toEqualTypeOf<OnRec>();
     });
 
     test("`string & {}` is not a tagged primitive", () => {
@@ -1343,15 +1283,6 @@ describe("Val", () => {
 
     test("PayloadOf<never> resolves to never", () => {
       expectTypeOf<PayloadOf<never>>().toBeNever();
-    });
-
-    test("Patch takes a payload, not a Val", () => {
-      type Fault = Invalid<"`Patch` takes a payload; write `Patch<SeedOf<V>>`">;
-      expectTypeOf<Patch<User>>().toEqualTypeOf<Fault>();
-      // `never` and `any` satisfy the check for a Val, and keep what they gave before it.
-      expectTypeOf<Patch<never>>().toBeNever();
-      // oxlint-disable-next-line no-explicit-any -- the case under test
-      expectTypeOf<Patch<any>>().toEqualTypeOf<(draft: Draft<any>) => void>();
     });
 
     test("does not exist at runtime", () => {
@@ -2690,12 +2621,6 @@ describe("Val.Record", () => {
         Inherited,
       ]
     >().not.toBeNever();
-  });
-
-  test("names the fault where the keys are listed", () => {
-    expectTypeOf<CheckedRecord<{ s: number; l: number }>>().toEqualTypeOf<
-      Invalid<"a record type needs an index signature with string keys, as in `{ [key: string]: V }`; for listed keys, declare a Val">
-    >();
   });
 
   test("index signatures of different value types are read as one, the union of theirs", () => {
