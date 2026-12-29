@@ -114,7 +114,13 @@ describe("the declaration", () => {
   test("a variant with no fields takes an object, and nothing else", () => {
     type Signal = Enum<"Signal", { Stop: {}; Go: { speed: number } }>;
     const Signal = Enum.companion<Signal>().build();
-    expectTypeOf(Signal.Stop.create({})).toExtend<SeedFor<Signal, "Stop">>();
+    type Speed = Val<"Speed", { speed: number }>;
+    expectTypeOf(Signal.Stop.create({})).toEqualTypeOf<VariantOf<Signal, "Stop">>();
+    // The created value would keep the fields of such a Val.
+    expectTypeOf<Speed>().not.toExtend<SeedFor<Signal, "Stop">>();
+    expectTypeOf<VariantOf<Signal, "Go">>().not.toExtend<SeedFor<Signal, "Stop">>();
+    // Its payload holds the tag.
+    expectTypeOf<VariantOf<Signal, "Stop">>().not.toExtend<SeedFor<Signal, "Stop">>();
     expectTypeOf<string>().not.toExtend<SeedFor<Signal, "Stop">>();
     expectTypeOf<Map<string, number>>().not.toExtend<SeedFor<Signal, "Stop">>();
     expect(Signal.Stop.seal({ _tag: "Stop" })).toEqual({ _tag: "Stop" });

@@ -383,10 +383,16 @@ describe("Val", () => {
     });
 
     // `{}` takes every value but `null` and `undefined`.
-    test("an empty payload takes an object, an existing value included, and nothing else", () => {
+    test("an empty payload takes an empty object or a Val with no fields, and nothing else", () => {
       type Marker = Val<"Marker", Empty>;
       const Marker = Val.companion<Marker>().build();
       expectTypeOf(Marker.seal({})).toExtend<SeedOf<Marker>>();
+      type Named = Trait<"Named", { name: string }>;
+      expectTypeOf<Val<"Other", {}>>().toExtend<SeedOf<Marker>>();
+      expectTypeOf<User>().not.toExtend<SeedOf<Marker>>();
+      expectTypeOf<Val<"Guest", Empty, Named>>().not.toExtend<SeedOf<Marker>>();
+      expectTypeOf<ArticleId>().not.toExtend<SeedOf<Marker>>();
+      expectTypeOf<Tags>().not.toExtend<SeedOf<Marker>>();
       expectTypeOf<string>().not.toExtend<SeedOf<Marker>>();
       expectTypeOf<number[]>().not.toExtend<SeedOf<Marker>>();
       expectTypeOf<Promise<void>>().not.toExtend<SeedOf<Marker>>();
