@@ -125,6 +125,24 @@ const Headers = Val.Record.companion<Headers>()
 Headers.fromRawEntries([["x-id", " a1 "]]); // { "x-id": "a1" }
 ```
 
+## Implement traits on a record
+
+A record can declare [traits](traits.md) that require no fields:
+
+```ts
+import { Trait, Val, type Empty, type Self } from "valof";
+
+type Countable = Trait<"Countable", Empty, { count: (self: Self) => number }>;
+const Countable = Trait.companion<Countable>().build();
+
+type Tags = Val.Record<"Tags", { [tag: string]: true }, Countable>;
+const Tags = Val.Record.companion<Tags>()
+  .implTrait(Countable, ({ keys }) => ({ count: (tags) => keys(tags).length }))
+  .build();
+
+Tags.count(Tags.fromEntries([["new", true]])); // 1
+```
+
 ## Keys and self-reference
 
 A record's key cannot be a literal, such as `"en" | "ja"`. Where the keys are known in advance,

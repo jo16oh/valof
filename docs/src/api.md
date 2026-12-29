@@ -70,12 +70,12 @@ one, and `patch` only for a Val that holds an object payload.
 
 ### `Val.Record`
 
-A `Val.Record`'s builder takes every step of `Val.companion` except `.implTrait`, because a record
-declares no trait. Its companion has no `seal` and no `patch`. The seal registered with `.implSeal`
-receives the object the entries fold into, and the function passed to `.implCreate` returns entries.
-`option` accepts only `Private<K>`, and `K` cannot be `"seal"`. The function passed to `impl` and
-`implAssoc` receives the members below, `create` where `implCreate` registered one, and the members
-that earlier steps registered. `Prices` stands for a `Val.Record`'s companion. It has these members:
+A `Val.Record`'s builder takes every step of `Val.companion`. Its companion has no `seal` and no
+`patch`. The seal registered with `.implSeal` receives the object the entries fold into, and the
+function passed to `.implCreate` returns entries. `option` accepts only `Private<K>`, and `K` cannot
+be `"seal"`. The function passed to `impl`, `implTrait` and `implAssoc` receives the members below,
+`create` where `implCreate` registered one, and the members that earlier steps registered. `Prices`
+stands for a `Val.Record`'s companion. It has these members:
 
 | API                               | Description                                                                                                                                                      |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -93,20 +93,21 @@ that earlier steps registered. `Prices` stands for a `Val.Record`'s companion. I
 | `Prices.keys(record)`             | the keys, typed as the record type declares them                                                                                                                 |
 | `Prices.values(record)`           | the values, typed as the record type declares them                                                                                                               |
 | `Prices.entries(record)`          | the entries, as `[key, value]` tuples                                                                                                                            |
-| `Prices.[member](first, ...rest)` | runs a member registered with `.impl(f)` or `.implAssoc(f)`                                                                                                      |
+| `Prices.dyn<Tr>(record)`          | boxes `record` with this companion's implementation of `Tr`. The box's `value` returns `record`. Only for a type that declares a trait                           |
+| `Prices.[member](first, ...rest)` | runs a member registered with `.impl(f)`, `.implTrait(Tr, f?)` or `.implAssoc(f)`                                                                                |
 | `Prices.[member](...rest)(first)` | the same, with the first argument last, for a member taking more than one argument                                                                               |
 
 ## Val Types
 
-| Type               | Description                                                                       |
-| ------------------ | --------------------------------------------------------------------------------- |
-| `Val<K, T, Tr?>`   | a branded value type, optionally implementing traits `Tr`                         |
-| `SeedOf<V>`        | the payload accepted by seals                                                     |
-| `PayloadOf<V>`     | the payload, with the brand removed at every depth                                |
-| `Payload<T>`       | marks a type as meant for a payload, and checks it against the allowed-type rules |
-| `Rec<V>`           | a Val's reference to itself, in its own payload                                   |
-| `Empty`            | a payload, or a trait's shape, with no fields                                     |
-| `Val.Record<K, R>` | a Val of the record type `R`, such as `{ [name: string]: number }`                |
+| Type                    | Description                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `Val<K, T, Tr?>`        | a branded value type, optionally implementing traits `Tr`                                                                   |
+| `SeedOf<V>`             | the payload accepted by seals                                                                                               |
+| `PayloadOf<V>`          | the payload, with the brand removed at every depth                                                                          |
+| `Payload<T>`            | marks a type as meant for a payload, and checks it against the allowed-type rules                                           |
+| `Rec<V>`                | a Val's reference to itself, in its own payload                                                                             |
+| `Empty`                 | a payload, or a trait's shape, with no fields                                                                               |
+| `Val.Record<K, R, Tr?>` | a Val of the record type `R`, such as `{ [name: string]: number }`, optionally implementing traits `Tr` that have no fields |
 
 ## Enum Companion Builder
 

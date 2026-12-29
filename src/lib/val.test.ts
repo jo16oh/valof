@@ -1,11 +1,30 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
 import type { LooseArity } from "./dual/index.ts";
-import type { Empty, Payload, PayloadOf, Private, Rec, SeedOf, Tag, Unpatchable } from "./index.ts";
-import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./index.ts";
+import type {
+  Dyn,
+  Empty,
+  Payload,
+  PayloadOf,
+  Private,
+  Rec,
+  SeedOf,
+  Tag,
+  Unpatchable,
+} from "./index.ts";
+import {
+  Enum,
+  equals,
+  Trait,
+  Val,
+  type Final,
+  type Impl,
+  type Self,
+  type VariantOf,
+} from "./index.ts";
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
-import type { ValBuilder, NotVal } from "./val.ts";
+import type { NotVal } from "./val.ts";
 // `AnyVal` and `BrandOf` are not published from the entry point.
 import type {
   Allowed,
@@ -14,6 +33,7 @@ import type {
   CallBuildFirst,
   CompanionMembers,
   CheckedRecord,
+  Declared,
   Invalid,
   RecordValue,
   Refused,
@@ -2665,6 +2685,11 @@ describe("Val.Record", () => {
     type Two = Val.Record<"A" | "B", { [key: string]: number }>;
     // @ts-expect-error not any string
     type Unnamed = Val.Record<string, { [key: string]: number }>;
+    // `any` satisfies every constraint, so the verdict alone reports it.
+    // oxlint-disable-next-line no-explicit-any -- the case under test
+    expectTypeOf<VerdictOf<Val.Record<any, { [key: string]: number }>>>().toEqualTypeOf<
+      Invalid<"a Val's brand must be one string literal">
+    >();
     // oxlint-disable-next-line no-explicit-any -- the case under test
     type Anything = any;
     // @ts-expect-error `any` is not a plain value
@@ -2814,20 +2839,190 @@ describe("Val.Record", () => {
     Val.Record.companion<Prices>().implAssoc(({ seal }) => ({ sealed: () => seal }));
   });
 
-  test("has no `implTrait` step, since a record declares no trait", () => {
-    expectTypeOf(Val.Record.companion<Prices>()).not.toHaveProperty("implTrait");
-    expectTypeOf(Val.Record.companion<Prices>().impl(() => ({}))).not.toHaveProperty("implTrait");
-    expectTypeOf(Val.Record.companion<Prices>().implAssoc(() => ({}))).not.toHaveProperty(
-      "implTrait",
-    );
-    // @ts-expect-error a record declares no trait
-    expectTypeOf(Val.Record.companion<Prices>().implTrait).toBeAny();
-    // The step stays on a Val's builder.
-    expectTypeOf(Val.companion<Money>()).toHaveProperty("implTrait");
-    // It stays where the payload is not known to be a record, as with an unresolved import.
-    // oxlint-disable-next-line typescript/no-explicit-any -- the case under test
-    expectTypeOf<ValBuilder<any>>().toHaveProperty("implTrait");
-    expectTypeOf<ValBuilder<never>>().toHaveProperty("implTrait");
+  describe("a trait", () => {
+    type Sized = Trait<
+      "RecordSized",
+      Record<never, never>,
+      {
+        size: (self: Self) => number;
+        label: (self: Self, unit: string) => string;
+        sameAs: Final<(self: Self, other: Impl<Sized>) => boolean>;
+      }
+    >;
+    const Sized = Trait.companion<Sized>()
+      .impl(() => ({
+        label: (_s, unit: string) => `many ${unit}`,
+        sameAs: (s, other: Impl<Sized>) => s === other,
+      }))
+      .build();
+    type Listed = Trait<"RecordListed", {}, { list: (self: Self) => string }>;
+    const Listed = Trait.companion<Listed>().build();
+    type Bag = Val.Record<"RecordBag", { [key: string]: number }, Sized & Listed>;
+    const Bag = Val.Record.companion<Bag>()
+      .implTrait(Sized, ({ keys }) => ({ size: (b) => keys(b).length }))
+      .implTrait(Listed, ({ size, entries }) => ({
+        list: (b) => `${size(b)}: ${entries(b).join(" ")}`,
+      }))
+      .build();
+    const bag = Bag.fromEntries([
+      ["a", 1],
+      ["b", 2],
+    ]);
+
+    test("is implemented over the record's own members, with the trait's defaults", () => {
+      expect(Bag.size(bag)).toBe(2);
+      expect(Bag.list(bag)).toBe("2: a,1 b,2");
+      expect([Bag.label(bag, "items"), Bag.label("items")(bag)]).toEqual([
+        "many items",
+        "many items",
+      ]);
+      expect([Bag.sameAs(bag, bag), Sized.sameAs(bag, Bag.fromEntries([]))]).toEqual([true, false]);
+      expectTypeOf(Bag.set(bag, "c", 3)).toEqualTypeOf<Bag>();
+      expect(Bag.size(Bag.set(bag, "c", 3))).toBe(3);
+    });
+
+    test("adds nothing to the payload", () => {
+      type Plain = Val.Record<"RecordBag", { [key: string]: number }>;
+      expectTypeOf<Declared<Bag>>().toEqualTypeOf<Declared<Plain>>();
+      expectTypeOf<SeedOf<Bag>>().toEqualTypeOf<SeedOf<Plain>>();
+      expectTypeOf<PayloadOf<Bag>>().toEqualTypeOf<PayloadOf<Plain>>();
+    });
+
+    test("is boxed beside a Val that declares it", () => {
+      type Word = Val<"RecordWord", { text: string }, Sized>;
+      const Word = Val.companion<Word>()
+        .implTrait(Sized, () => ({ size: (w) => w.text.length, label: (_w, unit) => unit }))
+        .build();
+      const boxes: Dyn<Sized>[] = [
+        Bag.dyn<Sized>(bag),
+        Word.dyn<Sized>(Word.seal({ text: "abc" })),
+      ];
+      expect(boxes.map((box) => [box.size(), box.label("x")])).toEqual([
+        [2, "many x"],
+        [3, "x"],
+      ]);
+      expect(boxes[0]!.value).toBe(bag);
+      expect(Bag.dyn<Sized & Listed>(bag).list()).toBe("2: a,1 b,2");
+      const sizes = (...all: Impl<Sized>[]) => all.length;
+      expect(sizes(bag, Word.seal({ text: "" }))).toBe(2);
+    });
+
+    test("is implemented before `build`, by a companion whose type declares it", () => {
+      const b = Val.Record.companion<Bag>().implTrait(Listed, () => ({ list: (_b) => "" }));
+      expectTypeOf(b.build).toEqualTypeOf<
+        Invalid<'the companion does not implement the trait "RecordSized"; add `.implTrait`'>
+      >();
+      // @ts-expect-error the record declares no trait
+      Val.Record.companion<Prices>().implTrait(Listed, () => ({ list: () => "" }));
+      expectTypeOf(Prices).not.toHaveProperty("dyn");
+      expect(Prices).not.toHaveProperty("dyn");
+    });
+
+    test("with fields cannot be declared, because a record does not list its keys", () => {
+      type Named = Trait<"RecordNamed", { name: string }, { greet: (self: Self) => string }>;
+      type Text = Trait<"RecordText", string>;
+      type Entries = { [key: string]: number };
+      // @ts-expect-error the record cannot hold `name`
+      type One = Val.Record<"RecordOne", Entries, Named>;
+      // @ts-expect-error one of the two has a field
+      type Mixed = Val.Record<"RecordMixed", Entries, Sized & Named>;
+      // @ts-expect-error a primitive shape
+      type Primitive = Val.Record<"RecordPrimitive", Entries, Text>;
+      // @ts-expect-error a union of traits
+      type Either = Val.Record<"RecordEither", Entries, Sized | Listed>;
+      // @ts-expect-error not a trait
+      type Other = Val.Record<"RecordOther", Entries, Money>;
+      type HoldsFields =
+        Invalid<"a record cannot hold a trait's fields; hold the record in a field of a Val that declares the trait">;
+      expectTypeOf<VerdictOf<One>>().toEqualTypeOf<HoldsFields>();
+      expectTypeOf<VerdictOf<Mixed>>().toEqualTypeOf<HoldsFields>();
+      // @ts-expect-error a rejected declaration has no companion
+      Val.Record.companion<One>();
+      expectTypeOf<[Primitive, Either, Other]>().not.toBeAny();
+
+      // What the message says to do.
+      type Holder = Val<"RecordHolder", { prices: Prices }, Named>;
+      expectTypeOf<Holder["prices"]>().toEqualTypeOf<Prices>();
+    });
+
+    test("cannot have a member that takes the name of the record's own", () => {
+      type Keyed = Trait<
+        "RecordKeyed",
+        {},
+        { keys: (self: Self) => string; other: (self: Self) => string }
+      >;
+      // @ts-expect-error the companion has its own `keys`
+      type One = Val.Record<"RecordOne", { [key: string]: number }, Keyed>;
+      // @ts-expect-error beside a trait whose names are free
+      type Two = Val.Record<"RecordTwo", { [key: string]: number }, Sized & Keyed>;
+      type Taken = Invalid<"a record's companion has its own `keys`; rename the trait's member">;
+      expectTypeOf<VerdictOf<One>>().toEqualTypeOf<Taken>();
+      expectTypeOf<VerdictOf<Two>>().toEqualTypeOf<Taken>();
+      // The names are free on a Val.
+      type Free = Val<"RecordFree", { n: number }, Keyed>;
+      expectTypeOf<VerdictOf<Free>>().toEqualTypeOf<true>();
+    });
+
+    test("cannot have its implementation replace a member the record's companion has", () => {
+      const more = { size: (_b: unknown) => 0, set: (_b: unknown) => 0 };
+      // @ts-expect-error `set` is the companion's own
+      Val.Record.companion<Bag>().implTrait(Sized, () => more);
+      type Word = Val<"RecordExtraWord", { text: string }, Sized>;
+      // @ts-expect-error rejected on a Val too, whose companion's type would not show `set`
+      Val.companion<Word>().implTrait(Sized, () => more);
+    });
+
+    test("keeps its members from being registered again or hidden", () => {
+      Val.Record.companion<Bag>()
+        .implTrait(Sized, () => ({ size: (_b) => 0 }))
+        // @ts-expect-error the trait has a member `label`
+        .impl(() => ({ label: (_b) => "" }));
+      // @ts-expect-error `dyn` calls the trait's member
+      Val.Record.companion<Bag>().option<Private<"size">>();
+      const Hiding = Val.Record.companion<Bag>()
+        .option<Private<"count">>()
+        .impl(({ keys }) => ({ count: (b) => keys(b).length }))
+        .implTrait(Sized, ({ count }) => ({ size: (b) => count(b) }))
+        .implTrait(Listed, () => ({ list: (_b) => "" }))
+        .build();
+      expectTypeOf(Hiding).not.toHaveProperty("count");
+      expect(Hiding.dyn<Sized>(bag).size()).toBe(2);
+    });
+
+    // The compiler reads the types in the order they are declared, so each pair is declared both ways.
+    test("a record holds a Val or an enum that references it through `Rec`", () => {
+      type ValFirst = Val<"CycleValFirst", { up: Rec<OfVal> | null }>;
+      type OfVal = Val.Record<"CycleOfVal", { [name: string]: ValFirst }>;
+      type EnumFirst = Enum<"CycleEnumFirst", { Up: { up: Rec<OfEnum> }; End: Empty }>;
+      type OfEnum = Val.Record<"CycleOfEnum", { [name: string]: EnumFirst }>;
+      type RecordFirst = Val.Record<"CycleRecordFirst", { [name: string]: ValLast }>;
+      type ValLast = Val<"CycleValLast", { up: Rec<RecordFirst> | null }>;
+
+      type TraitValFirst = Val<"CycleTraitValFirst", { up: Rec<TraitOfVal> | null }>;
+      type TraitOfVal = Val.Record<"CycleTraitOfVal", { [name: string]: TraitValFirst }, Sized>;
+      type TraitEnumFirst = Enum<"CycleTraitEnum", { Up: { up: Rec<TraitOfEnum> }; End: Empty }>;
+      type TraitOfEnum = Val.Record<"CycleTraitOfEnum", { [name: string]: TraitEnumFirst }, Sized>;
+
+      expectTypeOf<ValFirst["up"]>().toEqualTypeOf<OfVal | null>();
+      expectTypeOf<ValLast["up"]>().toEqualTypeOf<RecordFirst | null>();
+      expectTypeOf<VariantOf<EnumFirst, "Up">["up"]>().toEqualTypeOf<OfEnum>();
+      expectTypeOf<TraitValFirst["up"]>().toEqualTypeOf<TraitOfVal | null>();
+      expectTypeOf<VariantOf<TraitEnumFirst, "Up">["up"]>().toEqualTypeOf<TraitOfEnum>();
+    });
+
+    test("may be declared by a record that holds itself through a Val", () => {
+      type Node = Val<"RecordNode", { kids: Kids }>;
+      type Kids = Val.Record<"RecordKids", { [name: string]: Rec<Node> }, Sized>;
+      const Node = Val.companion<Node>().build();
+      const Kids = Val.Record.companion<Kids>()
+        .implTrait(Sized, ({ values }) => ({
+          size: (k): number => values(k).reduce((sum, { kids }) => sum + 1 + Kids.size(kids), 0),
+        }))
+        .build();
+      const leaf = Node.seal({ kids: Kids.fromEntries([]) });
+      const parent = Node.seal({ kids: Kids.fromEntries([["leaf", leaf]]) });
+      expect(Kids.size(Kids.fromEntries([["parent", parent]]))).toBe(2);
+    });
   });
 
   test("is built by its own companion, and has no `patch`", () => {

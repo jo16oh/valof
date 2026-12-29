@@ -2295,6 +2295,61 @@ describe("a record's steps in a plugin", () => {
       ["b", 2],
     ]);
   });
+
+  describe("a trait", () => {
+    type Sized = Trait<"PluginSized", Record<never, never>, { size: (self: Self) => number }>;
+    const Sized = Trait.companion<Sized>().build();
+    type Bag = Val.Record<"PluginBag", { [key: string]: number }, Sized>;
+    type Word = Val<"PluginWord", { text: string }, Sized>;
+
+    test("is implemented over the record's own members, and can be boxed", () => {
+      const sized = CompanionPlugin.create<Record<string, number>>()((b) =>
+        b.implTrait(Sized, ({ keys }) => ({ size: (self) => keys(self).length })),
+      );
+      const Bag = Val.Record.companion<Bag>().use(sized).build();
+      const bag = Bag.fromEntries([["a", 1]]);
+      expect([Bag.size(bag), Bag.dyn<Sized>(bag).size()]).toEqual([1, 1]);
+
+      // @ts-expect-error the record does not declare the trait
+      Val.Record.companion<Scores>().use(sized);
+    });
+
+    test("is implemented for a record and a Val by a plugin for any kind", () => {
+      const one = CompanionPlugin.create()((b) =>
+        b.implTrait(Sized, () => ({ size: (_self) => 1 })),
+      );
+      const Bag = Val.Record.companion<Bag>().use(one).build();
+      const Word = Val.companion<Word>().use(one).build();
+      expect([Bag.size(Bag.fromEntries([])), Word.size(Word.seal({ text: "" }))]).toEqual([1, 1]);
+    });
+
+    test("cannot have its implementation replace a member the record's companion has", () => {
+      const more = { size: (_self: unknown) => 1, set: (_self: unknown) => 1 };
+      // @ts-expect-error `set` is the record's own
+      CompanionPlugin.create<unknown, "record">()((b) => b.implTrait(Sized, () => more));
+      // @ts-expect-error the plugin may be applied to a record
+      CompanionPlugin.create()((b) => b.implTrait(Sized, () => more));
+    });
+
+    test("is required through the state, or by naming the record", () => {
+      const reads = (value: Impl<Sized>) => value;
+      const byState = <S extends CompanionBuilderState<unknown, "record"> & { val: Impl<Sized> }>(
+        b: CompanionBuilder<S>,
+      ) => b.impl(() => ({ self: (self) => reads(self) }));
+      const byRecord = CompanionPlugin.create<Bag>()((b) =>
+        b.impl(() => ({ same: (self) => reads(self) })),
+      );
+      const Bag = Val.Record.companion<Bag>()
+        .use(byState)
+        .use(byRecord)
+        .implTrait(Sized, () => ({ size: (_b) => 0 }))
+        .build();
+      const bag = Bag.fromEntries([["a", 1]]);
+      expect([Bag.self(bag), Bag.same(bag)]).toEqual([bag, bag]);
+      // @ts-expect-error the record does not declare the trait
+      Val.Record.companion<Scores>().use(byState);
+    });
+  });
 });
 
 describe("a variant's steps in a plugin", () => {

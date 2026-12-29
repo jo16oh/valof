@@ -1,5 +1,7 @@
 // The namespace `Val` exports, so a bundler drops the members a caller never reads.
-import type { CheckedRecord, OneLiteral, ValRecord } from "../val.ts";
+import type { AnyTrait } from "../trait.ts";
+import type { DeclarableTraits } from "../types/shared/verdict.ts";
+import type { CheckedRecord, Collection, OneLiteral, ValRecord } from "../val.ts";
 
 export { companion, of, unwrap } from "../val.ts";
 export * as Record from "./record.ts";
@@ -8,4 +10,5 @@ export * as Record from "./record.ts";
 export type Record<
   B extends OneLiteral<B, "a Val's brand must be one string literal">,
   R extends CheckedRecord<R>,
-> = ValRecord<B, R>;
+  Tr extends AnyTrait & DeclarableTraits<Tr, Collection> = never,
+> = ValRecord<B, R, Tr>;

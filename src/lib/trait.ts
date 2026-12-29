@@ -24,6 +24,7 @@ import type { AnyMembers, Declarable, OneMembers } from "./types/trait/members.t
 import {
   type AssocMembers,
   type Checked,
+  type CollectionNames,
   type Grown,
   type Own,
   type Invalid,
@@ -320,8 +321,10 @@ export type Shared<Tr extends LoneTrait<Tr>, G> = {
 export type Implement<Tr extends AnyTrait, G, V> = Unbound<Omit<MembersOf<Tr>, keyof G>, V> &
   Partial<Unbound<Pick<MembersOf<Tr>, Exclude<keyof G, FinalsOf<Tr>> & keyof MembersOf<Tr>>, V>> &
   Partial<Record<FinalsOf<Tr>, never>> &
-  // A name the companion takes for its own would replace it.
-  Partial<Record<Exclude<Wired | "match", keyof MembersOf<Tr>>, never>>;
+  // A member under a name that a companion has would replace the companion's own. A generic
+  // plugin is written before the kind of its companion is known, so every `implTrait` rejects the
+  // names of a Val's, an enum's and a record's companion.
+  Partial<Record<Exclude<Wired | "match" | CollectionNames, keyof MembersOf<Tr>>, never>>;
 
 /**
  * What `Trait.companion` returns, which `impl` adds to and `.build()` closes.

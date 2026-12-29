@@ -177,11 +177,24 @@ export type Collection = RecordOf<string, unknown>;
  *
  * A record holding itself goes through a Val: `type Node = Val<"Node", { kids: Kids }>` and
  * `type Kids = Val.Record<"Kids", { [name: string]: Rec<Node> }>`.
+ *
+ * The third type argument declares traits, as a {@link Val}'s does. A trait with fields is a type
+ * error. Hold the record in a field of a Val that declares the trait.
  */
+// Not an `UncheckedVal`, whose payload depends on the traits. TypeScript would leave that payload
+// unresolved, and a record would be circular where it holds a Val that references it with `Rec`.
 export type ValRecord<
   B extends OneLiteral<B, "a Val's brand must be one string literal">,
   R extends CheckedRecord<R>,
-> = UncheckedVal<B, RecordOf<keyof R & string, R[keyof R]>>;
+  Tr extends AnyTrait & DeclarableTraits<Tr, Collection> = never,
+> = DeepReadonly<RecordOf<keyof R & string, R[keyof R]>> &
+  Phantom<B, RecordOf<keyof R & string, R[keyof R]>> &
+  Verdict<
+    IsOneLiteral<B> extends false
+      ? Invalid<"a Val's brand must be one string literal">
+      : Verdicted<RecordOf<keyof R & string, R[keyof R]>, Tr>
+  > &
+  TraitBrand<Tr>;
 
 /**
  * A branded value type. A declared trait adds the fields it requires to the payload.
@@ -273,13 +286,12 @@ export type NonFn = Primitive | undefined | readonly unknown[] | Record<string, 
  * Names the library reserves on a companion. A function taking one would shadow it, so both
  * entry points reject them: `.impl` through {@link CompanionMembers}, a trait member through
  * `Declarable`.
- *
- * Everything here has a step of its own. A `seal` whose first parameter accepts the Val, common for
- * primitive payloads, would otherwise satisfy the index signature and attach as an ordinary
- * function, leaving `patch` unrouted. The library defines `patch`, and you cannot replace it: a
- * derivation with different rules deserves its own name, and can seal inside it. Use `.implSeal` /
- * `.implCreate`.
  */
+// Everything here has a step of its own. A `seal` whose first parameter accepts the Val, common for
+// primitive payloads, would otherwise satisfy the index signature and attach as an ordinary
+// function, leaving `patch` unrouted. The library defines `patch`, and you cannot replace it: a
+// derivation with different rules deserves its own name, and can seal inside it. Use `.implSeal` /
+// `.implCreate`.
 export type Wired = "seal" | "create" | Unhidden;
 
 /** The names among {@link Wired} that `Private` cannot hide. */
@@ -310,10 +322,16 @@ export type CompanionMembers<V> = Rejected &
   };
 
 /** The names a {@link ValRecord}'s companion carries, which its steps may not register. */
-export type RecordNames<V> =
-  Declared<V> extends Collection
-    ? "set" | "delete" | "has" | "keys" | "values" | "entries" | "fromEntries"
-    : never;
+export type RecordNames<V> = Declared<V> extends Collection ? CollectionNames : never;
+
+export type CollectionNames =
+  | "set"
+  | "delete"
+  | "has"
+  | "keys"
+  | "values"
+  | "entries"
+  | "fromEntries";
 
 /** The members `.implAssoc` accepts: functions with names the library does not reserve. */
 export type AssocMembers = Rejected & Record<string, unknown>;
@@ -463,16 +481,6 @@ type Supplied<V extends AnyVal, N, F, O extends Options, T, A> = Prior<V, T, A> 
   ([Declared<V>] extends [Collection]
     ? CollectionMethods<V, F>
     : SealMethod<V, F> & PatchMethod<V, F, O>);
-
-// A Val whose payload is not known to be a record can declare a trait: `any` and `never` fit
-// `Collection`, and a builder over `any`, as an unresolved import gives, keeps the step.
-type CanDeclareTrait<V extends AnyVal> = 0 extends 1 & Declared<V>
-  ? true
-  : [Declared<V>] extends [never]
-    ? true
-    : [Declared<V>] extends [Collection]
-      ? false
-      : true;
 
 /** The draft a companion's state holds, or `undefined` where there is nothing to patch. */
 export type DraftFor<T, X> = [Patch<T>] extends [never] ? undefined : Without<Draft<T>, X>;
@@ -630,25 +638,22 @@ export type ValBuilder<
       D | Extract<B["steps"], Exclude<Taken, "option">>,
       A & B["assoc"]
     >;
-  } & (CanDeclareTrait<V> extends true
-    ? {
-        /**
-         * Implements a trait the type declares. A function passed as the second argument returns the
-         * members the trait leaves open, and any override of its non-`Final` defaults, with
-         * their first parameter fixed to the Val as everywhere else. A trait that leaves no member
-         * open needs no second argument.
-         *
-         * A member the trait declared `Final` is not returned here. It arrives unchanged, and
-         * nothing can override it.
-         *
-         * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
-         */
-        implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, V>>(
-          trait: Takes<V, Tr, T & A, Complete<Tr, G>>,
-          ...impl: Passes<Tr, G, I, Supplied<V, N, F, O, T, A>>
-        ) => ValBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "members", A>;
-      }
-    : unknown);
+    /**
+     * Implements a trait the type declares. A function passed as the second argument returns the
+     * members the trait leaves open, and any override of its non-`Final` defaults, with
+     * their first parameter fixed to the Val as everywhere else. A trait that leaves no member
+     * open needs no second argument.
+     *
+     * A member the trait declared `Final` is not returned here. It arrives unchanged, and
+     * nothing can override it.
+     *
+     * A member taking more than one argument can be called {@link https://jo16oh.github.io/valof/latest/adding-functions.html#call-a-member-with-the-value-last | with the value first or last}.
+     */
+    implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, V>>(
+      trait: Takes<V, Tr, T & A, Complete<Tr, G>>,
+      ...impl: Passes<Tr, G, I, Supplied<V, N, F, O, T, A>>
+    ) => ValBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "members", A>;
+  };
 
 /**
  * The steps that set up the gates. A step already taken is gone, and one written too late takes

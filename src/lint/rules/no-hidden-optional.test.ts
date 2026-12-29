@@ -31,6 +31,12 @@ test("reports a default or a rest parameter under an annotation, in this file or
   ]);
 });
 
+test("reads the members of a `Val.Record`'s `implTrait`", async () => {
+  expect(await lint("record-trait")).toEqual([
+    { rule: HiddenOptional, at: "record-trait/tags.ts:11:52" },
+  ]);
+});
+
 test("reports nothing on a const that no step takes", async () => {
   expect(await lint("unused")).toEqual([]);
 });

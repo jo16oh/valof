@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test, vi } from "vite-plus/test";
 
-import type { Enum as EnumOf, Val as Value } from "./index.ts";
+import type { Enum as EnumOf, Self, Trait as TraitOf, Val as Value } from "./index.ts";
 
 const previousNodeEnv = vi.hoisted(() => {
   const previous = process.env["NODE_ENV"];
@@ -8,7 +8,7 @@ const previousNodeEnv = vi.hoisted(() => {
   return previous;
 });
 
-import { Enum, Val } from "./index.ts";
+import { Enum, Trait, Val } from "./index.ts";
 
 afterAll(() => {
   if (previousNodeEnv === undefined) delete process.env["NODE_ENV"];
@@ -217,5 +217,26 @@ describe("a variant's implCreate.noseal in production", () => {
       .Done.implCreate.noseal(() => ({ at: 0 }))
       .build();
     expect(Task.Done.create()).toEqual({ at: 0, _tag: "Done" });
+  });
+});
+
+describe("a record's trait in production", () => {
+  test("is called through the companion and through a box", () => {
+    type Sized = TraitOf<
+      "ProductionSized",
+      {},
+      { size: (self: Self) => number; empty: (self: Self) => boolean }
+    >;
+    const Sized = Trait.companion<Sized>()
+      .impl(() => ({ empty: (_s) => false }))
+      .build();
+    type Tags = Value.Record<"ProductionTags", { [tag: string]: true }, Sized>;
+    const Tags = Val.Record.companion<Tags>()
+      .implTrait(Sized, ({ keys }) => ({ size: (t) => keys(t).length }))
+      .build();
+    const tags = Tags.fromEntries([["a", true]]);
+    const box = Tags.dyn<Sized>(tags);
+    expect([Tags.size(tags), box.size(), box.empty()]).toEqual([1, 1, false]);
+    expect(box.value).toBe(tags);
   });
 });

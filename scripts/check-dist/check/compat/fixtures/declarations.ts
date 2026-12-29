@@ -129,6 +129,22 @@ export const named = Name.seal({ text: "a" });
 export type Prices = Val.Record<"Prices", { [key: string]: number }>;
 export const Prices = Val.Record.companion<Prices>().implSeal(sealing()).build();
 export const priced = Prices.fromEntries([["a", 1]]);
+export type Counted = Trait<"Counted", Record<never, never>, { count: (self: Self) => number }>;
+export const Counted = Trait.companion<Counted>().build();
+export type Stocked = Val.Record<"Stocked", { [key: string]: number }, Counted>;
+export const Stocked = Val.Record.companion<Stocked>()
+  .implSeal(sealing())
+  .implTrait(Counted, ({ keys }) => ({ count: (s) => keys(s).length }))
+  .build();
+export const stocked = Stocked.fromEntries([["a", 1]]);
+export const boxedStock = (stock: Stocked) => Stocked.dyn<Counted>(stock);
+// A record and the Val it holds reference each other. With the record declared first, a circular
+// declaration is an error on TypeScript 5 and 6 alone.
+export type Shelf = Val.Record<"Shelf", { [key: string]: Book }>;
+export type Book = Val<"Book", { shelf: Rec<Shelf> | null }>;
+export const Shelf = Val.Record.companion<Shelf>().build();
+export type CountedShelf = Val.Record<"CountedShelf", { [key: string]: CountedBook }, Counted>;
+export type CountedBook = Val<"CountedBook", { shelf: Rec<CountedShelf> | null }>;
 export type Titled = Val<"Titled", { id: string }, Greetable>;
 export const Titled = Val.companion<Titled>().implSeal(sealing()).implTrait(Greetable).build();
 export const titled = Titled.seal({ id: "a", name: "alice" });
