@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e92e3034.js";
+            window.path_to_searchindex_js = "searchindex-084c0c8a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-ce6cfea4.js"></script>
@@ -211,7 +211,7 @@
 <tr><td><code>no-detached-variant</code></td><td>a variant bound to a local name without the name of its enum</td><td>warning</td></tr>
 <tr><td><code>no-readonly-payload</code></td><td><code>readonly</code>, <code>Readonly&lt;…&gt;</code> or <code>ReadonlyArray&lt;…&gt;</code> in a Val’s or a variant’s payload</td><td>warning</td></tr>
 <tr><td><code>no-hidden-optional</code></td><td>a default or rest parameter that a member’s type annotation hides</td><td>error</td></tr>
-<tr><td><code>no-data-type-outside-valof</code></td><td>a data type declared outside Valof</td><td>off</td></tr>
+<tr><td><code>no-data-type-outside-valof</code></td><td>an exported data type declared outside Valof</td><td>off</td></tr>
 <tr><td><code>no-vague-disable</code></td><td>a disable comment leaving out the rules it silences, or its scope</td><td>error</td></tr>
 <tr><td><code>no-unused-disable</code></td><td>a disable comment naming a rule that reports nothing there</td><td>warning</td></tr>
 </tbody>
@@ -231,37 +231,40 @@ releases.</li>
 in any release.</li>
 </ul>
 <p>The severity is what the <a href="linting.html#plugin-for-eslint-and-oxlint">plugin</a> sets, and a project can
-give any rule its own. The <a href="linting.html#cli">command</a> prints every finding the same way and exits 1
-on any of them.</p>
+give any rule its own severity. The <a href="linting.html#cli">command</a> prints every finding the same way and
+exits 1 on any of them.</p>
 <p><code>no-unused-member</code> reports what other tools miss. A member registered with <code>.impl(() =&gt; ({…}))</code> is
 not tree-shaken, and knip does not report it when it becomes unused.</p>
 <h2 id="enforcing-valof-for-data-types"><a class="header" href="#enforcing-valof-for-data-types">Enforcing Valof for data types</a></h2>
-<p><code>no-data-type-outside-valof</code> reports a named data type declared outside Valof: an object type, an
-array, a tuple, a primitive, a utility type such as <code>Pick</code>, or an <code>interface</code>. A union of Vals and a
-function type pass. It is off until a project turns it on.</p>
-<p>Mark a type meant for a payload with <code>Payload</code>. It may appear inside a Valof type, in the first type
-argument of <code>CompanionPlugin.create</code>, and in the function passed to <code>implSeal</code> or <code>implCreate</code>.
+<p><code>no-data-type-outside-valof</code> reports an exported data type declared outside Valof: an object type,
+an array, a tuple, a primitive, a utility type such as <code>Pick</code>, or an <code>interface</code>. An unexported data
+type passes, even in the signature of an exported function. A union of Vals, a function type, a
+class and an object nested in a payload pass. A data type written in a function type’s signature
+passes too, as in <code>(row: { id: string }) =&gt; void</code>. The rule is off until a project turns it on.</p>
+<p>Mark an exported type meant for a payload with <code>Payload</code>. It may appear inside a Valof type, in the
+first type argument of <code>CompanionPlugin.create</code> or <code>CompanionBuilderState</code>, as the type of <code>val</code> or
+<code>readPayload</code> in an intersection with <code>CompanionBuilderState</code>, and in the function passed to
+<code>implSeal</code> or <code>implCreate</code>.
 <a href="patterns.html#return-payloads-across-serialization-boundaries"><code>PayloadOf</code></a> removes the brand and
 <code>readonly</code> from a Val, so <code>Payload</code> accepts it:</p>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">import</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> { </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75"> Payload</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75"> PayloadOf</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> } </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">from</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "valof"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">;</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> User</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"User"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">id</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">name</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> }&gt;;</span></span>
-<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Fields</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Payload</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">Omit</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">PayloadOf</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">User</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;, </span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"id"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;&gt;;</span></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">export</span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD"> type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> User</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"User"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, { </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">id</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">; </span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">name</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> string</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> }&gt;;</span></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">export</span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD"> type</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Fields</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Payload</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">Omit</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">PayloadOf</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">User</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;, </span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379">"id"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;&gt;;</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">const</span><span style="--shiki-light:#986801;--shiki-dark:#E5C07B"> User</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">companion</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">User</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;()</span></span>
+<span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">export</span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD"> const</span><span style="--shiki-light:#986801;--shiki-dark:#E5C07B"> User</span><span style="--shiki-light:#0184BC;--shiki-dark:#56B6C2"> =</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> Val</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">companion</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&lt;</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B">User</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">&gt;()</span></span>
 <span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">  .</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">implCreate</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">((</span><span style="--shiki-light:#383A42;--shiki-light-font-style:inherit;--shiki-dark:#E06C75;--shiki-dark-font-style:italic">fields</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#C18401;--shiki-dark:#E5C07B"> Fields</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">) </span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">=&gt;</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF"> ({ </span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">...</span><span style="--shiki-light:#383A42;--shiki-dark:#E06C75">fields</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">, </span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75">id</span><span style="--shiki-light:#0184BC;--shiki-dark:#ABB2BF">:</span><span style="--shiki-light:#383A42;--shiki-dark:#E5C07B"> crypto</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">.</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">randomUUID</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">() }))</span></span>
 <span class="line"><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">  .</span><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">build</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">();</span></span></code></pre>
 
-<p>Three settings, each off by default, make the rule report more:</p>
+<p>Two settings, each off by default, make the rule report more:</p>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>setting</th><th>reports</th></tr>
 </thead>
 <tbody>
-<tr><td><code>classes</code></td><td>a class, declared or as an expression</td></tr>
 <tr><td><code>constraints</code></td><td>a data shape in a type parameter’s constraint, <code>&lt;T extends { id: string }&gt;</code></td></tr>
-<tr><td><code>extraction</code></td><td>a type taken out of a value: <code>typeof</code>, <code>ReturnType</code>, <code>Awaited</code> and the like</td></tr>
+<tr><td><code>extraction</code></td><td>an exported type taken out of a value, such as <code>typeof</code>, <code>ReturnType</code> or <code>Awaited</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -282,7 +285,8 @@ like any other.</p>
 severity, or turned off, by its name. <code>recommended</code> leaves <code>no-data-type-outside-valof</code> out. The
 rule’s settings go under <code>settings.valof["no-data-type-outside-valof"]</code>. <code>settings.valof.project</code>
 sets the project to read, for every rule at once. It takes a path or a list of paths, and defaults
-to <code>src/**/*.ts</code>. A path starting with <code>!</code> is excluded from it.</p>
+to <code>src/**/*.ts</code>. A path starting with <code>!</code> is excluded from the project. An unknown setting under
+<code>settings.valof</code>, or a value of the wrong type, fails the run.</p>
 <p>ESLint needs a parser that reads your TypeScript.</p>
 <pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">// eslint.config.js</span></span>
 <span class="line"><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD">import</span><span style="--shiki-light:#E45649;--shiki-dark:#E06C75"> valof</span><span style="--shiki-light:#A626A4;--shiki-dark:#C678DD"> from</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> "valof/eslint-plugin"</span><span style="--shiki-light:#383A42;--shiki-dark:#ABB2BF">;</span></span>
@@ -331,7 +335,7 @@ seen.</p>
 <p>A <code>!path</code> is excluded wherever it is written, and is removed from the run rather than only from the
 report.</p>
 <p>The plugin and the command cache what they learn from each file in <code>node_modules/.cache/valof-lint</code>,
-so a later run only re-parses the files that changed. Set <code>VALOF_LINT_CACHE=0</code> to disable the cache.</p>
+so a later run re-parses only the files that changed. Set <code>VALOF_LINT_CACHE=0</code> to disable the cache.</p>
 <h2 id="spreading-a-val-under-no-misused-spread"><a class="header" href="#spreading-a-val-under-no-misused-spread">Spreading a Val under <code>no-misused-spread</code></a></h2>
 <p><code>no-misused-spread</code>, a type-aware rule in typescript-eslint and in Oxlint, reports
 <code>{ ...user, extra: 1 }</code> as spreading a class instance. A Val is a plain object at runtime, so the
@@ -352,7 +356,7 @@ spread loses nothing. Allow Valof’s brand class, <code>Phantom</code>:</p>
 <p>Oxlint still reports a spread of a value typed as a whole enum, such as <code>Shape</code>, and both linters
 report a spread of a value typed as a trait. The fields of such a value are not all known, so avoid
 spreading it. Spread the variant that <a href="enums.html#match-on-the-tag"><code>Shape.match</code></a> passes to a
-handler, and read the fields a trait declares by name.</p>
+handler, and read by name the fields a trait declares.</p>
 
                     </main>
 
