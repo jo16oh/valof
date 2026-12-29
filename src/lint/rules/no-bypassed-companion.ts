@@ -30,12 +30,12 @@ function instead(site: CompanionSite, type: string, variant: string | null): str
  * to the no-inferred-val-of rule.
  */
 function findings({ kind }: BypassedCompanion, scans: readonly Scan[]): Finding[] {
-  const exports = Exports.from(scans);
+  const exports = new Exports(scans);
   const companions = new Map<string, CompanionSite>();
   for (const { sites } of scans) {
     for (const site of sites) {
-      if (!companions.has(Exports.identify(exports, site.typeRef))) {
-        companions.set(Exports.identify(exports, site.typeRef), site);
+      if (!companions.has(exports.identify(site.typeRef))) {
+        companions.set(exports.identify(site.typeRef), site);
       }
     }
   }
@@ -46,7 +46,7 @@ function findings({ kind }: BypassedCompanion, scans: readonly Scan[]): Finding[
       // A lift naming no type is the no-inferred-val-of rule's finding. Which companion it goes
       // around, if any, is not written anywhere here.
       if (typeName === null || typeRef === null) continue;
-      const site = companions.get(Exports.identify(exports, typeRef));
+      const site = companions.get(exports.identify(typeRef));
       if (!site) continue;
       // `Val.of` builds one Val, and the enum's union is not one: the type error says so.
       if (site.of === "Enum" && variant === null) continue;

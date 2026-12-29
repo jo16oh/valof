@@ -1,8 +1,8 @@
 import { Val, type Private } from "../../lib/index.ts";
 import { Names } from "../scan/bindings.ts";
 import {
-  ImportMap,
   Exports,
+  ImportMap,
   KeySets,
   Keys,
   TraitImplementation,
@@ -45,7 +45,7 @@ export const UnusedMember = Val.companion<UnusedMember>()
  *   never reported.
  */
 function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
-  const exports = Exports.from(scans);
+  const exports = new Exports(scans);
   /** `export { User as Public }`: the name outside -> the name at the declaration. */
   const exportedAs = new Map<string, string>();
   for (const scan of scans) {
@@ -96,7 +96,7 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
   }
 
   const keyOf = ({ val, variant }: Pick<Holder, "val" | "variant">, trait: SymbolRef): string =>
-    [Exports.identify(exports, val), variant ?? "", Exports.identify(exports, trait)].join("\0");
+    [exports.identify(val), variant ?? "", exports.identify(trait)].join("\0");
   const implementations = new Map<string, TraitImplementation>();
   for (const scan of scans) {
     for (const implementation of scan.traitImplementations) {
@@ -123,7 +123,7 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
     if (named.length > 0) return named;
 
     return [...implementations.values()].filter(
-      (one) => Exports.identify(exports, one.trait) === Exports.identify(exports, trait),
+      (one) => exports.identify(one.trait) === exports.identify(trait),
     );
   };
   /** A read off a box counts for the override, or for the trait's default where there is none. */
@@ -188,7 +188,7 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
   for (const { enumAliases } of scans) {
     for (const { ref, variants: declared } of enumAliases) {
       if (declared) {
-        variants.set(Exports.identify(exports, ref), new Set(declared));
+        variants.set(exports.identify(ref), new Set(declared));
       }
     }
   }
@@ -200,7 +200,7 @@ function findings({ kind }: UnusedMember, scans: readonly Scan[]): Finding[] {
      */
     const taken = new Map<string, ReadonlySet<string>>();
     for (const site of sites) {
-      const declared = variants.get(Exports.identify(exports, site.typeRef));
+      const declared = variants.get(exports.identify(site.typeRef));
       if (site.name !== null && declared) {
         taken.set(site.name, declared);
       }

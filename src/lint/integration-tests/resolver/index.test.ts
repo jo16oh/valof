@@ -122,6 +122,16 @@ test("reads each file's own tsconfig, through `extends` and `references`", async
   ]);
 });
 
+test.each(ROUTES)("follows `export *` through $route", async ({ tree, app }) => {
+  const files = Object.entries(tree.files).map(([path, text]) => [
+    path,
+    text.replace("export { User } from", "export * from"),
+  ]);
+  expect(
+    await inProject({ ...tree, files: Object.fromEntries(files) }, (dir) => found(dir)),
+  ).toEqual(both(app));
+});
+
 test("does not follow a workspace package to its built files", async () => {
   const built = workspace({ exports: { types: "./dist/index.d.ts", import: "./dist/index.js" } });
   expect(await inProject(built, (dir) => found(dir))).toEqual([]);

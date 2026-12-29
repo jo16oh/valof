@@ -21,8 +21,8 @@ export const DetachedVariant = Val.companion<DetachedVariant>()
 
 /** Reports each such binding. no-companion-mismatch reports one under another name. */
 function findings({ kind }: DetachedVariant, scans: readonly Scan[]): Finding[] {
-  const exports = Exports.from(scans);
-  const identity = (ref: SymbolRef): string => Exports.identify(exports, ref);
+  const exports = new Exports(scans);
+  const identity = (ref: SymbolRef): string => exports.identify(ref);
   const variants = new Map<string, ReadonlySet<string>>();
   for (const { enumAliases } of scans) {
     for (const { ref, variants: declared } of enumAliases) {

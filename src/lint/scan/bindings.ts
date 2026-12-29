@@ -40,6 +40,12 @@ export const SymbolRef = Val.companion<SymbolRef>()
     /** A name exported by a known module. */
     fromExport: (module: string, name: string): SymbolRef =>
       seal({ name, key: `${module}\0${name}` }),
+    /**
+     * A name as `module` declares it. The module may export another symbol under the same name, so
+     * the key differs from that of {@link SymbolRef.fromExport}.
+     */
+    fromLocal: (module: string, name: string): SymbolRef =>
+      seal({ name, key: `${module}\0local\0${name}` }),
   }))
   .build();
 
@@ -113,7 +119,7 @@ export const Bindings = Val.companion<Bindings>()
       const imported = ImportMap.get(bound.imported, local);
       return imported
         ? SymbolRef.fromExport(imported.module, imported.name)
-        : SymbolRef.fromExport(module, local);
+        : SymbolRef.fromLocal(module, local);
     },
   }))
   .build();
