@@ -1811,6 +1811,8 @@ describe("a plugin is checked as the same steps by hand", () => {
     const builder = Val.companion<User>();
     // @ts-expect-error the argument would reach the payload unsealed
     builder.use((b) => b.implCreate.noseal((id?: string) => ({ id: id ?? "", name: "" })));
+    const load = <T>(): T => ada as T;
+    builder.use((b) => b.implCreate.noseal(load));
   });
 
   test("a generic helper's return type holds the Val", () => {

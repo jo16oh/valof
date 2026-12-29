@@ -25,6 +25,7 @@ import type {
   HiddenBy,
   Invalid,
   ListedKeys,
+  NoArguments,
   NoOption,
   NonFn,
   Own,
@@ -206,10 +207,6 @@ export type OwnDraft<F, D> = F extends (draft: infer P) => unknown
     : Drafts<F, D>
   : unknown;
 
-export type NoArguments<X extends readonly unknown[]> = [X] extends [readonly []]
-  ? unknown
-  : Invalid<"`.implCreate.noseal` takes a function with no arguments">;
-
 // What a step's function receives, by `AnyState.kind`. `X` holds the plugin's
 // `Unpatchable` keys.
 export interface Gates<S extends AnyState, R, X> {
@@ -313,8 +310,8 @@ export interface CompanionBuilder<S extends AnyState, A extends Additions = Noth
         >;
       } & {
         /** A `create` that bypasses the seal and returns the Val. Takes no arguments. */
-        noseal: <X extends readonly unknown[], P extends S["source"]>(
-          create: ((...args: X) => P) & NoInfer<NoArguments<X>>,
+        noseal: <X extends readonly unknown[] = [], P extends S["source"] = S["source"]>(
+          create: ((...args: X) => P) & NoArguments<X>,
         ) => CompanionBuilder<
           S,
           Put<

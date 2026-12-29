@@ -30,12 +30,7 @@ import type {
   TraitsOf,
   Unbound,
 } from "./trait.ts";
-import type {
-  Argumentless,
-  CheckedCreate,
-  CheckedReturn,
-  Unsealed,
-} from "./types/shared/create.ts";
+import type { NoArguments, CheckedCreate, CheckedReturn, Unsealed } from "./types/shared/create.ts";
 import type { DeepReadonly, Gathered } from "./types/shared/deep-readonly.ts";
 import type { Invalid } from "./types/shared/invalid.ts";
 import type {
@@ -92,12 +87,7 @@ export type { DeepReadonly, EmptyField, NotVal } from "./types/shared/deep-reado
 export type { Fits } from "./types/shared/verdict.ts";
 export type { Draft, Drafts, Patch, PatchFn, Sync, Without } from "./types/shared/patch.ts";
 export type { OfPayload, Synchronous } from "./types/shared/seal.ts";
-export type {
-  Argumentless,
-  CheckedCreate,
-  CheckedReturn,
-  Unsealed,
-} from "./types/shared/create.ts";
+export type { NoArguments, CheckedCreate, CheckedReturn, Unsealed } from "./types/shared/create.ts";
 export type {
   HiddenBy,
   NoOption,
@@ -723,8 +713,10 @@ type FirstHalf<
            * accepts, such as a random id. Takes no arguments. Development still runs the seal, and
            * throws if it rejects the payload.
            */
-          noseal: <G extends AnyFn>(
-            create: Argumentless<SourceOf<V>, G>,
+          // The return is not inferred, so a returned literal or tuple is typed by the payload. With
+          // the default `[]`, the return of a function generic in its return alone is typed so too.
+          noseal: <P extends readonly unknown[] = []>(
+            create: ((...args: P) => SourceOf<V>) & NoArguments<P>,
           ) => ValBuilder<V, Unsealed, F, O, Record<never, never>, D | "implCreate", A>;
         };
       });
@@ -1290,7 +1282,9 @@ export const steps = <P>(
   return {
     implSeal: (seal: NonNullable<Registered<P>["seal"]>) => grow({ seal }),
     implCreate: Object.assign((create: AnyFn) => grow({ create, noseal: false }), {
-      noseal: (create: AnyFn) => grow({ create, noseal: true }),
+      // The types accept some functions with parameters, such as `<A extends string[]>(...a: A) => …`.
+      // The arguments are dropped, so `["x"].map(User.create)` cannot pass input that bypasses the seal.
+      noseal: (create: AnyFn) => grow({ create: () => create(), noseal: true }),
     }),
     impl: (fns: Members) => add({ fns }),
     // A variant's step returns the enum's builder, so a plugin takes a builder that only records.

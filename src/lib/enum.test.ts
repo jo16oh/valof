@@ -2026,6 +2026,11 @@ describe("a variant's create", () => {
   test("a literal in the variant's payload keeps its type", () => {
     type Door = Enum<"Door", { Open: { width: number }; Shut: { lock: "bolt" | "chain" } }>;
     Enum.companion<Door>().Shut.implCreate(() => ({ lock: "bolt" }));
+    Enum.companion<Door>().Shut.implCreate.noseal(() => ({ lock: "bolt" }));
+    const load = <T>(): T => ({ lock: "bolt" }) as T;
+    Enum.companion<Door>().Shut.implCreate.noseal(load);
+    // @ts-expect-error a literal outside the union
+    Enum.companion<Door>().Shut.implCreate.noseal(() => ({ lock: "latch" }));
   });
 
   test("its function may be generic, have defaults, or be a type parameter", () => {

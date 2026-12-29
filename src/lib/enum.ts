@@ -61,9 +61,8 @@ import {
   register,
   steps,
   type UncheckedVal,
-  type AnyFn,
   type AnyVal,
-  type Argumentless,
+  type NoArguments,
   type CheckedCreate,
   type CheckedReturn,
   type AssocMembers,
@@ -842,8 +841,8 @@ export type VariantSteps<
                * A `create` that bypasses the seal and returns the variant. See `Val`'s
                * `implCreate.noseal`.
                */
-              noseal: <G extends AnyFn>(
-                create: Argumentless<SeedFor<E, N>, G>,
+              noseal: <A extends readonly unknown[] = []>(
+                create: ((...args: A) => SeedFor<E, N>) & NoArguments<A>,
               ) => EnumBuilder<E, O, VM & { [K in `${N}:create`]: Unsealed }, M, N>;
             };
           }));

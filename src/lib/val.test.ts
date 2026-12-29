@@ -2811,7 +2811,7 @@ describe("Val.Record", () => {
     Val.Record.companion<Tags>().implCreate(() => listed);
 
     const Fixed = Val.Record.companion<Tags>()
-      .implCreate.noseal(() => [["a", true] as const])
+      .implCreate.noseal(() => [["a", true]])
       .build();
     expect(Fixed.create()).toEqual({ a: true });
     // @ts-expect-error a plain object can hide entries
@@ -4663,6 +4663,32 @@ describe("building", () => {
         builder.implCreate.noseal((...texts: string[]) => texts.join(""));
         // @ts-expect-error nor return another payload
         builder.implCreate.noseal(() => 5);
+      });
+
+      test("passes no argument on, where a function with parameters gets past the types", () => {
+        const SectionId = Val.companion<SectionId>()
+          .implCreate.noseal(<A extends string[]>(...given: A) => given[0] ?? "0123abcd")
+          .build();
+        expect(["unsealed"].map(SectionId.create)).toEqual(["0123abcd"]);
+        expect(["unsealed"].map(SectionId.create.nocopy)).toEqual(["0123abcd"]);
+      });
+
+      test("types the function's return by the payload, as `implCreate` does", () => {
+        type Seat = Val<"Seat", { side: "left" | "right"; at: [string, number] }>;
+        const builder = Val.companion<Seat>();
+        const Seat = builder.implCreate.noseal(() => ({ side: "left", at: ["a", 1] })).build();
+        expect(Seat.create()).toEqual({ side: "left", at: ["a", 1] });
+
+        // Generic in the return alone.
+        const load = <T>(): T => ({ side: "left", at: ["a", 1] }) as T;
+        builder.implCreate.noseal(load);
+        builder.implCreate.noseal(() => load());
+        const register = <F extends () => SeedOf<Seat>>(create: F) =>
+          builder.implCreate.noseal(create);
+        expect(register(load).build().create()).toEqual(Seat.create());
+
+        // @ts-expect-error a literal outside the union
+        builder.implCreate.noseal(() => ({ side: "top", at: ["a", 1] }));
       });
     });
   });

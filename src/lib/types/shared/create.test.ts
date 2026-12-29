@@ -1,7 +1,7 @@
 import { expectTypeOf, test } from "vite-plus/test";
 
 import type { Invalid } from "../../val.ts";
-import type { Argumentless, CheckedReturn } from "./create.ts";
+import type { CheckedReturn, NoArguments } from "./create.ts";
 
 type Payload = { readonly id: string };
 
@@ -12,8 +12,10 @@ test("`CheckedReturn` reports a return that is not the payload", () => {
   >();
 });
 
-test("`Argumentless` reports an argument before a wrong payload", () => {
-  expectTypeOf<Argumentless<Payload, (id: string) => { id: number }>>().toEqualTypeOf<
-    Invalid<"`.implCreate.noseal` takes a function with no arguments">
-  >();
+test("`NoArguments` reports a parameter, including an optional or a rest one", () => {
+  type Reported = Invalid<"`.implCreate.noseal` takes a function with no arguments">;
+  expectTypeOf<NoArguments<[]>>().toBeUnknown();
+  expectTypeOf<NoArguments<[id: string]>>().toEqualTypeOf<Reported>();
+  expectTypeOf<NoArguments<[id?: string]>>().toEqualTypeOf<Reported>();
+  expectTypeOf<NoArguments<string[]>>().toEqualTypeOf<Reported>();
 });

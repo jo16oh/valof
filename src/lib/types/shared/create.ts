@@ -33,13 +33,7 @@ export type CheckedReturn<S, R> = [R] extends [S]
 /** Marks a `create` registered by `.implCreate.noseal`. */
 export type Unsealed = { readonly [NoSeal]: true };
 
-/**
- * No arguments, so no input reaches the payload unsealed. A wrong payload is checked against
- * `() => S`, so the error points at the returned value. `G` stays bare, because an intersection
- * stops TypeScript inferring it.
- */
-export type Argumentless<S, G extends AnyFn> = [Parameters<G>] extends [[]]
-  ? [ReturnType<G>] extends [S]
-    ? G
-    : () => S
+/** Rejects a function with parameters, so no input reaches the payload unsealed. */
+export type NoArguments<A extends readonly unknown[]> = [A] extends [readonly []]
+  ? unknown
   : Invalid<"`.implCreate.noseal` takes a function with no arguments">;
