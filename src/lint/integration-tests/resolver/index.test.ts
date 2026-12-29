@@ -8,9 +8,7 @@ import {
   BypassedCompanion,
   DataTypeOutsideValof,
   UnnecessaryAlias,
-  cliIn,
   cliKeepingIn,
-  cliWithResolver,
   lint,
 } from "../support.ts";
 import { inProject, json, misuse, reExport, USER, write, type Tree } from "./project.ts";
@@ -93,42 +91,6 @@ const ROUTES = [
 
 test.each(ROUTES)("follows a re-export through $route", async ({ tree, app }) => {
   expect(await inProject(tree, (dir) => found(dir))).toEqual(both(app));
-});
-
-test.each(["no", "old"] as const)(
-  "with %s oxc-resolver, follows relative imports alone and still runs",
-  async (resolver) => {
-    await inProject(
-      {
-        files: {
-          ...PATHS_PROJECT.files,
-          "src/relative.ts": misuse("./barrel"),
-          "src/barrel.ts": reExport("./user.js"),
-        },
-      },
-      (dir) => {
-        const reported = (stdout: string): string[] =>
-          [...stdout.matchAll(/^(\S+:\d+):\d+ {2}(\S+)/gm)].map(([, at, kind]) => `${at} ${kind}`);
-        expect(reported(cliIn(dir).stdout)).toEqual([
-          ...both("src/app.ts"),
-          ...both("src/relative.ts"),
-        ]);
-
-        const { status, stdout, stderr } = cliWithResolver(resolver, dir);
-        expect(reported(stdout)).toEqual(both("src/relative.ts"));
-        expect(status).toBe(1);
-        expect(stderr).toBe("valof-lint: 2 finding(s) in 5 file(s)");
-      },
-    );
-  },
-);
-
-test("lets a failure to load the resolver surface as itself", async () => {
-  const { status, stderr } = await inProject(PATHS_PROJECT, (dir) =>
-    cliWithResolver("broken", dir),
-  );
-  expect(status).toBe(1);
-  expect(stderr).toContain("the resolver's binding failed to load");
 });
 
 test("reads each file's own tsconfig, through `extends` and `references`", async () => {

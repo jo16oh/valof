@@ -19,8 +19,10 @@ import { FilePath } from "../shared/files.ts";
 import { ScanCache } from "./cache.ts";
 import { Scan } from "./index.ts";
 import { Modules } from "./modules.ts";
+import { Resolver } from "./resolver.ts";
 import { ScanStore } from "./store.ts";
 
+const RESOLVER = R.unwrap(await Resolver.load());
 let parser: Parser;
 
 beforeAll(async () => {
@@ -29,7 +31,7 @@ beforeAll(async () => {
 const A = FilePath.seal("/project/a.ts");
 const B = FilePath.seal("/project/b.ts");
 const C = FilePath.seal("/project/c.ts");
-const MODULES = new Modules([A, B]);
+const MODULES = new Modules([A, B], RESOLVER);
 
 function scanOf(file: FilePath, text: string, files = MODULES): Scan {
   return Scan.walk(file, parser.exec(file, text), files, text);
@@ -173,7 +175,7 @@ test("lets a new cache take a stored scan while its imports resolve to the same 
       await new ScanCache(new ScanStore(path, "linter")).scan(
         load,
         sources,
-        new Modules([A, B, C]),
+        new Modules([A, B, C], RESOLVER),
       ),
     );
     expect(Object.keys(walked[0]?.imported ?? {})).toEqual(["x"]);

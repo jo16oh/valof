@@ -5,15 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vite-plus/test";
 
-import {
-  UnusedMember,
-  RULES,
-  cli,
-  cliKeepingIn,
-  cliWithBrokenParser,
-  cliWithoutParser,
-  cliWithoutTypeScript,
-} from "../support.ts";
+import { UnusedMember, RULES, cli, cliKeepingIn, cliWithoutTypeScript } from "../support.ts";
 
 function under(fixture: string): string {
   return `src/lint/integration-tests/command/fixtures/${fixture}`;
@@ -55,22 +47,8 @@ test("names every rule and what it looks for, under --help and -h alike", () => 
   } of RULES) {
     expect(lines.some((line) => line.includes(kind) && line.includes(description))).toBe(true);
   }
-  expect(stdout).toContain("pnpm add -D oxc-resolver");
+  expect(stdout).toContain("pnpm add -D oxc-parser oxc-resolver");
   expect(cli("-h").stdout).toBe(stdout);
-});
-
-test("asks for oxc-parser when it is not installed", () => {
-  const { status, stderr } = cliWithoutParser(under("*.ts"));
-  expect(status).toBe(2);
-  expect(stderr).toContain("oxc-parser");
-  expect(stderr).toContain("pnpm add -D oxc-parser");
-});
-
-test("lets another failure to load the parser surface as itself", () => {
-  const { status, stderr } = cliWithBrokenParser(under("*.ts"));
-  expect(status).toBe(1);
-  expect(stderr).toContain("the parser's binding failed to load");
-  expect(stderr).not.toContain("pnpm add -D oxc-parser");
 });
 
 test("keeps its scans under node_modules/.cache, and reports the same findings with them", () => {
