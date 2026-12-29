@@ -12,7 +12,16 @@ import type {
   Tag,
   Unpatchable,
 } from "./index.ts";
-import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./index.ts";
+import {
+  Enum,
+  equals,
+  Trait,
+  Val,
+  type Final,
+  type Impl,
+  type Self,
+  type VariantOf,
+} from "./index.ts";
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
 import type { NotVal } from "./val.ts";
@@ -2973,6 +2982,27 @@ describe("Val.Record", () => {
         .build();
       expectTypeOf(Hiding).not.toHaveProperty("count");
       expect(Hiding.dyn<Sized>(bag).size()).toBe(2);
+    });
+
+    // The compiler reads the types in the order they are declared, so each pair is declared both ways.
+    test("a record holds a Val or an enum that references it through `Rec`", () => {
+      type ValFirst = Val<"CycleValFirst", { up: Rec<OfVal> | null }>;
+      type OfVal = Val.Record<"CycleOfVal", { [name: string]: ValFirst }>;
+      type EnumFirst = Enum<"CycleEnumFirst", { Up: { up: Rec<OfEnum> }; End: Empty }>;
+      type OfEnum = Val.Record<"CycleOfEnum", { [name: string]: EnumFirst }>;
+      type RecordFirst = Val.Record<"CycleRecordFirst", { [name: string]: ValLast }>;
+      type ValLast = Val<"CycleValLast", { up: Rec<RecordFirst> | null }>;
+
+      type TraitValFirst = Val<"CycleTraitValFirst", { up: Rec<TraitOfVal> | null }>;
+      type TraitOfVal = Val.Record<"CycleTraitOfVal", { [name: string]: TraitValFirst }, Sized>;
+      type TraitEnumFirst = Enum<"CycleTraitEnum", { Up: { up: Rec<TraitOfEnum> }; End: Empty }>;
+      type TraitOfEnum = Val.Record<"CycleTraitOfEnum", { [name: string]: TraitEnumFirst }, Sized>;
+
+      expectTypeOf<ValFirst["up"]>().toEqualTypeOf<OfVal | null>();
+      expectTypeOf<ValLast["up"]>().toEqualTypeOf<RecordFirst | null>();
+      expectTypeOf<VariantOf<EnumFirst, "Up">["up"]>().toEqualTypeOf<OfEnum>();
+      expectTypeOf<TraitValFirst["up"]>().toEqualTypeOf<TraitOfVal | null>();
+      expectTypeOf<VariantOf<TraitEnumFirst, "Up">["up"]>().toEqualTypeOf<TraitOfEnum>();
     });
 
     test("may be declared by a record that holds itself through a Val", () => {
