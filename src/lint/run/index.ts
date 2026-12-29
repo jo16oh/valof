@@ -4,9 +4,10 @@ import { Result as R } from "@praha/byethrow";
 
 import { Parser, type MissingParserError } from "../parse/parser.ts";
 import { Context, KindSet, RULES, compile, type Finding } from "../rules/index.ts";
-import { Modules } from "../scan/bindings.ts";
 import { ScanCache } from "../scan/cache.ts";
 import { DirectiveMap } from "../scan/index.ts";
+import { Modules } from "../scan/modules.ts";
+import { Resolver } from "../scan/resolver.ts";
 import { FilePath } from "../shared/files.ts";
 import { Options, Overlay } from "../shared/options.ts";
 
@@ -25,7 +26,7 @@ export async function run(
     ...files,
     ...Overlay.keys(options.overlay).filter((key) => !files.some((file) => resolve(file) === key)),
   ].map((file) => FilePath.seal(file));
-  const modules = Modules.create(toScan);
+  const modules = new Modules(toScan, await Resolver.load());
   const sources = toScan.map((file) => [file, FilePath.read(file, options.overlay)] as const);
   const scanned = await cache.scan(() => Parser.load(), sources, modules);
   if (R.isFailure(scanned)) return scanned;

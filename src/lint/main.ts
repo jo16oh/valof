@@ -107,6 +107,10 @@ function usage(): string {
     "",
     "Needs oxc-parser, which valof leaves for you to install:",
     "  pnpm add -D oxc-parser",
+    "",
+    "Follows relative imports. With oxc-resolver installed, it also follows tsconfig",
+    "`paths`, package.json `imports` and workspace packages:",
+    "  pnpm add -D oxc-resolver",
   ].join("\n");
 }
 

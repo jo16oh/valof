@@ -14,7 +14,7 @@ import { Result as R } from "@praha/byethrow";
 import { Val } from "../../lib/index.ts";
 import { pipe } from "../../shared/pipe/index.ts";
 import type { Finding } from "../rules/index.ts";
-import { Project } from "../shared/files.ts";
+import { Configs, Project } from "../shared/files.ts";
 import { DataTypeSettings, Overlay } from "../shared/options.ts";
 
 /**
@@ -38,9 +38,26 @@ import(workerData.script).catch((error) => {
 `)}`,
 );
 
+/** The findings, and what they hold for. */
+export type Answer = Val<
+  "Answer",
+  {
+    findings: Finding[];
+    /** The files that decided where the project's imports lead. */
+    configs: Configs;
+    /** {@link Configs.stat} from before the run, so a change made during it asks again. */
+    stamp: string;
+  }
+>;
+export const Answer = Val.companion<Answer>()
+  .impl(() => ({
+    /** Whether every configuration file is as it was. */
+    isCurrent: ({ configs, stamp }): boolean => Configs.stat(configs) === stamp,
+  }))
+  .build();
+
 /** What the worker answers: the findings, or why it has none. */
-// valof-lint-disable-next-line no-data-type-outside-valof -- byethrow's Result, sent as is
-export type Reply = R.Result<Finding[], WorkerFailure>;
+export type Reply = R.Result<Answer, WorkerFailure>;
 
 /**
  * What the plugin asks the worker: the findings of the whole project, as the host's buffer of one
@@ -119,7 +136,8 @@ export const WorkerFailure = Val.companion<WorkerFailure>().build();
  * does not answer within `patience` milliseconds is stopped, and the next query starts another,
  * since a busy worker would hold every later query behind it.
  *
- * An answer is kept under the query and the path, modification time and size of each project file.
+ * An answer is kept under the query and the path, modification time and size of each project file,
+ * for as long as the configuration files that decide its imports stay the same.
  * Every file of a batch whose buffer disk holds asks the same query, so the batch costs one run. The
  * last answer with a buffer is kept apart from the last without, so a file being edited does not
  * replace the answer every other file shares.
@@ -128,8 +146,8 @@ export class LinterWorker {
   readonly #script: URL;
   readonly #patience: number;
   #worker: { thread: Worker; port: MessagePort; signal: Int32Array } | undefined;
-  #saved: { key: string; findings: readonly Finding[] } | undefined;
-  #edited: { key: string; findings: readonly Finding[] } | undefined;
+  #saved: { key: string; answer: Answer } | undefined;
+  #edited: { key: string; answer: Answer } | undefined;
 
   constructor(beside: string, patience = 60_000) {
     this.#script = new URL(`./worker/main${extname(beside)}`, beside);
@@ -141,21 +159,21 @@ export class LinterWorker {
     const key = `${Project.stat(query.project)}\n${Query.key(query)}`;
     const bufferless = Overlay.keys(query.overlay).length === 0;
     const kept = bufferless ? this.#saved : this.#edited;
-    if (kept?.key === key) return kept.findings;
+    if (kept?.key === key && Answer.isCurrent(kept.answer)) return kept.answer.findings;
 
-    const findings = pipe(
+    const answer = pipe(
       query,
       (asked) => this.#ask(asked),
       R.mapError(({ message }) => new Error(message)),
       R.unwrap(),
     );
     if (bufferless) {
-      this.#saved = { key, findings };
+      this.#saved = { key, answer };
     } else {
-      this.#edited = { key, findings };
+      this.#edited = { key, answer };
     }
 
-    return findings;
+    return answer.findings;
   }
 
   /**

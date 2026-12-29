@@ -3,8 +3,9 @@ import { Result as R } from "@praha/byethrow";
 import { ParseCache } from "../parse/cache.ts";
 import type { MissingParserError, Parser } from "../parse/parser.ts";
 import type { FilePath } from "../shared/files.ts";
-import { Modules, Names } from "./bindings.ts";
+import { Names } from "./bindings.ts";
 import { Scan } from "./index.ts";
+import type { Modules } from "./modules.ts";
 import type { ScanStore } from "./store.ts";
 
 /**
@@ -69,6 +70,6 @@ type Kept = { source: string; scan: Scan };
 /** Whether every module the scan resolved still resolves to the same thing among `modules`. */
 function resolvesAlike(scan: Scan, file: FilePath, modules: Modules): boolean {
   return Names.entries(scan.resolved).every(
-    ([module, resolved]) => Modules.resolve(modules, file, module) === resolved,
+    ([module, resolved]) => modules.resolve(file, module) === resolved,
   );
 }
