@@ -57,6 +57,7 @@
     "bump-version": "scripts/bump-version.sh"
   },
   "devDependencies": {
+    "@ark/aot": "^3.0.11",
     "@praha/byethrow": "^0.13.0",
     "@praha/byethrow-oxlint": "^0.13.0",
     "@praha/error-factory": "^1.4.1",
@@ -95,7 +96,8 @@
   },
   "inlinedDependencies": {
     "@praha/byethrow": "0.13.0",
-    "@praha/error-factory": "1.4.1"
+    "@praha/error-factory": "1.4.1",
+    "arktype": "3.0.11"
   },
   "valof-pinned-for-scripts-commit": "d97e19492506f60116de76408844b8f675b8773c"
 }

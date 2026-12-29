@@ -75,20 +75,12 @@ export const Query = Val.companion<Query>()
       {
         filename,
         sourceCode: { text },
-        settings,
       }: {
         filename: string;
         sourceCode: { text: string };
-        // A host may leave the settings out.
-        settings:
-          | {
-              valof?: {
-                "no-data-type-outside-valof"?: Parameters<typeof DataTypeSettings.create>[0];
-              };
-            }
-          | undefined;
       },
       project: Project,
+      model: DataTypeSettings,
     ): Query => {
       const file = resolve(filename);
       const saved = readSaved(file) === text;
@@ -97,7 +89,7 @@ export const Query = Val.companion<Query>()
       return seal({
         project,
         overlay: Overlay.fromEntries(saved && listed ? [] : [[file, text]]),
-        model: DataTypeSettings.create(settings?.valof?.["no-data-type-outside-valof"]),
+        model,
         saved,
       });
     },

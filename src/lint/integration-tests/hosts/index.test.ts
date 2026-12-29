@@ -68,6 +68,29 @@ test("eslint runs the same plugin", () => {
   ]);
 });
 
+// Neither host checks a plugin's settings, and each handles an error from a rule in its own way.
+test.each([
+  // The format is set, because the one Oxlint picks on GitHub Actions leaves the message out.
+  {
+    host: "oxlint",
+    args: ["--threads", "1", "--format", "stylish", "--config", "unknown-setting.oxlint.json"],
+  },
+  { host: "eslint", args: ["--no-config-lookup", "--config", "unknown-setting.eslint.config.mjs"] },
+])(
+  "$host fails on a setting the plugin does not take, where the rule only warns",
+  ({ host, args }) => {
+    const { status, stdout, stderr } = spawnSync(bin(host), [...args, "src/app.js"], {
+      cwd: CWD,
+      encoding: "utf8",
+    });
+    expect(status).not.toBe(0);
+    expect(`${stdout}${stderr}`).toContain(
+      'settings.valof["no-data-type-outside-valof"].classes must be removed',
+    );
+    expect(`${stdout}${stderr}`).toContain("known settings: project");
+  },
+);
+
 // The fixture configs are JavaScript, so the hosts never see the plugin's type.
 test("a config file in TypeScript takes the plugin", () => {
   expectTypeOf({ plugins: { valof }, ...valof.configs.recommended }).toExtend<Linter.Config>();

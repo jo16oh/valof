@@ -1,12 +1,13 @@
 import { resolve } from "node:path";
 
+import { Result as R } from "@praha/byethrow";
 import type { Rule } from "eslint";
 
 import { RULES } from "../rules/index.ts";
-import { Patterns } from "../shared/files.ts";
 import { LinterWorker, Query } from "./linter-worker.ts";
 import { PassCache } from "./pass-cache.ts";
 import { ProjectCache } from "./project-cache.ts";
+import { Settings } from "./settings.ts";
 import { Underline } from "./underline.ts";
 
 /**
@@ -43,10 +44,12 @@ function valof(): {
             type: "problem" as const,
             docs: { description },
             // The project to read is one setting for all of them, since repeating it per rule
-            // lets the copies disagree. See `Patterns.fromSettings`.
+            // lets the copies disagree. See `Settings.fromHost`.
             schema: [],
           },
           create: (context: Rule.RuleContext) => {
+            // Thrown rather than reported, so the run fails even where the rule only warns.
+            const { patterns, model } = R.unwrap(Settings.fromHost(context.settings));
             // The worker imports the linter while this thread globs the project and reads the file.
             worker.start();
             return {
@@ -54,10 +57,7 @@ function valof(): {
                 const file = resolve(context.filename);
                 const findings = pass.findings(
                   `${file}\n${JSON.stringify(context.settings)}\n${context.sourceCode.text}`,
-                  () =>
-                    worker.lint(
-                      Query.read(context, projects.glob(Patterns.fromSettings(context.settings))),
-                    ),
+                  () => worker.lint(Query.read(context, projects.glob(patterns), model)),
                 );
                 for (const finding of findings) {
                   if (finding.kind === kind && resolve(finding.file) === file) {

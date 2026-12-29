@@ -107,7 +107,8 @@ The plugin has the rules in the table above, under the same names. Each rule can
 severity, or turned off, by its name. `recommended` leaves `no-data-type-outside-valof` out. The
 rule's settings go under `settings.valof["no-data-type-outside-valof"]`. `settings.valof.project`
 sets the project to read, for every rule at once. It takes a path or a list of paths, and defaults
-to `src/**/*.ts`. A path starting with `!` is excluded from it.
+to `src/**/*.ts`. A path starting with `!` is excluded from the project. An unknown setting under
+`settings.valof`, or a value of the wrong type, fails the run.
 
 ESLint needs a parser that reads your TypeScript.
 

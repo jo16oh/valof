@@ -1,3 +1,4 @@
+import { precompile } from "@ark/aot/unplugin";
 import { defineConfig } from "vite-plus";
 
 import fmt from "./oxfmt.config.ts";
@@ -23,7 +24,9 @@ export default defineConfig({
       entry: "src/lint/eslint-plugin/index.ts",
     },
     // The linter's own dependencies, inlined so that installing valof installs nothing more.
-    deps: { onlyBundle: ["@praha/byethrow", "@praha/error-factory"] },
+    deps: { onlyBundle: ["@praha/byethrow", "@praha/error-factory", "arktype"] },
+    // Replaces the ArkType schemas with validators, so its parser is not bundled.
+    plugins: [precompile.rolldown({ prune: true, preset: "smallest" })],
     // The linter's Vals are its own, built from the parser's output, so valof's development checks
     // guard no user code here. A command runs without `NODE_ENV`, which would leave them on.
     define: { "process.env.NODE_ENV": JSON.stringify("production") },

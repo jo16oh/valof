@@ -1,0 +1,7 @@
+{
+  "jsPlugins": ["../../../eslint-plugin/index.ts"],
+  "settings": { "valof": { "no-data-type-outside-valof": { "classes": true } } },
+  "rules": {
+    "valof/no-unused-member": "warn"
+  }
+}
