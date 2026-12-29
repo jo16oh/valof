@@ -15,12 +15,12 @@ The requirement (user): whatever can be written by hand in a chain can be writte
 
 ## `CompanionPlugin.create`
 
-2026-12-24 (user). Without it, a plugin declares its own type parameter, `<S extends CompanionBuilderState & { … }>(b: CompanionBuilder<S>) =>`, which is long.
+2026-12-24 (user). Without it, a plugin declares its own type parameter, `<S extends CompanionBuilderState & { … }>(b: CompanionBuilder<S>) =>` (`CompanionBuilderState<C>` since 2026-12-29), which is long.
 
 - The function is typed through `F extends CompanionPlugin<C, Kind>`, which is `<S extends …>(builder: CompanionBuilder<S>) => Plugged<unknown>`, so TypeScript makes the function generic over `S`. What its seal returns is inferred for each companion, with no annotation. Confirmed on TypeScript 5.9, 6.0 and 7.0
-- The first type argument constrains `val`, and `readPayload` with the same fields, so that a seal can read them. An `Impl` or a Val constrains `readPayload` to the same type without its brand. `StateFor` applies `DeepReadonlyRequirement` to `readPayload`, `readValue`, and structural `val` requirements (2026-12-26), so users write `{ name: string }` without `readonly`, and mutating fields in `impl` or `implSeal` is a type error. `payload` stays unconstrained (see "A generic plugin cannot write a field")
+- The first type argument constrains `val`, and `readPayload` with the same fields, so that a seal can read them. An `Impl` or a Val constrains `readPayload` to the same type without its brand. `CompanionBuilderState<C, Kind>` applies `DeepReadonlyRequirement` to `readPayload`, `readValue`, and structural `val` requirements (2026-12-26), so users write `{ name: string }` without `readonly`, and mutating fields in `impl` or `implSeal` is a type error. `payload` stays unconstrained (see "A generic plugin cannot write a field")
 - The second type argument is `CompanionBuilderState`'s `kind`, inferred from `C` (2026-12-26): `"val" | "record" | "enum"` when `C` is `unknown`, `"enum"` for a whole enum (`IsWholeEnum`), `"record"` for a `Val.Record` or an indexed type, and `"val"` otherwise. `ValidKind<C>` constrains explicit overrides without circularity by unioning `InferKind<C>` with `"enum"` for non-Val, non-indexed requirements
-- For `"record"`, the first type argument describes the entries, as `Record<string, number>`, and constrains `key`, `readValue` and `readPayload`. `StateFor` constrains `readPayload` to a mapped type over the keys of `C` (2026-12-28), so the function passed to `implSeal` can read the entries. Every key holds the union of the values, without `undefined`, as in the `SeedOf` of a record.
+- For `"record"`, the first type argument describes the entries, as `Record<string, number>`, and constrains `key`, `readValue` and `readPayload`. `CompanionBuilderState<C, Kind>` constrains `readPayload` to a mapped type over the keys of `C` (2026-12-28), so the function passed to `implSeal` can read the entries. Every key holds the union of the values, without `undefined`, as in the `SeedOf` of a record.
 - **Rejected: give each key in `readPayload` its own value type.** `.use` rejected a record whose patterns hold different types, and an entry could be read as a type it does not have
 - A `Val.Record` as the argument constrains `val` too, so another record with the same entries is rejected. A `Val.Record`'s own type reads each value as possibly `undefined`, because a key can be absent. `readValue` excludes that `undefined` (2026-12-28), because `values` and `entries` return only the entries present, and a record cannot declare `undefined` as a value (§3.5)
 - **Rejected: constrain `val` for every record.** What a record is assignable to depends on its keys: `number | undefined` under a string key, and a class instance for a key Val
@@ -31,6 +31,26 @@ The requirement (user): whatever can be written by hand in a chain can be writte
 **Rejected: `Val.plugin`, `Val.Record.plugin` and `Enum.plugin`** (user). Most functions in the `Val` namespace work on a Val, and none works on a companion, as a plugin does. `schema` is a free function too.
 
 **Rejected: one call, `createCompanionPlugin(f)`.** TypeScript does not infer `F` where the caller gives the first type argument.
+
+## `CompanionBuilderState<C, Kind>`
+
+2026-12-29 (user). `CompanionBuilderState` takes the type arguments of `CompanionPlugin.create`, with the same check and the same default for `Kind`. Before, a record plugin that declared its own `S` constrained `key`, `readValue` and `readPayload` by hand. Without `readPayload`, it could not `use` a plugin created for the same record.
+
+```ts
+<S extends CompanionBuilderState<Record<string, number>, "record">>(b: CompanionBuilder<S>) => …
+<S extends CompanionBuilderState<{ name: string }>>(b: CompanionBuilder<S>) => …
+<S extends CompanionBuilderState<unknown, "enum">>(b: CompanionBuilder<S>) => …
+```
+
+- For a record, it takes one record type, as `Val.Record` does, not a key and a value (user)
+- Without arguments, it constrains nothing, as before. A key that the arguments do not cover is still intersected by hand
+- A field of a `val` intersected by hand is writable unless it is declared `readonly`, as before (type-hunt). The type arguments add `readonly` at every depth, and `api.md` says that an intersection does not
+- It replaces the internal `StateFor`, so `CompanionPlugin` and a handwritten `S` share one constraint. The interface with the `never` write types is the internal `AnyState`
+- valof-lint's `no-data-type-outside-valof` accepts a data type or a `Payload<…>` alias in its type arguments, as in those of `CompanionPlugin` (§15.1)
+- **Rejected: type parameters on the interface itself.** TypeScript then compared two states by their type arguments, and `CompanionPlugin<C, Kind>` failed to compile, because `unknown` is not assignable to a `C` that is not known yet
+- **Rejected: derive what the function passed to `implSeal` receives from `val`,** as `Unbranded<S["val"]>`, and drop `readPayload` for a Val. A plugin that constrains `readPayload` alone no longer compiled, and a record still needed `readPayload`
+- **Rejected: derive a record's `readPayload` from `key` and `readValue`,** as `{ readonly [K in S["key"]]: S["readValue"] }`. `S["key"]` is not known inside a plugin, so the entries read as `unknown`
+- **Rejected: derive `key` and `readValue` from `readPayload`.** `readValue` can be derived, and `key` cannot. Inside a plugin, `keyof S["readPayload"]` is not known to extend the required key, so for a record keyed by a Val `Id`, `keys(self)` is not an `Id[]`, and `use` accepted a plugin that requires `Record<Id, number>` on a record with plain string keys
 
 ## `CompanionPlugin`
 
@@ -148,7 +168,7 @@ The draft's key in `CompanionBuilderState` is therefore a symbol that the entry 
 What stays open:
 
 - A generic plugin that calls `patch` is accepted on a Val whose payload is a primitive or an array, and the call throws at run time. `use` receives what the plugin registered, not which functions its members call
-- `seal` accepts `Object.assign({}, payload, { name: "" })`, and a spread after `typeof payload === "object"`, where `payload` is typed `S["payload"]`. `patch` has the same hole through narrowing
+- `seal` accepts `Object.assign({}, payload, { name: "" })`, and a spread after `typeof payload === "object"`, where `payload` is typed `S["payload"]`. `patch` has the same hole through narrowing, and so does a record's `set` with a value typed `S["value"]` (type-hunt, 2026-12-29)
 - A plugin that constrains `payload`, `sealed` or `source` itself and is passed to `use` without `CompanionPlugin.create`. The JSDoc says to constrain `readPayload`
 - `{ ...self, name }` is still an `S["val"]` (type-hunt), so a member can return it as the Val, or pass it to `patch` or to a record's `delete`. A generic function written by hand, `<T extends { name: string }>(x: T) => ({ ...x, name: "" })`, has the same hole
 
@@ -205,3 +225,4 @@ valof-lint reads a chain as syntax, and does not read what a plugin's steps regi
 - `index.d.ts`: +15 kB for `use`, so its budget went from 132 to 144 kB. The comments on the types a user never writes are `//`, which the declaration drops
 - `Val.companion`: +23 B gzipped, within the budget. A plugin's builder was the companion's own `builder` with another `build` (replaced with a module-private symbol on 2026-12-27)
 - `createCompanionPlugin`: +0.6 kB of `index.d.ts` after shorter JSDoc on `use`, `CompanionBuilderState` and `CompanionBuilder`, so its budget went from 152 to 153 kB. `Val.companion`'s bundle does not change
+- `CompanionBuilderState<C, Kind>`: `index.d.ts` 163.97 → 163.99 kB, within the budget, after shorter JSDoc on it. Instantiations of the plugin fixture: 68,703 → 68,712

@@ -1152,6 +1152,7 @@
   Val.companion<Val<"Name", { name: string }>>().use(guard); // accepted; `v.nick` can hold any value
   ```
 
+  - `CompanionBuilderState<{ name: string; nick?: string }>` rejects it (2026-12-29, §21), so only a key intersected by hand can have one
   - `createCompanionPlugin` rejects an optional key in its first type argument. Here the constraint is on the user's own type parameter, and `use`
     receives the plugin's result, not its constraint
 
