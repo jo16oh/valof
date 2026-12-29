@@ -919,6 +919,12 @@ describe("recursion", () => {
     }))
     .build();
 
+  test("a Rec of the enum unwraps to the payload of each variant", () => {
+    type Kid = PayloadOf<Extract<Tree, { _tag: "Branch" }>>["kids"][number];
+    expectTypeOf<Extract<Kid, { _tag: "Leaf" }>>().toEqualTypeOf<{ value: number; _tag: "Leaf" }>();
+    expectTypeOf<Extract<Kid, { _tag: "Branch" }>["kids"]>().toEqualTypeOf<PayloadOf<Tree>[]>();
+  });
+
   test("a variant holds the union it belongs to", () => {
     const leaf = Tree.Leaf.create({ value: 1 });
     const branch = Tree.Branch.create({ kids: [leaf, Tree.Leaf.create({ value: 2 })] });

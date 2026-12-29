@@ -1044,9 +1044,8 @@
   - **Open: `Impl<any>`, `Impl<never>`, `Dyn<any>` and `Dyn<never>` pass.** Every Val that declares a trait fits `Impl<any>`. §18.6 argues against such a generic over any trait. Making `Impl`
     a conditional type changed the type of every trait companion when its declaration was emitted and read back (ts-compatibility). A trait's members reference `Impl` of the trait being
     declared, so the conditional stays unresolved
-  - **Open: `export const of = Val.of` fails the user's declaration emit** (TS4094 on the phantom
-    keys, TS7056 for a generic over `Val.unwrap`). Naming the type of `Val.of` would fix it. Few
-    users re-export it
+  - **Closed 2026-12-28:** `export const of = Val.of` failed in a user's declaration emit (TS4094 on the phantom
+    keys). So did a function generic over the Val that returns `Val.unwrap(value)` (TS7056 on 7.1, §18.5). Both now emit on 5.9, 6.0 and 7.1
   - **Closed:** `Rec<Impl<G>>` and `Rec<G>` (a trait) passed in a field. The constraint on `Rec` rejects them (§3.7, 2026-12-27). `Rec<any>` and `Rec<never>` pass, and are outside the guarantees (§1)
   - The two messages take `index.d.ts` from 106.79 to 107.13 kB, inside the 108 kB budget (§3.6)
 
@@ -1177,7 +1176,7 @@
   - **A `{@link}` whose target is now in another file became a code span.** The link needs an import, and `no-unused-vars` rejects an import that only a comment uses
   - **`val.ts`, `enum.ts` and `trait.ts` list by name each type that they re-export.** Rejected: `export type *`. In `val.ts`, it saves 0.6 kB of declarations, but also exports types that `val.ts` did not export before
   - **Cost of the move out of `val.ts`.** core 14,076 → 14,008 instantiations, trait 27,811 → 27,760, enum 64,147 → 64,116 and plugin 68,562 → 68,515. `index.d.ts` 153.89 → 158.44 kB (§18.3)
-  - **12 types that compute stay in `enum.ts`:** `VariantsIn`, `VariantTraitsIn`, `Dispatched`, `VariantStep`, `VariantTaken`, `VariantNames`, `EnumMissing`, `HideableVariantNames`, `VariantSealImpl`, `UnhideableOn`, `HiddenOn` and `VariantsTaken`. `enum.ts` does not export the first 11, and `VariantsTaken` reads one of them, `VariantTaken`.
+  - **12 types that compute stay in `enum.ts`:** `VariantsIn`, `VariantTraitsIn`, `Dispatched`, `VariantStep`, `VariantTaken`, `VariantNames`, `EnumMissing`, `HideableVariantNames`, `VariantSealImpl`, `UnhideableOn`, `HiddenOn` and `VariantsTaken`. `enum.ts` exports none of the first 11 but `VariantsIn`, which it has exported since 2026-12-28 (§18.5). `VariantsTaken` reads one of the unexported ones, `VariantTaken`.
     A type in a file of its own must be exported. TypeScript then prints its name in the declarations a user emits, as `import("valof/internal/types/enum/steps").Dispatched<…>`, instead of the resolved type
   - **Cost of the move out of `enum.ts`.** enum 64,116 → 64,038 instantiations and plugin 68,515 → 68,544. core and trait are unchanged. `index.d.ts` 158.44 → 160.48 kB (§18.3)
   - **Cost of the move out of `trait.ts`.** trait 27,760 → 27,749 instantiations, enum 64,038 → 64,029 and plugin 68,544 → 68,543. core is unchanged. `index.d.ts` 160.48 → 161.91 kB (§18.3)

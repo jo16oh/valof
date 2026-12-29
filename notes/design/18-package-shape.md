@@ -201,6 +201,27 @@ every TypeScript line, and a hover still shows the call signatures.
   `Nocopy` export, `userSeal` and `userNocopy` fail. Without the `Sync` and `Drafts` exports, `userPatch` fails
 - **Cost.** Instantiations unchanged, `index.d.ts` 121.21 → 121.23 kB
 
+**The payload that a `Rec` references prints by name, 2026-12-28.** A member or function that returns `Val.unwrap(tree)`, where `tree` is a `Tree` (§3.7), with no return
+annotation had `children: any[]` in its `.d.ts`, with no error. `Opened` wrote the payload out, and TypeScript cut the recursion
+to `any`. For a `Rec` of a Val whose payload is an object, `Opened` now returns `RecPayload<Tree>`, and for a `Rec` of an enum, `RecEnumPayload<Expr>`.
+
+- **A hover over `Val.unwrap(tree)` still shows the fields.** Only the payload of a `Rec` inside the payload shows as a name, where the hover used to show `...`.
+  A hover over `Val.unwrap(tree).children` shows `RecPayload<Tree>[]`, where it used to show the fields of the first level
+- **`RecPayload` maps over `keyof Declared<V>`.** A mapped type over a type parameter `T`, applied to `Declared<V>`, loses the name `RecPayload`
+- **`RecEnumPayload` is a union with a member that always resolves to `never`.** Without that member, the `.d.ts` writes each variant out, with its phantom types
+- **Remaining: an array payload that references its own Val,** as `Val<"List", Rec<List>[]>`, still becomes `any`, and so does a `Val.Record` whose values
+  reference the record itself, as `Kids` with the entries `{ [k: string]: { sub: Rec<Kids> | null } }`. `Opened` writes both out with no name. TypeScript keeps no alias name for an array. An annotated return type, as `PayloadOf<List>`, avoids both
+- **`VariantsIn` is exported.** `RecEnumPayload<Item>` references the enum `Item`. Where the module of `Item` does not export it, the `.d.ts` writes `Item` out, and 5.9 and 6.0
+  failed with TS4023 on `VariantsIn`. Returning the enum itself failed the same way before. `hidden-type.test.ts` covers it, because the declaration
+  of such an enum contains `any`, which the round trip rejects
+- **What we lost.** On 7.1, for a `Rec<VariantOf<Item, "B">>` of an enum `Item` that its module does not export, the `any` starts one level earlier than before
+- **Rejected: print the whole return type as `PayloadOf<Tree>`.** A mapped type at the root of `PayloadOf` would keep the name, but a hover over any `Val.unwrap` call would show `PayloadOf<…>` in place of the fields
+- **Rejected: document that the user must annotate the return type.** The `any` is silent, so a user would not know to read about it
+- **A function generic over the Val,** as `<V extends Tree | User>(value: V) => Val.unwrap(value)`, failed to emit, with TS7056 on 7.1 and a stack overflow of the compiler on 5.9 and 6.0.
+  `Opened` was not exported. It moved to a file of its own, which exports it (#410), and the function's `.d.ts` now references it
+- **The fixture.** `declarations.ts` exports `treePayload`, `exprPayload` and `payload`. Without `RecPayload` and `RecEnumPayload`, `treePayload` and `exprPayload` fail on 5.9, 6.0 and 7.1
+- **Cost.** Instantiations unchanged, `index.d.ts` 163.63 → 163.97 kB
+
 **The check.** ts-compatibility's fixture `builders.ts` exports every state of every builder with its
 inferred type. If declaration output changes an export's type, the check fails that TypeScript line even with no compile error
 (§10.1 "Declaration round trip"). At first the check searched the `.d.ts` for the string
