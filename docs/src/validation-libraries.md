@@ -80,55 +80,9 @@ Item.fromRaw({ name: "apple", price: { yen: 120, note: " sale " } }); // { value
 Item.fromRaw({ name: "apple", price: { yen: -1, note: "" } }); // { issues: […] }
 ```
 
-Pass the schema to any library that takes a Standard Schema. In tRPC, it can be a procedure's input.
-The client sends the payload, and the server receives an `Item`:
-
-```ts
-import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { type } from "arktype";
-import { schema, toSchema, Val } from "valof";
-
-const MoneySchema = type({ yen: "number.integer >= 0", note: "string.trim" });
-type Money = Val<"Money", typeof MoneySchema.infer>;
-const Money = Val.companion<Money>().use(schema(MoneySchema)).build();
-
-const ItemSchema = type({ name: "string", price: toSchema(Money) });
-type Item = Val<"Item", typeof ItemSchema.infer>;
-const Item = Val.companion<Item>().use(schema(ItemSchema)).build();
-
-declare const t: {
-  procedure: {
-    input<I, O>(
-      schema: StandardSchemaV1<I, O>,
-    ): {
-      mutation(resolve: (options: { input: O }) => void): unknown;
-    };
-  };
-};
-const sent = toSchema(Item);
-declare const client: {
-  addItem: { mutate(input: StandardSchemaV1.InferInput<typeof sent>): Promise<void> };
-};
-declare function save(item: Item): void;
-declare const item: Item;
-// ---cut---
-// server: `input` is an `Item`
-const addItem = t.procedure.input(toSchema(Item)).mutation(({ input }) => save(input));
-
-// client
-await client.addItem.mutate(Val.unwrap(item));
-```
-
-Send `Val.unwrap(item)`, not `item`, because
-[a payload crosses the boundary, not a Val](patterns.md#return-payloads-across-serialization-boundaries).
-
-Zod and Valibot do not accept a Standard Schema inside their own schemas. There, call
-`Money.fromRaw` in a custom schema.
-
-`fromRaw` must return `{ value }` or `{ issues }`, as it does without the second argument of
-`schema`. An enum's companion has no `fromRaw` by default, so register one with
-[`.implAssoc`](custom-constructors.md#define-other-constructors-with-implassoc), or pass a variant
-that has one, as in `toSchema(Shape.Circle)`.
+Pass the schema to any library that takes a Standard Schema, as in tRPC's
+`procedure.input(toSchema(Item))`. Zod and Valibot do not accept a Standard Schema inside their own
+schemas, so call `Money.fromRaw` in a custom schema instead.
 
 `toSchema` does not keep the structure of the original schema, so a library cannot generate a JSON
 Schema from it.
