@@ -276,10 +276,10 @@ Rules for `dyn` and boxes:
 
 ## Implement several traits
 
-Intersect them in the declaration, and implement each in its own step:[^empty-payload]
+Intersect them in the declaration, and implement each in its own step:
 
 ```ts
-import { Trait, Val, type Self } from "valof";
+import { Trait, Val, type Empty, type Self } from "valof";
 
 type Greetable = Trait<"Greetable", { name: string }, { greet: (self: Self) => string }>;
 const Greetable = Trait.companion<Greetable>()
@@ -291,7 +291,7 @@ const Weighed = Trait.companion<Weighed>()
   .impl(() => ({ heavy: (w) => w.kg > 10 }))
   .build();
 
-type Crate = Val<"Crate", Record<never, never>, Greetable & Weighed>;
+type Crate = Val<"Crate", Empty, Greetable & Weighed>;
 const Crate = Val.companion<Crate>().implTrait(Greetable).implTrait(Weighed).build();
 
 const crate = Crate.seal({ name: "box", kg: 20 });
@@ -299,13 +299,11 @@ Crate.dyn<Greetable>(crate).greet(); // "Hi, box"
 Crate.dyn<Weighed>(crate).heavy(); // true
 ```
 
+`Empty` is the payload of a Val with no fields besides those its traits require.
+
 Write `&`, not `|`, inside `Impl`. `Impl<Greetable & Weighed>` accepts a value implementing both.
 `Impl<Greetable> | Impl<Weighed>` accepts a value implementing either.
 
 Intersect the traits in `dyn`'s type argument to box a value for several at once.
 `Crate.dyn<Greetable & Weighed>(crate)` has the members of both, and is assignable to a
 `Dyn<Greetable>`. No two traits on one Val may declare the same member name.
-
-[^empty-payload]:
-    `Record<never, never>` represents an empty object payload, because `{}` in TypeScript accepts
-    any non-nullish value.

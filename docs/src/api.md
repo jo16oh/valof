@@ -105,6 +105,7 @@ that earlier steps registered. `Prices` stands for a `Val.Record`'s companion. I
 | `PayloadOf<V>`     | the payload, with the brand removed at every depth                                |
 | `Payload<T>`       | marks a type as meant for a payload, and checks it against the allowed-type rules |
 | `Rec<V>`           | a Val's reference to itself, in its own payload                                   |
+| `Empty`            | a payload, or a trait's shape, with no fields                                     |
 | `Val.Record<K, R>` | a Val of the record type `R`, such as `{ [name: string]: number }`                |
 
 ## Enum Companion Builder
