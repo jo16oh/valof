@@ -161,6 +161,15 @@ export function cliWithoutParser(...args: string[]): Run {
   return spawn(["--import", fileURLToPath(new URL("no-oxc-parser.ts", import.meta.url))], args);
 }
 
+/** What `import("oxc-resolver")` finds: no package, one that fails to load, or one too old. */
+export type Resolver = "no" | "broken" | "old";
+
+/** The command run from another directory, with oxc-resolver as `resolver` says. */
+export function cliWithResolver(resolver: Resolver, cwd: string, ...args: string[]): Run {
+  const hook = fileURLToPath(new URL(`${resolver}-oxc-resolver.ts`, import.meta.url));
+  return spawn(["--import", hook], args, undefined, cwd);
+}
+
 /** The same, with TypeScript out of reach. */
 export function cliWithoutTypeScript(...args: string[]): Run {
   return spawn(["--import", fileURLToPath(new URL("no-typescript.ts", import.meta.url))], args);

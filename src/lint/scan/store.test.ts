@@ -16,9 +16,9 @@ import { beforeAll, expect, test } from "vite-plus/test";
 import { keeping } from "../integration-tests/support.ts";
 import { Parser } from "../parse/parser.ts";
 import { FilePath } from "../shared/files.ts";
-import { Modules } from "./bindings.ts";
 import { ScanCache } from "./cache.ts";
 import { Scan } from "./index.ts";
+import { Modules } from "./modules.ts";
 import { ScanStore } from "./store.ts";
 
 let parser: Parser;
@@ -29,7 +29,7 @@ beforeAll(async () => {
 const A = FilePath.seal("/project/a.ts");
 const B = FilePath.seal("/project/b.ts");
 const C = FilePath.seal("/project/c.ts");
-const MODULES = Modules.create([A, B]);
+const MODULES = new Modules([A, B]);
 
 function scanOf(file: FilePath, text: string, files = MODULES): Scan {
   return Scan.walk(file, parser.exec(file, text), files, text);
@@ -173,7 +173,7 @@ test("lets a new cache take a stored scan while its imports resolve to the same 
       await new ScanCache(new ScanStore(path, "linter")).scan(
         load,
         sources,
-        Modules.create([A, B, C]),
+        new Modules([A, B, C]),
       ),
     );
     expect(Object.keys(walked[0]?.imported ?? {})).toEqual(["x"]);

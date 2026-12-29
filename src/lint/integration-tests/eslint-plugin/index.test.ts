@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import config from "../../../../vite.config.ts";
 import plugin from "../../eslint-plugin/index.ts";
 import { KINDS } from "../../rules/index.ts";
+import { inProject, json, misuse, reExport, USER, write } from "../resolver/project.ts";
 import { keeping } from "../support.ts";
 
 // The rules are called here with a context holding only what they read. `src/lint/integration-tests/hosts` runs
@@ -127,6 +128,70 @@ test("keeps linting a project a file is deleted from or added to", async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const PATHS = { compilerOptions: { paths: { "~model": ["./src/index.ts"] } } };
+
+// `~model` leads nowhere until the change. No file of the project changes, so only the configuration
+// file can tell the plugin that its last answer is stale.
+test.each([
+  {
+    change: "a tsconfig is edited",
+    before: { "tsconfig.json": "{}" },
+    after: { "tsconfig.json": json(PATHS) },
+  },
+  { change: "a tsconfig is added", before: {}, after: { "tsconfig.json": json(PATHS) } },
+  { change: "a jsconfig is added", before: {}, after: { "jsconfig.json": json(PATHS) } },
+  {
+    change: "a tsconfig that did not parse is fixed",
+    before: { "tsconfig.json": "{ nope" },
+    after: { "tsconfig.json": json(PATHS) },
+  },
+  {
+    change: "the tsconfig of a file outside the project is edited",
+    app: "tools/app.ts",
+    before: { "tools/tsconfig.json": "{}" },
+    after: {
+      "tools/tsconfig.json": json({
+        compilerOptions: { paths: { "~model": ["../src/index.ts"] } },
+      }),
+    },
+  },
+  {
+    change: "a tsconfig that another extends is edited",
+    before: { "tsconfig.json": json({ extends: "./config/base.json" }), "config/base.json": "{}" },
+    after: {
+      "config/base.json": json({ compilerOptions: { paths: { "~model": ["../src/index.ts"] } } }),
+    },
+  },
+  {
+    change: "a package.json is edited",
+    before: {
+      "tsconfig.json": json({ compilerOptions: { paths: { "~model": ["./src/inner.ts"] } } }),
+      "src/inner.ts": reExport("#model"),
+      "package.json": "{}",
+    },
+    after: { "package.json": json({ imports: { "#model": "./src/index.ts" } }) },
+  },
+])("asks again once $change", async ({ app = "src/app.ts", before, after }) => {
+  const files: Record<string, string> = {
+    "src/index.ts": USER,
+    [app]: misuse("~model"),
+    ...before,
+  };
+  await inProject({ files }, async (dir) => {
+    const lint = (): string[] => run(join(dir, app), undefined, join(dir, "src/**/*.ts"));
+    expect(lint()).toEqual([]);
+
+    for (const [path, content] of Object.entries(after)) {
+      write(join(dir, path), content);
+    }
+    await Promise.resolve();
+    expect(lint()).toEqual([
+      "4:12-19  Account is a second name for User; use User",
+      "3:26-30  Val.of<User> bypasses User.seal, the constructor for it",
+    ]);
+  });
 });
 
 test("reads src/**/*.ts when no project is set", () => {

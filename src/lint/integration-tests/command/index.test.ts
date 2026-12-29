@@ -55,6 +55,7 @@ test("names every rule and what it looks for, under --help and -h alike", () => 
   } of RULES) {
     expect(lines.some((line) => line.includes(kind) && line.includes(description))).toBe(true);
   }
+  expect(stdout).toContain("pnpm add -D oxc-resolver");
   expect(cli("-h").stdout).toBe(stdout);
 });
 

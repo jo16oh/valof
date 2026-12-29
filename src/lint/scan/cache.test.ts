@@ -3,8 +3,8 @@ import { beforeAll, expect, test } from "vite-plus/test";
 
 import { Parser } from "../parse/parser.ts";
 import { FilePath } from "../shared/files.ts";
-import { Modules } from "./bindings.ts";
 import { ScanCache } from "./cache.ts";
+import { Modules } from "./modules.ts";
 
 let parser: Parser;
 
@@ -46,7 +46,7 @@ function sources(text = 'import { x } from "./c";\n'): [FilePath, string][] {
 
 test("walks a file again when its text changes, and keeps the others", async () => {
   const cache = new ScanCache();
-  const modules = Modules.create([A, B]);
+  const modules = new Modules([A, B]);
   const [first, other] = await scanned(cache, sources(), modules);
   const [same, untouched] = await scanned(cache, sources(), modules);
   expect(same).toBe(first);
@@ -63,8 +63,8 @@ test.each([
   ["a re-export", 'export { x } from "./c";\n'],
 ])("walks a file again when the files in the run change what %s resolves to", async (_, text) => {
   const cache = new ScanCache();
-  const [before, other] = await scanned(cache, sources(text), Modules.create([A, B]));
-  const [after, untouched] = await scanned(cache, sources(text), Modules.create([A, B, C]));
+  const [before, other] = await scanned(cache, sources(text), new Modules([A, B]));
+  const [after, untouched] = await scanned(cache, sources(text), new Modules([A, B, C]));
   expect(after).not.toBe(before);
   expect(after?.resolved["./c"]).toBe("/project/c.ts");
   expect(untouched).toBe(other);
@@ -73,8 +73,8 @@ test.each([
 test("keeps every scan when a file no import resolves to joins the run", async () => {
   const cache = new ScanCache();
   const d = FilePath.seal("/project/d.ts");
-  const [first, other] = await scanned(cache, sources(), Modules.create([A, B]));
-  const [same, untouched] = await scanned(cache, sources(), Modules.create([A, B, d]));
+  const [first, other] = await scanned(cache, sources(), new Modules([A, B]));
+  const [same, untouched] = await scanned(cache, sources(), new Modules([A, B, d]));
   expect(same).toBe(first);
   expect(untouched).toBe(other);
 });
@@ -82,8 +82,8 @@ test("keeps every scan when a file no import resolves to joins the run", async (
 test("loads the parser only when a file has to be walked", async () => {
   const cache = new ScanCache();
   const before = loads;
-  await scanned(cache, sources(), Modules.create([A, B]));
+  await scanned(cache, sources(), new Modules([A, B]));
   expect(loads).toBe(before + 1);
-  await scanned(cache, sources(), Modules.create([A, B]));
+  await scanned(cache, sources(), new Modules([A, B]));
   expect(loads).toBe(before + 1);
 });
