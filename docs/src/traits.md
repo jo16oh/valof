@@ -299,8 +299,6 @@ Crate.dyn<Greetable>(crate).greet(); // "Hi, box"
 Crate.dyn<Weighed>(crate).heavy(); // true
 ```
 
-`Empty` is the payload of a Val with no fields besides those its traits require.
-
 Write `&`, not `|`, inside `Impl`. `Impl<Greetable & Weighed>` accepts a value implementing both.
 `Impl<Greetable> | Impl<Weighed>` accepts a value implementing either.
 

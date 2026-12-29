@@ -110,8 +110,6 @@ const command = Command[Tag].match(input.tag, {
 });
 ```
 
-`Empty` is the payload of a variant with no fields.
-
 As with `match`, every tag in the argument's type needs a handler, or `_` handles the rest. Without
 `_`, adding a variant to the declaration causes a type error here too.
 
