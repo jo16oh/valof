@@ -16,17 +16,17 @@ export const UnnecessaryAlias = Val.companion<UnnecessaryAlias>()
   .build();
 
 function findings({ kind }: UnnecessaryAlias, scans: readonly Scan[]): Finding[] {
-  const exports = Exports.from(scans);
+  const exports = new Exports(scans);
   const declarations = new Map<string, string>();
   for (const { aliases, traitAliases, enumAliases } of scans) {
     for (const { alias, ref } of [...aliases, ...traitAliases, ...enumAliases]) {
-      declarations.set(Exports.identify(exports, ref), alias);
+      declarations.set(exports.identify(ref), alias);
     }
   }
   const links = new Map<string, string>();
   for (const { reAliases } of scans) {
     for (const link of reAliases) {
-      links.set(Exports.identify(exports, link.ref), Exports.identify(exports, link.targetRef));
+      links.set(exports.identify(link.ref), exports.identify(link.targetRef));
     }
   }
   const endsAt = (start: string): string | undefined => {
@@ -44,7 +44,7 @@ function findings({ kind }: UnnecessaryAlias, scans: readonly Scan[]): Finding[]
   };
   return scans.flatMap(({ file, reAliases }) =>
     reAliases.flatMap(({ alias, targetRef, at }) => {
-      const declaration = endsAt(Exports.identify(exports, targetRef));
+      const declaration = endsAt(exports.identify(targetRef));
       return declaration
         ? [
             Finding.seal({

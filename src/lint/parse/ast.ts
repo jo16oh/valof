@@ -59,7 +59,8 @@ export type Node = Enum<
       specifiers: Rec<Node>[];
     };
     ExportSpecifier: { local: Rec<Node>; exported: Rec<Node> };
-    ExportAllDeclaration: { source: Rec<Node> };
+    /** `exported` is the name in `export * as ns from`, and `null` for a plain `export *`. */
+    ExportAllDeclaration: { source: Rec<Node>; exported: Rec<Node> | null };
     ImportDeclaration: { source: Rec<Node>; specifiers: Rec<Node>[] };
     ImportSpecifier: { local: Rec<Node>; imported: Rec<Node> };
     ImportNamespaceSpecifier: { local: Rec<Node> };
@@ -346,7 +347,11 @@ function build(
         specifiers: raw.specifiers.map(at),
       });
     case "ExportAllDeclaration":
-      return Node.ExportAllDeclaration.create.nocopy({ ...shared, source: at(raw.source) });
+      return Node.ExportAllDeclaration.create.nocopy({
+        ...shared,
+        source: at(raw.source),
+        exported: maybe(raw.exported),
+      });
     case "ExportSpecifier":
       return Node.ExportSpecifier.create.nocopy({
         ...shared,

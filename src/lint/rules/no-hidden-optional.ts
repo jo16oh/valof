@@ -25,8 +25,8 @@ export const HiddenOptional = Val.companion<HiddenOptional>()
   .build();
 
 function findings({ kind }: HiddenOptional, scans: readonly Scan[]): Finding[] {
-  const exports = Exports.from(scans);
-  const identity = (ref: SymbolRef): string => Exports.identify(exports, ref);
+  const exports = new Exports(scans);
+  const identity = (ref: SymbolRef): string => exports.identify(ref);
   const used = new Set(scans.flatMap(({ memberSources }) => memberSources.map(identity)));
 
   return scans.flatMap(({ file, hiddenParameters }) =>

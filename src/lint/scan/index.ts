@@ -1,7 +1,6 @@
 import type { Enum, EnumCompanion } from "../../lib/enum.ts";
 import { Val } from "../../lib/index.ts";
 import type { Companion, Reserved } from "../../lib/val.ts";
-import { pipe } from "../../shared/pipe/index.ts";
 import {
   keyName,
   Lines,
@@ -55,6 +54,7 @@ export type { CompanionSite, Lift } from "./chains.ts";
 
 export { Directive, DirectiveMap } from "./directives.ts";
 
+export { Exports } from "./exports.ts";
 export type { Model, Models, Shape, TypeUse } from "./models.ts";
 
 /** The names every `.impl` rejects. The type reports one, so it is not a member to report. */
@@ -207,8 +207,13 @@ export type Scan = Val<
     namespaceReads: KeySets;
     /** `export { A as B }`: the name outside -> the name at the declaration. */
     exportedAs: Names;
-    /** Export name -> the local or source-module symbol it exposes. */
+    /**
+     * Export name -> the local or source-module symbol it exposes. Holds every name the file exports
+     * except the `default` of an `export default`. Each one hides the same name from a star.
+     */
     exportedRefs: Refs;
+    /** The module of each `export * from`, resolved. */
+    exportStars: string[];
     /** Top-level `type X = Val<…>`. */
     aliases: Alias[];
     /** Top-level `type X = Trait<…>` declarations. */
@@ -245,38 +250,6 @@ export const Scan = Val.companion<Scan>()
      * decide, and they see every file.
      */
     walk: scan,
-  }))
-  .build();
-
-/**
- * What each module of a run exports, keyed by the reference an export makes: a re-export points on
- * to the symbol it exposes.
- */
-export type Exports = Val.Record<"Exports", { [name: string]: SymbolRef }>;
-export const Exports = Val.Record.companion<Exports>()
-  .implAssoc(({ fromEntries }) => ({
-    from: (scans: readonly Scan[]): Exports =>
-      pipe(
-        scans.flatMap(({ file, exportedRefs }) => {
-          const module = FilePath.key(file);
-          return Refs.entries(exportedRefs).map(
-            ([name, target]) => [SymbolRef.fromExport(module, name).key, target] as const,
-          );
-        }),
-        fromEntries,
-      ),
-  }))
-  .impl(() => ({
-    /** The key of the symbol `ref` stands for, past every local export and re-export chain. */
-    identify: (exports, ref: SymbolRef): string => {
-      const seen = new Set<string>();
-      let current = ref;
-      while (!seen.has(current.key) && Object.hasOwn(exports, current.key)) {
-        seen.add(current.key);
-        current = exports[current.key]!;
-      }
-      return current.key;
-    },
   }))
   .build();
 
@@ -358,6 +331,7 @@ function scan(
   let bound = Bindings.create();
   const exportedAs = new Map<string, string>();
   const exportedRefs = new Map<string, SymbolRef>();
+  const exportStars: string[] = [];
   const members: Member[] = [];
   const traitImplementations: TraitImplementation[] = [];
   const dynReads: DynRead[] = [];
@@ -623,7 +597,20 @@ function scan(
   exportedAs.clear();
   exportedRefs.clear();
   for (const statement of program.type === "Program" ? program.body : []) {
+    if (statement.type === "ExportAllDeclaration") {
+      const from = stringOf(statement.source);
+      const namespace = statement.exported && keyName(statement.exported, false);
+      if (namespace) {
+        exportedRefs.set(namespace, SymbolRef.fromLocal(FilePath.key(file), namespace));
+      } else if (from !== undefined) {
+        exportStars.push(resolveModule(from));
+      }
+      continue;
+    }
     if (statement.type !== "ExportNamedDeclaration") continue;
+    for (const name of statement.declaration ? declaredNames(statement.declaration) : []) {
+      exportedRefs.set(name, SymbolRef.fromLocal(FilePath.key(file), name));
+    }
     const from = statement.source && stringOf(statement.source);
     const module = from === null || from === undefined ? undefined : resolveModule(from);
     for (const specifier of statement.specifiers) {
@@ -663,6 +650,7 @@ function scan(
     namespaceReads: sets(namespaceReads),
     exportedAs: Names.fromEntries(exportedAs),
     exportedRefs: Refs.fromEntries(exportedRefs),
+    exportStars,
     aliases,
     traitAliases,
     enumAliases,
@@ -1170,6 +1158,27 @@ function scopedNames(node: Node): string[] {
   );
 
   return [...own, ...paramsOf(node), ...declared].flatMap(boundNames);
+}
+
+/** The names a declaration declares: one, or each that a `const`, `let` or `var` binds. */
+function declaredNames(declaration: Node): string[] {
+  if (declaration.type === "VariableDeclaration") {
+    return declaration.declarations.flatMap((one) =>
+      one.type === "VariableDeclarator" ? boundNames(one.id) : [],
+    );
+  }
+
+  // The parser's tree gives the name as the first child that is an identifier, after a class's
+  // decorators.
+  let id: Node | undefined = declaration.children.find(
+    (one) => one.type === "Identifier" || one.type === "TSQualifiedName",
+  );
+  // `export namespace User.Inner {}` exports `User`.
+  while (id?.type === "TSQualifiedName") {
+    id = id.left;
+  }
+
+  return id ? boundNames(id) : [];
 }
 
 /** The names a binding pattern binds. A default value and a type annotation bind none. */

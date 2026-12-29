@@ -30,13 +30,13 @@ export const CompanionMismatch = Val.companion<CompanionMismatch>()
  * declared it. `const x = config.value` is not a variant, so it is not reported.
  */
 function findings({ kind }: CompanionMismatch, scans: readonly Scan[]): Finding[] {
-  const exports = Exports.from(scans);
+  const exports = new Exports(scans);
   /** Every enum whose variants the declaration settled, by the identity its companion shares. */
   const variants = new Map<string, ReadonlySet<string>>();
   for (const { enumAliases } of scans) {
     for (const { ref, variants: declared } of enumAliases) {
       if (declared) {
-        variants.set(Exports.identify(exports, ref), new Set(declared));
+        variants.set(exports.identify(ref), new Set(declared));
       }
     }
   }
@@ -57,7 +57,7 @@ function findings({ kind }: CompanionMismatch, scans: readonly Scan[]): Finding[
     for (const { name, companion, companionRef, key, at } of companionBindings) {
       if (name === key) continue;
       // Keyed by the enum's declaration, so anything else taken off anything else misses here.
-      if (variants.get(Exports.identify(exports, companionRef))?.has(key) !== true) continue;
+      if (variants.get(exports.identify(companionRef))?.has(key) !== true) continue;
       found.push(
         Finding.seal({
           kind,
