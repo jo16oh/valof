@@ -1,38 +1,19 @@
 import { realpathSync } from "node:fs";
-import { basename, dirname, extname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 
 import { FilePath } from "../shared/files.ts";
 import type { Resolver } from "./resolver.ts";
 
-/** What a TypeScript file is called where an import names its output. */
-const SOURCES: Readonly<Partial<Record<string, readonly string[]>>> = {
-  ".js": [".ts", ".tsx"],
-  ".mjs": [".mts"],
-  ".cjs": [".cts"],
-};
-
-/** What a specifier without an extension can end with, in the order TypeScript tries them. */
-const ENDINGS: readonly string[] = [
-  ".ts",
-  ".tsx",
-  ".mts",
-  ".cts",
-  "/index.ts",
-  "/index.tsx",
-  "/index.mts",
-  "/index.cts",
-];
-
 /**
- * The files of one run, which its imports resolve against. A relative import is looked up among
- * them first, without reading the disk, so an unsaved buffer resolves. The {@link Resolver} finds
- * what is left.
+ * The files of one run, which its imports resolve against. The {@link Resolver} looks on disk, so an
+ * import of a file that was never saved is followed only where it is relative and has the
+ * extension, as `./user.ts`.
  */
 export class Modules {
   readonly #known: ReadonlySet<string>;
   readonly #resolver: Resolver;
-  /** Each path the resolver found that the run does not spell, and how the run spells it. */
-  readonly #spelled = new Map<string, string | undefined>();
+  /** The {@link spellings} of each file name looked for, read once because they read the disk. */
+  readonly #spelled = new Map<string, ReadonlyMap<string, string>>();
 
   constructor(files: readonly FilePath[], resolver: Resolver) {
     this.#known = new Set(files.map((file) => FilePath.key(file)));
@@ -47,49 +28,42 @@ export class Modules {
     // A rule that looks for an export of Valof looks for this key, so `paths` or a workspace link to
     // Valof's source must not change it.
     if (source === "valof") return "package:valof";
-    if (!source.startsWith(".")) return this.#onDisk(file, source) ?? `package:${source}`;
 
-    const base = resolve(dirname(file), source);
-
+    // Two directories may each have an import of `./user` that leads to no file in the run, so the key
+    // of a relative import includes its directory.
     return (
-      candidates(base).find((path) => this.#known.has(path)) ?? this.#onDisk(file, source) ?? base
+      this.#inRun(file, source) ??
+      (source.startsWith(".") ? resolve(dirname(file), source) : `package:${source}`)
     );
   }
 
   /** The file in the run that the resolver finds for `source`. */
-  #onDisk(file: FilePath, source: string): string | undefined {
+  #inRun(file: FilePath, source: string): string | undefined {
     const path = this.#resolver.resolve(FilePath.key(file), source);
     if (path === undefined || this.#known.has(path)) return path;
 
-    if (!this.#spelled.has(path)) {
-      this.#spelled.set(path, spelling(this.#known, path));
-    }
+    const name = basename(path);
+    const spelled = this.#spelled.get(name) ?? spellings(this.#known, name);
+    this.#spelled.set(name, spelled);
 
-    return this.#spelled.get(path);
+    return spelled.get(path);
   }
-}
-
-/** The files a relative import can name, in the order TypeScript tries them. */
-function candidates(base: string): string[] {
-  const extension = extname(base);
-  const endings = extension
-    ? (SOURCES[extension] ?? []).map((source) => base.slice(0, -extension.length) + source)
-    : ENDINGS.map((ending) => `${base}${ending}`);
-
-  return [base, ...endings];
 }
 
 /**
- * The path among `known` that leads to the real path `real` through a symlink. A symlink that gives
- * the file another name is not followed, because reading the real path of every file is slow.
+ * The files among `known` called `name`: the real path of each -> its path in the run. A symlink that
+ * gives a file another name is not found, because reading the real path of every file is slow.
  */
-function spelling(known: ReadonlySet<string>, real: string): string | undefined {
-  const name = basename(real);
+function spellings(known: ReadonlySet<string>, name: string): ReadonlyMap<string, string> {
+  const spelled = new Map<string, string>();
   for (const path of known) {
-    if (basename(path) === name && realPath(path) === real) return path;
+    const real = basename(path) === name ? realPath(path) : undefined;
+    if (real !== undefined && !spelled.has(real)) {
+      spelled.set(real, path);
+    }
   }
 
-  return undefined;
+  return spelled;
 }
 
 /** The path with every symlink followed, or `undefined` for a buffer that disk does not hold. */
