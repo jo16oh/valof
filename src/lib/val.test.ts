@@ -2685,6 +2685,11 @@ describe("Val.Record", () => {
     type Two = Val.Record<"A" | "B", { [key: string]: number }>;
     // @ts-expect-error not any string
     type Unnamed = Val.Record<string, { [key: string]: number }>;
+    // `any` satisfies every constraint, so the verdict alone reports it.
+    // oxlint-disable-next-line no-explicit-any -- the case under test
+    expectTypeOf<VerdictOf<Val.Record<any, { [key: string]: number }>>>().toEqualTypeOf<
+      Invalid<"a Val's brand must be one string literal">
+    >();
     // oxlint-disable-next-line no-explicit-any -- the case under test
     type Anything = any;
     // @ts-expect-error `any` is not a plain value
