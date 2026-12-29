@@ -1,5 +1,5 @@
 import type { PhantomBrand, RecKey } from "../../keys.ts";
-import type { AnyVal, Collection, Primitive, RecordOf } from "../../val.ts";
+import type { AnyVal, Collection, Phantom, Primitive, RecordOf } from "../../val.ts";
 import type { IsRec } from "./kind.ts";
 
 /**
@@ -52,7 +52,7 @@ type DeepReadonlyValue<
         : [T] extends [object]
           ? [keyof T] extends [never]
             ? Arg extends true
-              ? EmptyField | AnyVal
+              ? EmptyField | Phantom<string, EmptyField>
               : Arg extends "field"
                 ? EmptyField
                 : Record<never, never>
@@ -86,7 +86,7 @@ type MixedSplit<T, Arg extends Position> =
  * An empty object as an argument. `{}` takes every value but `null` and `undefined`. This rejects
  * a primitive, an array, a function, a promise and every class instance, which has no implicit
  * index signature. At the root an existing value is a class instance too, so the root also takes
- * any Val.
+ * a Val whose payload has no fields.
  */
 export type EmptyField = { readonly [key: string]: never };
 
