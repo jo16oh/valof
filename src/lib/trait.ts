@@ -321,8 +321,9 @@ export type Shared<Tr extends LoneTrait<Tr>, G> = {
 export type Implement<Tr extends AnyTrait, G, V> = Unbound<Omit<MembersOf<Tr>, keyof G>, V> &
   Partial<Unbound<Pick<MembersOf<Tr>, Exclude<keyof G, FinalsOf<Tr>> & keyof MembersOf<Tr>>, V>> &
   Partial<Record<FinalsOf<Tr>, never>> &
-  // A member under a name that a companion has would replace the companion's own. A plugin is written
-  // before its kind is known, so a Val's step rejects the names of an enum and a record too.
+  // A member under a name that a companion has would replace the companion's own. A generic
+  // plugin is written before the kind of its companion is known, so every `implTrait` rejects the
+  // names of a Val's, an enum's and a record's companion.
   Partial<Record<Exclude<Wired | "match" | CollectionNames, keyof MembersOf<Tr>>, never>>;
 
 /**

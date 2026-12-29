@@ -179,11 +179,10 @@ export type Collection = RecordOf<string, unknown>;
  * `type Kids = Val.Record<"Kids", { [name: string]: Rec<Node> }>`.
  *
  * The third type argument declares traits, as a {@link Val}'s does. A trait with fields is a type
- * error. Hold the record in a field of a Val that declares it.
+ * error. Hold the record in a field of a Val that declares the trait.
  */
 // Not an `UncheckedVal`, whose payload depends on the traits. TypeScript would leave that payload
-// unresolved until the record is used, and a Val that the record holds and that references the record
-// would be circular.
+// unresolved, and a record would be circular where it holds a Val that references it with `Rec`.
 export type ValRecord<
   B extends OneLiteral<B, "a Val's brand must be one string literal">,
   R extends CheckedRecord<R>,
