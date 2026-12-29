@@ -5,6 +5,7 @@ import * as CompanionPlugin from "./namespace/plugin.ts";
 import type {
   AnyImpl,
   AnyTrait,
+  Closed,
   LoneTrait,
   MembersOf,
   NamesOf,
@@ -23,6 +24,7 @@ import type {
   Drafts,
   First,
   Grown,
+  HeldBy,
   HiddenBy,
   Invalid,
   ListedKeys,
@@ -150,6 +152,9 @@ export interface Additions {
   members: unknown;
   assoc: unknown;
   traits: unknown;
+  // The names of the members `implTrait` was given beside the trait's own. The companion's type does
+  // not show them, but each would replace a member of that name.
+  extra: unknown;
   // `"option"`, `"implSeal"`, `"implCreate"`, and `"members"` for every other step.
   steps: unknown;
   // A union of the options, each as `option` took it.
@@ -165,12 +170,13 @@ export interface Nothing<S extends AnyState> {
   members: None;
   assoc: None;
   traits: never;
+  extra: never;
   steps: never;
   options: never;
 }
 
 // The names a plugin's steps took.
-export type NamesIn<A extends Additions> = keyof A["members"] | keyof A["assoc"];
+export type NamesIn<A extends Additions> = HeldBy<A["members"] | A["assoc"]>;
 
 export type Put<A extends Additions, Change> = {
   [K in keyof Additions]: K extends keyof Change ? Change[K] : A[K];
@@ -348,7 +354,7 @@ export interface CompanionBuilder<S extends AnyState, A extends Additions = Noth
     trait: [keyof MembersOf<Tr> & NamesIn<A>] extends [never]
       ? Complete<Tr, G>
       : "another member already answers to one of these names",
-    ...impl: Passes<Tr, G, I, Supplied<S, A>>
+    ...impl: Passes<Tr, G, I, Supplied<S, A>, NamesIn<A>>
   ) => CompanionBuilder<
     S,
     Put<
@@ -356,6 +362,7 @@ export interface CompanionBuilder<S extends AnyState, A extends Additions = Noth
       {
         members: A["members"] & Unbound<MembersOf<Tr>, S["val"]>;
         traits: A["traits"] | NamesOf<Tr>;
+        extra: A["extra"] | Exclude<HeldBy<I>, keyof MembersOf<Tr> | Closed<Tr>>;
         steps: A["steps"] | "members";
       }
     >
@@ -418,6 +425,7 @@ export interface CompanionBuilder<S extends AnyState, A extends Additions = Noth
       members: A["members"] & B["members"];
       assoc: A["assoc"] & B["assoc"];
       traits: A["traits"] | B["traits"];
+      extra: A["extra"] | B["extra"];
       // The other plugin's `option` leaves this plugin's own `option` open.
       steps: A["steps"] | Exclude<B["steps"], "option">;
       options: A["options"] | B["options"];
@@ -456,7 +464,7 @@ export type Pluggable<
     ? ["implCreate" extends B["steps"] ? Exclude<Before, "option" | "implSeal"> : never] extends [
         never,
       ]
-      ? [Clashing<NamesIn<B>, Names>] extends [never]
+      ? [Clashing<NamesIn<B> | B["extra"], Names>] extends [never]
         ? [B["traits"]] extends [Declared]
           ? [UnpatchableKeys<B["options"]>, HiddenBy<B["options"]> & Kept] extends [Keys, never]
             ? Seal & Unreached<B, Reached>

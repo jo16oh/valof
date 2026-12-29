@@ -23,6 +23,16 @@ export type Grown<Taken, M> = M & {
   [K in keyof M]: K extends Taken ? Invalid<"this name is already taken"> : unknown;
 };
 
+// The names under which `M` may hold a member. Distributes, because `keyof` a union keeps only the
+// names that all of its types have.
+export type HeldBy<M> = M extends unknown ? keyof M : never;
+
+// Rejects a member under a name in `Taken`. `Grown` maps over the members instead, because the
+// constraint of `impl` has an index signature, which matches every name in `Taken`.
+type Untaken<I, Taken> = {
+  [K in HeldBy<I> & Taken]: Invalid<"this name is already taken">;
+};
+
 // The members `M` that a step registers, and none where the step returned `{}`. TypeScript infers
 // nothing from `{}` and falls back to the constraint `C`, whose index signature takes every name.
 export type Own<M, C> = string extends keyof M ? (C extends M ? Record<never, never> : M) : M;
@@ -63,13 +73,24 @@ export type Complete<Tr extends LoneTrait<Tr>, G> = [Exclude<FinalsOf<Tr>, keyof
  * was not inferred, so a call passing the function alone reports {@link Takes}'s message rather
  * than a missing argument.
  */
-export type Passes<Tr extends AnyTrait, G, I, S> =
-  // `NoInfer` for the type cost: see `Supplied`.
+// `Taken` holds the names of the members the companion has. The names in `Closed` are left out,
+// because `Implement` rejects them.
+export type Passes<Tr extends AnyTrait, G, I, S, Taken> =
   string extends NamesOf<Tr>
     ? [impl?: unknown]
     : [keyof Omit<MembersOf<Tr>, keyof G>] extends [never]
-      ? [impl?: (supplied: NoInfer<S>) => I & Arity<I, Closed<Tr>> & ThisType<undefined>]
-      : [impl: (supplied: NoInfer<S>) => I & Arity<I, Closed<Tr>> & ThisType<undefined>];
+      ? [impl?: Implementing<Tr, I, S, Taken>]
+      : [impl: Implementing<Tr, I, S, Taken>];
+
+type Implementing<Tr extends AnyTrait, I, S, Taken> = (
+  // `NoInfer` for the type cost: see `Supplied`.
+  supplied: NoInfer<S>,
+) => I &
+  // Before `Untaken`, because TypeScript reports the first part that fails. For an index signature,
+  // `Untaken` would report the names it matches as missing.
+  Arity<I, Closed<Tr>> &
+  Untaken<I, Exclude<Taken, Closed<Tr>>> &
+  ThisType<undefined>;
 
 /**
  * The members the steps registered, as the companion holds them and as a later step's function

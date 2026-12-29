@@ -99,7 +99,16 @@ export type {
   UnpatchablePhantom,
   Unregistered,
 } from "./types/shared/options.ts";
-export type { Complete, First, Grown, Own, Passes, Prior, Takes } from "./types/shared/steps.ts";
+export type {
+  Complete,
+  First,
+  Grown,
+  HeldBy,
+  Own,
+  Passes,
+  Prior,
+  Takes,
+} from "./types/shared/steps.ts";
 
 /** Primitives allowed as values. `undefined` is deliberately excluded. */
 export type Primitive = string | number | boolean | bigint | null;
@@ -643,7 +652,7 @@ export type ValBuilder<
      */
     implTrait: <Tr extends LoneTrait<Tr>, G, I extends Implement<Tr, G, V>>(
       trait: Takes<V, Tr, T & A, Complete<Tr, G>>,
-      ...impl: Passes<Tr, G, I, Supplied<V, N, F, O, T, A>>
+      ...impl: Passes<Tr, G, I, Supplied<V, N, F, O, T, A>, keyof T | keyof A>
     ) => ValBuilder<V, N, F, O, T & Unbound<MembersOf<Tr>, V>, D | "members", A>;
   };
 

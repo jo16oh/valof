@@ -14,7 +14,7 @@ test("`Complete` reports a trait's companion that leaves a `Final` member open",
 
 test("`Passes` checks the arguments of a member that replaces the trait's own", () => {
   type Greet = { greet: (self: User, suffix?: string) => string };
-  type Impl = NonNullable<Passes<Named, { greet: unknown }, Greet, unknown>[0]>;
+  type Impl = NonNullable<Passes<Named, { greet: unknown }, Greet, unknown, never>[0]>;
   // The function returns the members, intersected with the message under each name.
   expectTypeOf<
     ReturnType<Impl>["greet"]
