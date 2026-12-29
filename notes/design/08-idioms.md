@@ -75,7 +75,7 @@ type Synced = Val.Record<"Synced", typeof Schema.infer>;
 - **The error is on the whole record type.** With three arguments it was on the key or the value. The message still states the same fault, and an object value's error still names the field
 - **An `any` value is now an error on the declaration.** With three arguments only the companion reported it, because `any` satisfies every constraint. The record type
   `{ [key: string]: any }` does not satisfy `CheckedRecord`. A record type that is `any` itself is still reported by the companion alone
-- **A declaration with three arguments fails with "requires 2 type argument(s)".**
+- **A declaration in the old form, `Val.Record<B, K, V>`,** failed with "requires 2 type argument(s)" until 2026-12-29. Since the third argument declares traits, the error is that the record type needs an index signature
 - **Rejected: a third type parameter that only carries a message.** The error already points at the declaration
 - **valof-lint** reads the second argument of `Val.Record` as it reads a payload. `no-readonly-payload` now follows the value type of a `Record<K, V>`, in every payload,
   so `Record<string, readonly string[]>` is still reported. `no-data-type-outside-valof` accepts an object nested in the record type, as in any payload (§3, "A nested object
@@ -87,6 +87,8 @@ type Synced = Val.Record<"Synced", typeof Schema.infer>;
   Declaring the record as an exported alias avoids it. `Val<"B", Priv>` has the same limit. With three arguments, the emitted declaration wrote out the key and value types, so it did not reference the interface
 - **Cost.** core 14,532 → 14,828 instantiations, `index.d.ts` 150.07 → 149.63 kB. The core budget goes from 14,540 to 14,840. The core fixture declares a record, and each declaration now runs every check of `CheckedRecord`.
   Removing any one check saves 74 instantiations at most, and removing all of them saves 386
+
+**`Val.Record<B, R, Tr>` takes traits, 2026-12-29** (user, 2026-12-23). The third type argument declares traits whose shape has no fields. A record does not list its keys, so a trait's fields cannot be added to its payload. §15.1 has the rules, and the member names a trait cannot use.
 
 **Withdrawn 2026-12-24: `Val.Record.From<B, R>`, 2026-12-23** (user). A schema library can describe a record, so declaring the key and value types
 again would be a second source of truth. `From` takes the record type inferred from the schema. It takes the type, not the schema, so it works with any library and with a hand-written type.
