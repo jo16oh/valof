@@ -219,6 +219,17 @@ test("does not carry `default` through a star", async () => {
   expect(await found({ ...sources, index: 'export * from "./user";' })).toEqual([]);
 });
 
+test("follows `default` to an interface that `export default` declares", async () => {
+  const user = `import { Val } from "valof";
+export default interface User extends Val<"User", { id: string }> {}
+export const User = Val.companion<User>().build();
+`;
+  const app = APP.replace("{ User }", "{ default as User }");
+  expect(await found({ user, app, index: 'export { default } from "./user";' })).toContain(
+    `app:3 ${BypassedCompanion}`,
+  );
+});
+
 test("reports the same through a star as through the declaring module, in every rule", async () => {
   const model = `import { Enum, Trait, Val, type Payload } from "valof";
 export type Named = Payload<{ name: string }>;

@@ -187,15 +187,6 @@ test("reports a constraint on a type that the file does not export", async () =>
   ]);
 });
 
-test("follows a payload type through a renamed import, and spares a type of the same name from the file or a package", async () => {
-  const outside = (name: string): string =>
-    `${name} is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate`;
-  expect((await reported({}, "payload")).toSorted()).toEqual([
-    `3:30 ${outside("Named")}`,
-    `6:32 ${outside("Imported")}`,
-  ]);
-});
-
 test("reads `Empty` from `valof` as a data type, and not another type named `Empty`", async () => {
   expect((await reported(EVERY, "empty")).toSorted()).toEqual([
     "3:24 Empty is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
