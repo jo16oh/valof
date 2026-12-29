@@ -57,6 +57,8 @@ export type Bindings = Val<
   "Bindings",
   {
     imported: ImportMap;
+    /** `import X from`: local name -> exporting module. {@link Bindings.refOf} does not follow it. */
+    defaults: Names;
     /** `import * as ns`: local namespace name -> exporting module. */
     namespaces: Names;
     /**
@@ -71,6 +73,7 @@ export const Bindings = Val.companion<Bindings>()
   .option<Private<"seal">>()
   .implCreate(() => ({
     imported: ImportMap.fromEntries([]),
+    defaults: Names.fromEntries([]),
     namespaces: Names.fromEntries([]),
     builders: Names.fromEntries([]),
   }))
@@ -120,6 +123,13 @@ export const Bindings = Val.companion<Bindings>()
       return imported
         ? SymbolRef.fromExport(imported.module, imported.name)
         : SymbolRef.fromLocal(module, local);
+    },
+    /** The symbol a local name stands for, as {@link Bindings.refOf}, past a default import too. */
+    refPastDefault: (bound, file: FilePath, local: string): SymbolRef => {
+      const module = own(bound.defaults, local);
+      return module === undefined
+        ? Bindings.refOf(bound, file, local, undefined)
+        : SymbolRef.fromExport(module, "default");
     },
   }))
   .build();
