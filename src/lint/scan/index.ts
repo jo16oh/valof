@@ -2,6 +2,7 @@ import type { Enum, EnumCompanion } from "../../lib/enum.ts";
 import { Val } from "../../lib/index.ts";
 import type { Companion, Reserved } from "../../lib/val.ts";
 import {
+  defaultExport,
   keyName,
   Lines,
   typeParams,
@@ -209,7 +210,8 @@ export type Scan = Val<
     exportedAs: Names;
     /**
      * Export name -> the local or source-module symbol it exposes. Holds every name the file exports
-     * except the `default` of an `export default`. Each one hides the same name from a star.
+     * except a `default` that is neither a name nor an interface. Each one hides the same name from a
+     * star.
      */
     exportedRefs: Refs;
     /** The module of each `export * from`, resolved. */
@@ -577,6 +579,15 @@ function scan(
                 );
               });
             }
+          } else if (
+            specifier.type === "Other" &&
+            specifier.nodeType === "ImportDefaultSpecifier" &&
+            specifier.children[0]?.type === "Identifier"
+          ) {
+            const local = specifier.children[0].name;
+            bound = Bindings.patch(bound, (b) => {
+              b.defaults = Names.set(b.defaults, local, resolved);
+            });
           }
         }
         break;
@@ -607,6 +618,10 @@ function scan(
       }
       continue;
     }
+    const exportedDefault = defaultName(statement);
+    if (exportedDefault !== undefined) {
+      exportedRefs.set("default", Bindings.refPastDefault(bound, file, exportedDefault));
+    }
     if (statement.type !== "ExportNamedDeclaration") continue;
     for (const name of statement.declaration ? declaredNames(statement.declaration) : []) {
       exportedRefs.set(name, SymbolRef.fromLocal(FilePath.key(file), name));
@@ -623,7 +638,7 @@ function scan(
         outside,
         module
           ? SymbolRef.fromExport(module, inside)
-          : Bindings.refOf(bound, file, inside, undefined),
+          : Bindings.refPastDefault(bound, file, inside),
       );
     }
   }
@@ -1158,6 +1173,14 @@ function scopedNames(node: Node): string[] {
   );
 
   return [...own, ...paramsOf(node), ...declared].flatMap(boundNames);
+}
+
+/** The name `export default` or `export =` exports, written alone or by an interface declared there. */
+function defaultName(statement: Node): string | undefined {
+  const value = defaultExport(statement);
+  const id = value?.type === "TSInterfaceDeclaration" ? value.id : value;
+
+  return id?.type === "Identifier" ? id.name : undefined;
 }
 
 /** The names a declaration declares: one, or each that a `const`, `let` or `var` binds. */

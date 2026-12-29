@@ -1,7 +1,14 @@
 import { Enum, Val, type VariantOf } from "../../lib/index.ts";
-import { keyName, Lines, unparenthesized, type Node, type Position } from "../parse/ast.ts";
+import {
+  defaultExport,
+  keyName,
+  Lines,
+  unparenthesized,
+  type Node,
+  type Position,
+} from "../parse/ast.ts";
 import type { FilePath } from "../shared/files.ts";
-import { Bindings, ImportMap, SymbolRef } from "./bindings.ts";
+import { Bindings, SymbolRef } from "./bindings.ts";
 import { stepOf } from "./chains.ts";
 
 /** The types whose arguments Valof checks. */
@@ -77,8 +84,7 @@ export type TypeUse = Val<
   {
     at: Position;
     name: string;
-    /** The name in the project's file it was imported from, or `name` for any other type. */
-    original: string;
+    ref: SymbolRef;
   }
 >;
 export const TypeUse = Val.companion<TypeUse>().build();
@@ -88,11 +94,12 @@ export type Models = Val<
   "Models",
   {
     models: Model[];
-    /** The name of each exported `type X = Payload<…>`. */
-    payloadAliases: string[];
+    /** Each exported `type X = Payload<…>`. */
+    payloadAliases: SymbolRef[];
     /**
      * Type references outside every place a payload goes. A reference to a type, a class or a type
-     * parameter that the file declares is left out, unless its name is in `payloadAliases`.
+     * parameter that the file declares is left out, unless it has the name of one in
+     * `payloadAliases`.
      */
     outside: TypeUse[];
   }
@@ -107,7 +114,7 @@ export const Models = Val.companion<Models>().build();
  */
 export function models(file: FilePath, program: Node, bound: Bindings, lines: Lines): Models {
   const found: Model[] = [];
-  const payloadAliases: string[] = [];
+  const payloadAliases: SymbolRef[] = [];
   const outside: TypeUse[] = [];
   /** The names of the types, classes and type parameters the file declares, at any depth. */
   const own = new Set<string>();
@@ -120,7 +127,9 @@ export function models(file: FilePath, program: Node, bound: Bindings, lines: Li
     Models.seal({
       models: found,
       payloadAliases,
-      outside: outside.filter(({ name }) => !own.has(name) || payloadAliases.includes(name)),
+      outside: outside.filter(
+        ({ name }) => !own.has(name) || payloadAliases.some((alias) => alias.name === name),
+      ),
     });
   if (/\.d\.[cm]?ts$/.test(file)) return done();
   const exported = exportedNodes(program);
@@ -182,7 +191,7 @@ export function models(file: FilePath, program: Node, bound: Bindings, lines: Li
     const top = bare(rhs);
     const valof = top && nameOf(top, bound);
     if (valof === "Payload") {
-      payloadAliases.push(name);
+      payloadAliases.push(Bindings.refOf(bound, file, name, undefined));
       return;
     }
     if (valof && VALOF.has(valof)) return;
@@ -231,17 +240,13 @@ export function models(file: FilePath, program: Node, bound: Bindings, lines: Li
         const name = nameOf(node, bound);
         // Inside a Valof type is where a payload type goes.
         if (name && VALOF.has(name)) return;
-        // `Empty` from `valof` is not a payload type, even if the project exports one of that name.
-        if (isEmpty(node, file, bound)) return;
         const written = node.typeName;
         if (!allowed && written.type === "Identifier") {
-          const imported = ImportMap.get(bound.imported, written.name);
           outside.push(
             TypeUse.seal({
               at: Lines.at(lines, written.start),
               name: written.name,
-              original:
-                imported && !imported.module.startsWith("package:") ? imported.name : written.name,
+              ref: Bindings.refPastDefault(bound, file, written.name),
             }),
           );
         }
@@ -329,12 +334,8 @@ function exportedNodes(program: Node): ReadonlySet<Node> {
           names.add(one.local.name);
         }
       }
-    } else if (
-      statement.type === "Other" &&
-      (statement.nodeType === "ExportDefaultDeclaration" ||
-        statement.nodeType === "TSExportAssignment")
-    ) {
-      const value = unparenthesized(statement.children[0]);
+    } else {
+      const value = defaultExport(statement);
       if (value?.type === "Identifier") {
         names.add(value.name);
       } else if (value) {

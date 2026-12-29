@@ -1,6 +1,6 @@
 import { Val, type Private } from "../../lib/index.ts";
 import type { Position } from "../parse/ast.ts";
-import type { Scan, Shape } from "../scan/index.ts";
+import { Exports, type Scan, type Shape } from "../scan/index.ts";
 import type { FilePath } from "../shared/files.ts";
 import type { DataTypeSettings } from "../shared/options.ts";
 import { Finding, Kind, Rule } from "./rule.ts";
@@ -70,7 +70,10 @@ export const DataTypeOutsideValof = Val.companion<DataTypeOutsideValof>()
 
 function findings(rule: DataTypeOutsideValof, scans: readonly Scan[]): Finding[] {
   const { kind } = rule;
-  const payloads = new Set(scans.flatMap(({ models }) => models.payloadAliases));
+  const exports = new Exports(scans);
+  const payloads = new Set(
+    scans.flatMap(({ models }) => models.payloadAliases.map(({ key }) => key)),
+  );
   const at = (file: FilePath, { at }: { at: Position }, message: string): Finding =>
     Finding.seal({ kind, file, at, message });
   return scans.flatMap(({ file, models }) => [
@@ -81,7 +84,7 @@ function findings(rule: DataTypeOutsideValof, scans: readonly Scan[]): Finding[]
       })
       .map((one) => at(file, one, SAID[one.shape._tag].say(one.name))),
     ...models.outside
-      .filter(({ original }) => payloads.has(original))
+      .filter(({ ref }) => payloads.has(exports.identify(ref)))
       .map((one) =>
         at(
           file,

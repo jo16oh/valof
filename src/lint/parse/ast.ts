@@ -172,6 +172,15 @@ export function unparenthesized(node: Node | null | undefined): Node | undefined
   return current;
 }
 
+/** What `export default` or `export =` exports, or `undefined` for any other statement. */
+export function defaultExport(statement: Node): Node | undefined {
+  return statement.type === "Other" &&
+    (statement.nodeType === "ExportDefaultDeclaration" ||
+      statement.nodeType === "TSExportAssignment")
+    ? unparenthesized(statement.children[0])
+    : undefined;
+}
+
 /** The name a key node contributes, for `k: v`, `"k": v`, `k(){}` and shorthand alike. */
 export function keyName(node: Node, computed: boolean): string | undefined {
   // `[expr]: v` names nothing statically; `["k"]: v` is a literal and does.
