@@ -1,6 +1,7 @@
 import { Enum, Val, type VariantOf } from "../../lib/index.ts";
 import { keyName, Lines, unparenthesized, type Node, type Position } from "../parse/ast.ts";
-import { Bindings, ImportMap } from "./bindings.ts";
+import type { FilePath } from "../shared/files.ts";
+import { Bindings, ImportMap, SymbolRef } from "./bindings.ts";
 import { stepOf } from "./chains.ts";
 
 /** The types whose arguments Valof checks. */
@@ -24,6 +25,9 @@ const DATA: ReadonlySet<string> = new Set([
   "Required",
   "Readonly",
 ]);
+
+/** `Empty` as `valof` exports it, another name for `Record<never, never>`. */
+const EMPTY = SymbolRef.fromExport("package:valof", "Empty");
 
 /** Built-in types that take a type out of a value. */
 const EXTRACTION: ReadonlySet<string> = new Set([
@@ -101,7 +105,7 @@ export const Models = Val.companion<Models>().build();
  * where an exported signature references it. A `.d.ts` and the body of `declare global` / `declare module`
  * describe someone else's code, and are skipped.
  */
-export function models(file: string, program: Node, bound: Bindings, lines: Lines): Models {
+export function models(file: FilePath, program: Node, bound: Bindings, lines: Lines): Models {
   const found: Model[] = [];
   const payloadAliases: string[] = [];
   const outside: TypeUse[] = [];
@@ -145,7 +149,7 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
     if (isPluginState(inside, bound)) return undefined;
     const name = nameOf(inside, bound);
     if (name && VALOF.has(name)) return undefined;
-    if (name && DATA.has(name)) return inside;
+    if ((name && DATA.has(name)) || isEmpty(inside, file, bound)) return inside;
     for (const one of inside.children) {
       const hit = data(one);
       if (hit) return hit;
@@ -227,6 +231,8 @@ export function models(file: string, program: Node, bound: Bindings, lines: Line
         const name = nameOf(node, bound);
         // Inside a Valof type is where a payload type goes.
         if (name && VALOF.has(name)) return;
+        // `Empty` from `valof` is not a payload type, even if the project exports one of that name.
+        if (isEmpty(node, file, bound)) return;
         const written = node.typeName;
         if (!allowed && written.type === "Identifier") {
           const imported = ImportMap.get(bound.imported, written.name);
@@ -358,6 +364,21 @@ function nameOf(node: Node, bound: Bindings): string | undefined {
     VALOF.has(right.name)
     ? right.name
     : undefined;
+}
+
+/** Whether a type is `Empty` from `valof`, under any name or through a namespace import. */
+function isEmpty(node: Node, file: FilePath, bound: Bindings): boolean {
+  if (node.type !== "TSTypeReference") return false;
+  const { typeName } = node;
+  if (typeName.type === "Identifier")
+    return Bindings.refOf(bound, file, typeName.name, undefined).key === EMPTY.key;
+
+  return (
+    typeName.type === "TSQualifiedName" &&
+    typeName.left.type === "Identifier" &&
+    typeName.right.type === "Identifier" &&
+    Bindings.refOf(bound, file, typeName.right.name, typeName.left.name).key === EMPTY.key
+  );
 }
 
 /** Whether a callee is `CompanionPlugin.create`, or `valof.CompanionPlugin.create`. */

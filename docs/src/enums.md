@@ -90,14 +90,14 @@ seal. When you know which variant the payload is, call that variant's seal, as i
 
 When you have the tag alone, `Shape[Tag].match` calls the handler for that tag. For example, the
 first argument on a command line is a subcommand, and the subcommand decides how to read the
-remaining arguments:[^empty-payload]
+remaining arguments:
 
 ```ts
-import { Enum, Tag } from "valof";
+import { Enum, Tag, type Empty } from "valof";
 // ---cut---
 type Command = Enum<
   "Command",
-  { New: { name: string }; Rename: { from: string; to: string }; Check: Record<never, never> }
+  { New: { name: string }; Rename: { from: string; to: string }; Check: Empty }
 >;
 const Command = Enum.companion<Command>().build();
 // The subcommand, already normalized to its tag, and the arguments after it.
@@ -325,7 +325,3 @@ const area = ({ r }: VariantOf<Shape, "Circle">) => r * r * Math.PI;
 [^otherwise]:
     For an enum that has a variant named `_`, write `[Otherwise]` in place of `_` to handle the
     rest. `Otherwise` is a symbol exported from `valof`.
-
-[^empty-payload]:
-    `Record<never, never>` represents an empty object payload, because `{}` in TypeScript accepts
-    any non-nullish value.

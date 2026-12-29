@@ -74,3 +74,28 @@ The title of the book's chapter on `.impl` and `.implAssoc` (user, #101).
 - **"Functions you add to the companion".** It has "you" as a subject. The gerund avoids that
 
 **Rejected: a parent page, "Companion objects".** It would nest the sidebar three levels deep.
+
+## 12.5 The type with no fields: `Empty`, 2026-12-20
+
+**Adopted** (user). `Empty` is `Record<never, never>`, exported from the entry as a type. It is a payload, of a Val or a variant, or a
+trait's shape, with no fields.
+
+```ts
+type Strategy = Trait<"Strategy", Empty, { run: (self: Self, n: number) => number }>;
+type Fast = Val<"Fast", Empty, Strategy>;
+type Cmd = Enum<"Cmd", { New: { name: string }; Check: Empty }>;
+```
+
+`Record<never, never>` is long to write for a strategy object, a Val with no fields. `{}` is safe in a payload too, because `SeedOf` narrows it to an
+object, but a lint rule rejects each of them. Tried on oxlint 1.99.0, 2026-12-29:
+
+- `typescript/no-empty-object-type` reports `{}`, and neither `Record<never, never>` nor `Empty`
+- `typescript/no-generated-empty-object-type`, which needs type information, reports `Record<never, never>`, and neither `{}` nor `Empty`
+
+**Rejected names:**
+
+- **`NoFields`.** It reads correctly in `Val<"Crate", NoFields, Greetable>`, where the trait adds fields, but it is longer
+- **`Unit`.** It matches Rust's unit struct and unit variant, but collides with a unit in the user's domain, and does not fit a Val whose trait adds fields
+- **`Val.Empty`.** A file that declares only a Trait or an Enum would have to import `Val`
+- **`Val.Unit<"Fast", Strategy>`.** The shortest declaration of an empty Val, but it covers neither a Trait's shape nor a variant, and valof-lint would have to
+  recognize one more way to declare a Val

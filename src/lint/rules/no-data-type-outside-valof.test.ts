@@ -196,6 +196,16 @@ test("follows a payload type through a renamed import, and spares a type of the 
   ]);
 });
 
+test("reads `Empty` from `valof` as a data type, and not another type named `Empty`", async () => {
+  expect((await reported(EVERY, "empty")).toSorted()).toEqual([
+    "3:24 Empty is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
+    `4:13 ${data("Named")}`,
+    `5:13 ${data("Renamed")}`,
+    `6:13 ${data("Qualified")}`,
+    "8:32 this constraint declares a data shape; write a Trait or an Enum",
+  ]);
+});
+
 test("leaves a declaration file alone", async () => {
   expect(await reported({}, "declared.d")).toEqual([]);
 });

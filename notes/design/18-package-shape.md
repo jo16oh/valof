@@ -270,3 +270,7 @@ exports. Those lines were removed with the exports.
 declaration already states. `Members` constrains the members a user writes inside `Trait<…>`. `SeedFor` is a variant's `create` input. A variant's seal input is
 `SeedOf<VariantOf<E, N>>`, written the way a Val's is, and `api.md` lists that type in place of `SeedFor`.
 `VariantsOf` stays, for `keyof VariantsOf<E>`.
+
+**`Empty` is exported, 2026-12-29** (§12.5). Where an export's inferred type contains `Empty`, the `.d.ts` prints `import("valof").Empty`, which
+resolves on every TypeScript line. A Val whose alias is not exported is written out in the `.d.ts`, where its payload is still
+`Record<never, never>`, which `DeepReadonly` returns for an empty payload.
