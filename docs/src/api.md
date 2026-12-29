@@ -222,11 +222,33 @@ and every variant. A variant's `option` accepts `Unpatchable<K>`, and `Private<K
 
 ## Plugin Types
 
-| Type                         | Description                                                                                                                                         |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CompanionBuilder<S>`        | the builder a [plugin](plugins.md) receives, with the state `S`. It has no `.build()`                                                               |
-| `CompanionBuilderState`      | the state of the builder at the point where a plugin is applied. The type parameter `S` of a function passed to `CompanionPlugin.create` extends it |
-| `CompanionPlugin<C?, Kind?>` | the type of a plugin, for `satisfies` or the constraint of a type parameter. `C` and `Kind` are those of `CompanionPlugin.create`                   |
+| Type                               | Description                                                                                                                                                                                           |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CompanionBuilder<S>`              | the builder a [plugin](plugins.md) receives, with the state `S`. It has no `.build()`                                                                                                                 |
+| `CompanionBuilderState<C?, Kind?>` | the state of the builder at the point where a plugin is applied. A plugin that declares its own type parameter `S` constrains it with this type. `C` and `Kind` are those of `CompanionPlugin.create` |
+| `CompanionPlugin<C?, Kind?>`       | the type of a plugin, for `satisfies` or the constraint of a type parameter. `C` and `Kind` are those of `CompanionPlugin.create`                                                                     |
+
+A plugin declares its own `S` where an annotation references the state:
+
+```ts
+import { Val, type CompanionBuilder, type CompanionBuilderState } from "valof";
+// ---cut---
+const batched = <S extends CompanionBuilderState<{ name: string }>>(b: CompanionBuilder<S>) =>
+  b
+    .implSeal((value, sealed) => (value.name === "" ? undefined : sealed()))
+    .implAssoc(({ seal }) => ({
+      sealAll: (payloads: readonly S["payload"][]) => payloads.map((one) => seal(one)),
+    }));
+
+type User = Val<"User", { id: string; name: string }>;
+const User = Val.companion<User>().use(batched).build();
+
+User.sealAll([{ id: "1", name: "Ada" }]);
+```
+
+To constrain a key that the type arguments do not cover, intersect `CompanionBuilderState` with it,
+as in `CompanionBuilderState<{ name: string }> & { readonly create: (name: string) => unknown }`.
+The type arguments make every field read-only. In an intersection, write `readonly` yourself.
 
 `CompanionBuilderState` has these keys:
 

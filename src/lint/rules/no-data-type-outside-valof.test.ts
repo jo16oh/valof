@@ -117,6 +117,12 @@ test("spares a payload type under `val` or `readPayload` in a plugin's state, an
   ]);
 });
 
+test("spares the type arguments of CompanionBuilderState, and not a payload type beside them", async () => {
+  expect(await reported(EVERY, "plugin-state-arguments")).toEqual([
+    "19:9 Named is a payload type; use it in a Valof type, or in the function passed to implSeal or implCreate",
+  ]);
+});
+
 test("spares an object nested in the payload of a Val, a variant or a `Val.Record`", async () => {
   expect(await reported({}, "nested")).toEqual([]);
 });
