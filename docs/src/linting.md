@@ -49,6 +49,30 @@ exits 1 on any of them.
 `no-unused-member` reports what other tools miss. A member registered with `.impl(() => ({…}))` is
 not tree-shaken, and knip does not report it when it becomes unused.
 
+## Following imports
+
+`no-bypassed-companion`, `no-unnecessary-alias` and other rules follow an import to the file that
+declares the type, through each `export { User } from "./user.ts"`. They do not follow
+`export * from "./user.ts"`, with or without oxc-resolver. Without oxc-resolver, they follow only
+relative imports. Install it to follow the imports in the table below:
+
+```bash
+pnpm add -D oxc-resolver   # 11.25 or later
+```
+
+| import                          | resolved through                                          |
+| ------------------------------- | --------------------------------------------------------- |
+| `@/user`                        | `paths` in the tsconfig that includes the importing file  |
+| `#model/user`                   | `imports` in the nearest `package.json`                   |
+| `@acme/user`, in your workspace | `exports` or `types` in the `package.json` of the package |
+
+The rules follow an import only to a file in the project the linter reads. Include every workspace
+package in the project, as in `valof-lint 'packages/*/src/**/*.ts'` or in `settings.valof.project`.
+A package whose `exports` lead to built files is not followed. Add a condition to its `exports` that
+leads to its source, and set the condition in
+[`customConditions`](https://www.typescriptlang.org/tsconfig/#customConditions) in the tsconfig of
+the importing file.
+
 ## Enforcing Valof for data types
 
 `no-data-type-outside-valof` reports an exported data type declared outside Valof: an object type,
