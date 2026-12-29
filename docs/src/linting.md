@@ -5,7 +5,7 @@ valof-lint reports the mistakes the type checker cannot catch. It runs as a
 [standalone command](linting.md#cli).
 
 ```bash
-pnpm add -D oxc-parser   # valof does not install it for you
+pnpm add -D oxc-parser oxc-resolver   # valof does not install them for you
 ```
 
 ## Rules
@@ -53,12 +53,7 @@ not tree-shaken, and knip does not report it when it becomes unused.
 
 `no-bypassed-companion`, `no-unnecessary-alias` and other rules follow an import to the file that
 declares the type, through each `export { User } from "./user.ts"`. They do not follow
-`export * from "./user.ts"`, with or without oxc-resolver. Without oxc-resolver, they follow only
-relative imports. Install it to follow the imports in the table below:
-
-```bash
-pnpm add -D oxc-resolver   # 11.25 or later
-```
+`export * from "./user.ts"`. Besides relative imports, they follow these:
 
 | import                          | resolved through                                          |
 | ------------------------------- | --------------------------------------------------------- |
