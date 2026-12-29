@@ -1,6 +1,9 @@
+import { join } from "node:path";
+
 import { Result as R } from "@praha/byethrow";
 import { beforeAll, expect, test } from "vite-plus/test";
 
+import { inProject } from "../integration-tests/resolver/project.ts";
 import { Parser } from "../parse/parser.ts";
 import { FilePath } from "../shared/files.ts";
 import { ScanCache } from "./cache.ts";
@@ -13,9 +16,6 @@ let parser: Parser;
 beforeAll(async () => {
   parser = R.unwrap(await Parser.load());
 });
-const A = FilePath.seal("/project/a.ts");
-const B = FilePath.seal("/project/b.ts");
-const C = FilePath.seal("/project/c.ts");
 
 /** How many times any cache has asked for the parser, across the tests. */
 let loads = 0;
@@ -38,54 +38,77 @@ async function scanned(
   );
 }
 
+/** The files of a project, all on disk, where the resolver looks. */
+type Files = { a: FilePath; b: FilePath; c: FilePath; d: FilePath };
+
+function inFiles(act: (files: Files) => Promise<void>): Promise<void> {
+  const files = { "a.ts": "", "b.ts": "", "c.ts": "", "d.ts": "" };
+  return inProject({ files }, (dir) => {
+    const at = (name: string): FilePath => FilePath.seal(join(dir, name));
+    return act({ a: at("a.ts"), b: at("b.ts"), c: at("c.ts"), d: at("d.ts") });
+  });
+}
+
 // `a` imports `./c`, which resolves to `c.ts` only while the run includes `c.ts`.
-function sources(text = 'import { x } from "./c";\n'): [FilePath, string][] {
+function sources({ a, b }: Files, text = 'import { x } from "./c";\n'): [FilePath, string][] {
   return [
-    [A, text],
-    [B, "export {};\n"],
+    [a, text],
+    [b, "export {};\n"],
   ];
 }
 
 test("walks a file again when its text changes, and keeps the others", async () => {
-  const cache = new ScanCache();
-  const modules = new Modules([A, B], RESOLVER);
-  const [first, other] = await scanned(cache, sources(), modules);
-  const [same, untouched] = await scanned(cache, sources(), modules);
-  expect(same).toBe(first);
-  expect(untouched).toBe(other);
+  await inFiles(async (files) => {
+    const cache = new ScanCache();
+    const modules = new Modules([files.a, files.b], RESOLVER);
+    const [first, other] = await scanned(cache, sources(files), modules);
+    const [same, untouched] = await scanned(cache, sources(files), modules);
+    expect(same).toBe(first);
+    expect(untouched).toBe(other);
 
-  const [changed, still] = await scanned(cache, sources('import { y } from "./c";\n'), modules);
-  expect(changed).not.toBe(first);
-  expect(Object.keys(changed?.imported ?? {})).toEqual(["y"]);
-  expect(still).toBe(other);
+    const changedText = sources(files, 'import { y } from "./c";\n');
+    const [changed, still] = await scanned(cache, changedText, modules);
+    expect(changed).not.toBe(first);
+    expect(Object.keys(changed?.imported ?? {})).toEqual(["y"]);
+    expect(still).toBe(other);
+  });
 });
 
 test.each([
   ["an import", 'import { y } from "./b";\nimport { x } from "./c";\n'],
   ["a re-export", 'export { x } from "./c";\n'],
 ])("walks a file again when the files in the run change what %s resolves to", async (_, text) => {
-  const cache = new ScanCache();
-  const [before, other] = await scanned(cache, sources(text), new Modules([A, B], RESOLVER));
-  const [after, untouched] = await scanned(cache, sources(text), new Modules([A, B, C], RESOLVER));
-  expect(after).not.toBe(before);
-  expect(after?.resolved["./c"]).toBe("/project/c.ts");
-  expect(untouched).toBe(other);
+  await inFiles(async (files) => {
+    const { a, b, c } = files;
+    const cache = new ScanCache();
+    const run = sources(files, text);
+    const [before, other] = await scanned(cache, run, new Modules([a, b], RESOLVER));
+    const [after, untouched] = await scanned(cache, run, new Modules([a, b, c], RESOLVER));
+    expect(after).not.toBe(before);
+    expect(after?.resolved["./c"]).toBe(c);
+    expect(untouched).toBe(other);
+  });
 });
 
 test("keeps every scan when a file no import resolves to joins the run", async () => {
-  const cache = new ScanCache();
-  const d = FilePath.seal("/project/d.ts");
-  const [first, other] = await scanned(cache, sources(), new Modules([A, B], RESOLVER));
-  const [same, untouched] = await scanned(cache, sources(), new Modules([A, B, d], RESOLVER));
-  expect(same).toBe(first);
-  expect(untouched).toBe(other);
+  await inFiles(async (files) => {
+    const { a, b, d } = files;
+    const cache = new ScanCache();
+    const [first, other] = await scanned(cache, sources(files), new Modules([a, b], RESOLVER));
+    const joined = new Modules([a, b, d], RESOLVER);
+    const [same, untouched] = await scanned(cache, sources(files), joined);
+    expect(same).toBe(first);
+    expect(untouched).toBe(other);
+  });
 });
 
 test("loads the parser only when a file has to be walked", async () => {
-  const cache = new ScanCache();
-  const before = loads;
-  await scanned(cache, sources(), new Modules([A, B], RESOLVER));
-  expect(loads).toBe(before + 1);
-  await scanned(cache, sources(), new Modules([A, B], RESOLVER));
-  expect(loads).toBe(before + 1);
+  await inFiles(async (files) => {
+    const cache = new ScanCache();
+    const before = loads;
+    await scanned(cache, sources(files), new Modules([files.a, files.b], RESOLVER));
+    expect(loads).toBe(before + 1);
+    await scanned(cache, sources(files), new Modules([files.a, files.b], RESOLVER));
+    expect(loads).toBe(before + 1);
+  });
 });

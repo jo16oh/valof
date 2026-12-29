@@ -22,10 +22,10 @@ function both(path: string): string[] {
 /** The findings of a run over every TypeScript file of `dir`, `dir` left out of their paths. */
 async function found(
   dir: string,
-  { files = glob(dir), overlay = {} }: { files?: string[]; overlay?: Record<string, string> } = {},
+  { overlay = {} }: { overlay?: Record<string, string> } = {},
 ): Promise<string[]> {
   const findings = await lint(
-    files,
+    glob(dir),
     Options.create({
       overlay: Object.entries(overlay).map(([path, text]) => [join(dir, path), text]),
     }),
@@ -162,37 +162,53 @@ test.each([
   },
 );
 
-test("resolves imports from and between buffers that disk does not hold", async () => {
-  await inProject(PATHS_PROJECT, async (dir) => {
-    const overlay = {
-      "src/unsaved.ts": misuse("@/index"),
-      "src/unsaved-user.ts": USER.replaceAll("User", "Unsaved"),
-      "src/beside.ts": misuse("./unsaved-user").replaceAll("User", "Unsaved"),
-    };
-    expect(await found(dir, { overlay })).toEqual([
-      ...both("src/app.ts"),
-      ...both("src/beside.ts"),
-      ...both("src/unsaved.ts"),
-    ]);
-  });
-});
+test.each(["@/index", "./index"])(
+  "follows an import of %s from a buffer that disk does not hold",
+  async (from) => {
+    await inProject(PATHS_PROJECT, async (dir) => {
+      expect(await found(dir, { overlay: { "src/unsaved.ts": misuse(from) } })).toEqual([
+        ...both("src/app.ts"),
+        ...both("src/unsaved.ts"),
+      ]);
+    });
+  },
+);
 
-test.each([
-  { from: "./user.js", buffer: "src/user.ts" },
-  { from: "./user.mjs", buffer: "src/user.mts" },
-  { from: "./user", buffer: "src/user/index.ts" },
-])("resolves $from to the buffer $buffer", async ({ from, buffer }) => {
-  await inProject({ files: { "src/app.ts": misuse(from) } }, async (dir) => {
-    expect(await found(dir, { overlay: { [buffer]: USER } })).toEqual(both("src/app.ts"));
-  });
-});
-
-test("prefers a buffer to the file on disk that a relative import would otherwise name", async () => {
-  const files = { "src/user/index.ts": "export class User {}\n", "src/app.ts": misuse("./user") };
+test.each(["@/user", "./user"])("follows an import of %s to its edited buffer", async (from) => {
+  const files = {
+    "tsconfig.json": PATHS,
+    "src/user.ts": "export class User {}\n",
+    "src/app.ts": misuse(from),
+  };
   await inProject({ files }, async (dir) => {
     expect(await found(dir)).toEqual([]);
     expect(await found(dir, { overlay: { "src/user.ts": USER } })).toEqual(both("src/app.ts"));
   });
+});
+
+test("follows an import of a file that was never saved only where it spells the whole path", async () => {
+  const files = { "src/app.ts": misuse("./user"), "src/exact.ts": misuse("./user.ts") };
+  await inProject({ files }, async (dir) => {
+    expect(await found(dir, { overlay: { "src/user.ts": USER } })).toEqual(both("src/exact.ts"));
+    write(join(dir, "src/user.ts"), USER);
+    expect(await found(dir)).toEqual([...both("src/app.ts"), ...both("src/exact.ts")]);
+  });
+});
+
+test("tells apart files outside the run that two directories import by one name", async () => {
+  const companion = `import { Val } from "valof";
+import type { User as Generated } from "./generated";
+export const User = Val.companion<Generated>().build();
+`;
+  const use = `import { Val } from "valof";
+import type { User } from "./generated";
+export const one = Val.of<User>({ id: "1" });
+`;
+  const files = { "src/a/user.ts": companion, "src/a/use.ts": use, "src/b/use.ts": use };
+  const reported = await inProject({ files }, (dir) => found(dir));
+  expect(reported.filter((one) => one.endsWith(BypassedCompanion))).toEqual([
+    `src/a/use.ts:3 ${BypassedCompanion}`,
+  ]);
 });
 
 test("follows a relative import through a symlinked directory the run does not read", async () => {

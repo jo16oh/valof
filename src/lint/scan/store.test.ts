@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { Result as R } from "@praha/byethrow";
 import { beforeAll, expect, test } from "vite-plus/test";
 
+import { inProject } from "../integration-tests/resolver/project.ts";
 import { keeping } from "../integration-tests/support.ts";
 import { Parser } from "../parse/parser.ts";
 import { FilePath } from "../shared/files.ts";
@@ -150,13 +151,15 @@ test("opens a store under node_modules/.cache, and none where there is no node_m
 });
 
 test("lets a new cache take a stored scan while its imports resolve to the same files", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "valof-scan-store-"));
-  try {
+  await inProject({ files: { "a.ts": "", "b.ts": "", "c.ts": "" } }, async (dir) => {
+    const at = (name: string): FilePath => FilePath.seal(join(dir, name));
+    const [a, b, c] = [at("a.ts"), at("b.ts"), at("c.ts")];
+    const modules = new Modules([a, b], RESOLVER);
     const path = join(dir, "scans.json");
     // Kept under the text that imports `x`, so a scan taken from the store imports `y`.
-    const marked = scanOf(A, 'import { y } from "./c";\n');
+    const marked = scanOf(a, 'import { y } from "./c";\n', modules);
     const first = new ScanStore(path, "linter");
-    first.keep(A, 'import { x } from "./c";\n', marked);
+    first.keep(a, 'import { x } from "./c";\n', marked);
     first.save();
 
     let loads = 0;
@@ -164,9 +167,9 @@ test("lets a new cache take a stored scan while its imports resolve to the same 
       loads++;
       return R.succeed(parser);
     };
-    const sources: [FilePath, string][] = [[A, 'import { x } from "./c";\n']];
+    const sources: [FilePath, string][] = [[a, 'import { x } from "./c";\n']];
     const stored = R.unwrap(
-      await new ScanCache(new ScanStore(path, "linter")).scan(load, sources, MODULES),
+      await new ScanCache(new ScanStore(path, "linter")).scan(load, sources, modules),
     );
     expect(Object.keys(stored[0]?.imported ?? {})).toEqual(["y"]);
     expect(loads).toBe(0);
@@ -175,11 +178,9 @@ test("lets a new cache take a stored scan while its imports resolve to the same 
       await new ScanCache(new ScanStore(path, "linter")).scan(
         load,
         sources,
-        new Modules([A, B, C], RESOLVER),
+        new Modules([a, b, c], RESOLVER),
       ),
     );
     expect(Object.keys(walked[0]?.imported ?? {})).toEqual(["x"]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
