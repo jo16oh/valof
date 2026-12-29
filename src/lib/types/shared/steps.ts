@@ -1,6 +1,7 @@
 import type { Arity, Duals, Looses } from "../../dual/index.ts";
 import type {
   AnyTrait,
+  Closed,
   FinalsOf,
   LoneTrait,
   MembersOf,
@@ -67,8 +68,8 @@ export type Passes<Tr extends AnyTrait, G, I, S> =
   string extends NamesOf<Tr>
     ? [impl?: unknown]
     : [keyof Omit<MembersOf<Tr>, keyof G>] extends [never]
-      ? [impl?: (supplied: NoInfer<S>) => I & Arity<I> & ThisType<undefined>]
-      : [impl: (supplied: NoInfer<S>) => I & Arity<I> & ThisType<undefined>];
+      ? [impl?: (supplied: NoInfer<S>) => I & Arity<I, Closed<Tr>> & ThisType<undefined>]
+      : [impl: (supplied: NoInfer<S>) => I & Arity<I, Closed<Tr>> & ThisType<undefined>];
 
 /**
  * The members the steps registered, as the companion holds them and as a later step's function

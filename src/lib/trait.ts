@@ -313,18 +313,21 @@ export type Shared<Tr extends LoneTrait<Tr>, G> = {
 /**
  * What the function passed to `implTrait` returns: the members the trait left open, and any
  * override of the ones it implemented.
- *
- * A {@link Final} member is declared `never` rather than left out. Left out, it is only the
- * excess property check that rejects one, and that check reads a fresh object literal alone: a
- * payload taken from an existing value would carry the override straight through.
  */
+// A `Final` member is declared `never` rather than left out. Left out, it is only the excess
+// property check that rejects one, and that check reads a fresh object literal alone: a payload
+// taken from an existing value would carry the override straight through.
 export type Implement<Tr extends AnyTrait, G, V> = Unbound<Omit<MembersOf<Tr>, keyof G>, V> &
   Partial<Unbound<Pick<MembersOf<Tr>, Exclude<keyof G, FinalsOf<Tr>> & keyof MembersOf<Tr>>, V>> &
-  Partial<Record<FinalsOf<Tr>, never>> &
-  // A member under a name that a companion has would replace the companion's own. A generic
-  // plugin is written before the kind of its companion is known, so every `implTrait` rejects the
-  // names of a Val's, an enum's and a record's companion.
-  Partial<Record<Exclude<Wired | "match" | CollectionNames, keyof MembersOf<Tr>>, never>>;
+  Partial<Record<Closed<Tr>, never>>;
+
+/** The names `implTrait` rejects: the {@link Final} members, and the names a companion has. */
+// A member under a name that a companion has would replace the companion's own. A generic plugin is
+// written before the kind of its companion is known, so every `implTrait` rejects the names of a
+// Val's, an enum's and a record's companion.
+export type Closed<Tr extends AnyTrait> =
+  | FinalsOf<Tr>
+  | Exclude<Wired | "match" | CollectionNames, keyof MembersOf<Tr>>;
 
 /**
  * What `Trait.companion` returns, which `impl` adds to and `.build()` closes.
@@ -348,7 +351,7 @@ export interface TraitBuilder<
    * annotates its return type. A member taking more than one argument can be called with its first argument first, or last.
    */
   implAssoc: <M extends TraitAssoc<Tr>>(
-    fns: () => Grown<keyof A, M> & LooseArity<M> & ThisType<undefined>,
+    fns: () => Grown<keyof A, M> & LooseArity<M, Wired | keyof MembersOf<Tr>> & ThisType<undefined>,
   ) => TraitBuilder<Tr, G, A & Own<M, AssocMembers>>;
   /**
    * Implements over the trait the members the function returns. The declaration says which

@@ -15,6 +15,7 @@ import type {
   Allowed,
   AnyFn,
   AnyVal,
+  AssocMembers,
   CheckedCreate,
   CheckedReturn,
   Collection,
@@ -243,8 +244,10 @@ export type Supplied<S extends AnyState, A extends Additions> = Gates<
 >[S["kind"]] & { create: A["create"] } & Prior<S["val"], A["members"], A["assoc"]>;
 
 /** `CompanionMembers`, for a value whose type is not known yet. */
-// oxlint-disable-next-line no-explicit-any -- as in `CompanionMembers`
-type PluginMembers<V> = { [key: string]: ((value: V, ...rest: any[]) => unknown) | NonFn };
+type PluginMembers<V> = AssocMembers & {
+  // oxlint-disable-next-line no-explicit-any -- as in `CompanionMembers`
+  [key: string]: ((value: V, ...rest: any[]) => unknown) | NonFn;
+};
 
 /** The builder a plugin receives, with the state `S`. */
 // No conditional type here reads `S`. A plugin is written before `S` is known, and TypeScript
@@ -358,7 +361,7 @@ export interface CompanionBuilder<S extends AnyState, A extends Additions = Noth
     >
   >;
   /** Adds members that do not take the Val first. */
-  implAssoc: <M extends Record<string, unknown>>(
+  implAssoc: <M extends AssocMembers>(
     fns: (
       supplied: NoInfer<Supplied<S, A>>,
     ) => Grown<NamesIn<A>, M> & LooseArity<M> & ThisType<undefined>,
@@ -367,7 +370,7 @@ export interface CompanionBuilder<S extends AnyState, A extends Additions = Noth
     Put<
       A,
       {
-        assoc: A["assoc"] & Own<M, Record<string, unknown>>;
+        assoc: A["assoc"] & Own<M, AssocMembers>;
         steps: A["steps"] | "members";
       }
     >

@@ -582,7 +582,9 @@ export type ValBuilder<
     impl: <M extends CompanionMembers<V>>(
       fns: (
         supplied: NoInfer<Supplied<V, N, F, O, T, A>>,
-      ) => Grown<keyof T | keyof A | Promised<V>, M> & Arity<M> & ThisType<undefined>,
+      ) => Grown<keyof T | keyof A | Promised<V>, M> &
+        Arity<M, Wired | RecordNames<V>> &
+        ThisType<undefined>,
     ) => ValBuilder<V, N, F, O, Own<M, CompanionMembers<V>> & T, D | "members", A>;
     /**
      * Collects the members the function returns that do not take the Val first: `fromRow`,
@@ -598,7 +600,7 @@ export type ValBuilder<
       fns: (
         supplied: NoInfer<Supplied<V, N, F, O, T, A>>,
       ) => Grown<keyof T | keyof A | Promised<V> | RecordNames<V>, M> &
-        LooseArity<M> &
+        LooseArity<M, Wired | RecordNames<V>> &
         ThisType<undefined>,
     ) => ValBuilder<V, N, F, O, T, D | "members", A & Own<M, AssocMembers>>;
     /**

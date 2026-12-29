@@ -538,12 +538,13 @@ type EnumMissing<E extends AnyEnum, O extends Options, VM, M, A> =
  * What `.impl` accepts. A variant's name is reserved: a member taking one would shadow the
  * variant.
  */
-type UnionMembers<E extends AnyEnum> = CompanionMembers<E> &
-  Partial<Record<(keyof VariantsOf<E> & string) | "match", never>>;
+type UnionMembers<E extends AnyEnum> = CompanionMembers<E> & Partial<Record<UnionNames<E>, never>>;
 
 /** What `.implAssoc` on the union accepts. Its names are reserved as `.impl`'s are. */
-type UnionAssoc<E extends AnyEnum> = AssocMembers &
-  Partial<Record<(keyof VariantsOf<E> & string) | "match", never>>;
+type UnionAssoc<E extends AnyEnum> = AssocMembers & Partial<Record<UnionNames<E>, never>>;
+
+/** The names the enum's companion takes for its variants and its `match`. */
+type UnionNames<E extends AnyEnum> = (keyof VariantsOf<E> & string) | "match";
 
 /** Dispatches on the tag. See {@link EnumCompanion.match}. */
 export type Match<E extends AnyEnum> = {
@@ -914,7 +915,9 @@ export type EnumBuilder<
       fns: (
         // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
         supplied: NoInfer<EnumSupplied<E, VM, M, A>>,
-      ) => Unclaimed<E, G, keyof M | keyof A> & Arity<G> & ThisType<undefined>,
+      ) => Unclaimed<E, G, keyof M | keyof A> &
+        Arity<G, Wired | UnionNames<E>> &
+        ThisType<undefined>,
     ) => EnumBuilder<E, O, VM, M & Own<G, CompanionMembers<E>>, L, D | "members", A>;
     /**
      * Collects the members that do not take the union first: `parse`, `fromArgs`, a constant.
@@ -927,7 +930,9 @@ export type EnumBuilder<
       fns: (
         // `NoInfer` for the type cost: see `Supplied` in `val.ts`.
         supplied: NoInfer<EnumSupplied<E, VM, M, A>>,
-      ) => Unclaimed<E, G, keyof M | keyof A> & LooseArity<G> & ThisType<undefined>,
+      ) => Unclaimed<E, G, keyof M | keyof A> &
+        LooseArity<G, Wired | UnionNames<E>> &
+        ThisType<undefined>,
     ) => EnumBuilder<E, O, VM, M, L, D | "members", A & Own<G, AssocMembers>>;
     /**
      * Applies a plugin to the enum. See `Val`'s `use`. A plugin that registers a seal or `create` is
