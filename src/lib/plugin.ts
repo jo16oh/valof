@@ -45,17 +45,11 @@ import type {
   Without,
 } from "./val.ts";
 
-/**
- * The state of a companion's builder at the point where a plugin is applied, for an annotation such
- * as `S["sealed"]` in the plugin:
- * `<S extends CompanionBuilderState>(b: CompanionBuilder<S>) => …`.
- *
- * To constrain a key, intersect `CompanionBuilderState`. An interface extending it removes the
- * check on what the plugin seals.
- */
+// `CompanionBuilderState` without what a plugin requires.
+//
 // A key's write type is `never`. TypeScript checks a value assigned to `S["payload"]` against the
 // constraint's write type, so with a plain `unknown` key a plugin could seal any value.
-export interface CompanionBuilderState {
+export interface AnyState {
   /** The Val, the enum or the variant the plugin is applied to. */
   get val(): unknown;
   set val(value: never);
@@ -110,7 +104,7 @@ export interface CompanionBuilderState {
   readonly kind: "val" | "record" | "enum";
 }
 
-// The `CompanionBuilderState` a plugin's `S` is inferred as.
+// The `AnyState` a plugin's `S` is inferred as.
 export interface StateOf<
   V,
   P,
@@ -121,7 +115,7 @@ export interface StateOf<
   D,
   K,
   E,
-  Kind extends CompanionBuilderState["kind"],
+  Kind extends AnyState["kind"],
   ReadP = P,
   ReadE = E,
   M = never,
@@ -145,7 +139,7 @@ export interface StateOf<
 
 export type None = Record<never, never>;
 
-// What a plugin's steps registered. `sealed` and `create` are as in `CompanionBuilderState`.
+// What a plugin's steps registered. `sealed` and `create` are as in `AnyState`.
 export interface Additions {
   sealed: unknown;
   create: unknown;
@@ -161,7 +155,7 @@ export interface Additions {
 }
 
 // The `Additions` before the first step.
-export interface Nothing<S extends CompanionBuilderState> {
+export interface Nothing<S extends AnyState> {
   sealed: S["sealed"];
   create: S["create"];
   seal: undefined;
@@ -185,9 +179,7 @@ export interface Plugged<A> {
   readonly [Added]: A;
 }
 
-export type Plugin<S extends CompanionBuilderState, A> = (
-  builder: CompanionBuilder<S>,
-) => Plugged<A>;
+export type Plugin<S extends AnyState, A> = (builder: CompanionBuilder<S>) => Plugged<A>;
 
 export type Copying<F> = F & {
   /** The same, without copying the payload. */
@@ -218,9 +210,9 @@ export type NoArguments<X extends readonly unknown[]> = [X] extends [readonly []
   ? unknown
   : Invalid<"`.implCreate.noseal` takes a function with no arguments">;
 
-// What a step's function receives, by `CompanionBuilderState.kind`. `X` holds the plugin's
+// What a step's function receives, by `AnyState.kind`. `X` holds the plugin's
 // `Unpatchable` keys.
-export interface Gates<S extends CompanionBuilderState, R, X> {
+export interface Gates<S extends AnyState, R, X> {
   val: {
     // Not `S["val"]`, although a Val is assignable to its payload: a plugin that requires a field
     // could then seal `{ ...self, name: "" }`.
@@ -247,7 +239,7 @@ export interface Gates<S extends CompanionBuilderState, R, X> {
   };
 }
 
-export type Supplied<S extends CompanionBuilderState, A extends Additions> = Gates<
+export type Supplied<S extends AnyState, A extends Additions> = Gates<
   S,
   A["sealed"],
   UnpatchableKeys<A["options"]>
@@ -263,10 +255,7 @@ type PluginMembers<V> = { [key: string]: ((value: V, ...rest: any[]) => unknown)
 // checked by `use`, where the Val is known. The types of `patch` and of `create` after `implSeal`
 // are the exceptions. A plugin cannot call that `create` before the Val is known, because only a
 // variant has one.
-export interface CompanionBuilder<
-  S extends CompanionBuilderState,
-  A extends Additions = Nothing<S>,
-> {
+export interface CompanionBuilder<S extends AnyState, A extends Additions = Nothing<S>> {
   readonly [Added]: A;
   /** Replaces the seal. It comes first. */
   implSeal: [Exclude<A["steps"], "option">] extends [never]
@@ -485,8 +474,8 @@ export type Unreached<B extends Additions, Reached> = [
   ? unknown
   : Invalid<"a plugin that adds `Unpatchable` comes before the members">;
 
-// A registered `create` as `CompanionBuilderState` holds it.
-export type CreatedBy<N, V, R, Kind extends CompanionBuilderState["kind"]> = [N] extends [undefined]
+// A registered `create` as `AnyState` holds it.
+export type CreatedBy<N, V, R, Kind extends AnyState["kind"]> = [N] extends [undefined]
   ? undefined
   : N extends { readonly [NoSeal]: true }
     ? Creates<() => V>[Kind]
@@ -514,10 +503,20 @@ type DeepReadonlyRequirement<T> = T extends AnyVal | AnyImpl | Primitive
       ? { readonly [K in keyof T]: DeepReadonlyRequirement<T[K]> }
       : T;
 
-// The constraint on `S` in a plugin created for `C`. A Val or an enum is assignable to `C`, and its
-// payload to `C` without the brand. A record's entries fit those of `C`. Only the keys a plugin reads
-// are constrained.
-export type StateFor<C, Kind extends CompanionBuilderState["kind"]> = CompanionBuilderState & {
+/**
+ * The state of a companion's builder at the point where a plugin is applied, for an annotation such
+ * as `S["sealed"]` in the plugin. It takes the type arguments of {@link CompanionPlugin.create}:
+ * `<S extends CompanionBuilderState<{ name: string }>>(b: CompanionBuilder<S>) => …`.
+ *
+ * To constrain more of its keys, intersect `CompanionBuilderState`. An interface extending it removes the
+ * check on what the plugin seals.
+ */
+// A Val or an enum is assignable to `C`, and its payload to `C` without the brand. A record's
+// entries fit those of `C`. Only the keys a plugin reads are constrained.
+export type CompanionBuilderState<
+  C extends Requirable<C> = unknown,
+  Kind extends ValidKind<C> = InferKind<C>,
+> = AnyState & {
   readonly kind: Kind;
 } & (unknown extends C
     ? [Kind] extends ["enum"]
@@ -546,7 +545,7 @@ export type StateFor<C, Kind extends CompanionBuilderState["kind"]> = CompanionB
 // The default `Kind` inferred from `C`: all kinds when `C` is `unknown`, `"enum"` for an enum,
 // `"record"` for a `Val.Record` or an indexed type, and `"val"` otherwise.
 type InferKind<C> = unknown extends C
-  ? CompanionBuilderState["kind"]
+  ? AnyState["kind"]
   : [C] extends [never]
     ? "val"
     : IsWholeEnum<C> extends true
@@ -645,7 +644,7 @@ type Loose<T> = unknown extends T
 type CompanionPlugin<
   C extends Requirable<C> = unknown,
   Kind extends ValidKind<C> = InferKind<C>,
-> = <S extends StateFor<C, Kind>>(builder: CompanionBuilder<S>) => Plugged<unknown>;
+> = <S extends CompanionBuilderState<C, Kind>>(builder: CompanionBuilder<S>) => Plugged<unknown>;
 
 export { CompanionPlugin };
 
