@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-084c0c8a.js";
+            window.path_to_searchindex_js = "searchindex-5325f1dc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-ce6cfea4.js"></script>
@@ -188,7 +188,7 @@
 <p>valof-lint reports the mistakes the type checker cannot catch. It runs as a
 <a href="linting.html#plugin-for-eslint-and-oxlint">plugin for ESLint and Oxlint</a>, and as a
 <a href="linting.html#cli">standalone command</a>.</p>
-<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">pnpm</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> add</span><span style="--shiki-light:#986801;--shiki-dark:#D19A66"> -D</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> oxc-parser</span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">   # valof does not install it for you</span></span></code></pre>
+<pre class="shiki shiki-themes one-light one-dark-pro" style="--shiki-light:#383A42;--shiki-dark:#abb2bf;--shiki-light-bg:#FAFAFA;--shiki-dark-bg:#282c34" tabindex="0"><code><span class="line"><span style="--shiki-light:#4078F2;--shiki-dark:#61AFEF">pnpm</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> add</span><span style="--shiki-light:#986801;--shiki-dark:#D19A66"> -D</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> oxc-parser</span><span style="--shiki-light:#50A14F;--shiki-dark:#98C379"> oxc-resolver</span><span style="--shiki-light:#A0A1A7;--shiki-light-font-style:italic;--shiki-dark:#7F848E;--shiki-dark-font-style:italic">   # valof does not install them for you</span></span></code></pre>
 
 <h2 id="rules"><a class="header" href="#rules">Rules</a></h2>
 <div class="table-wrapper">
@@ -235,6 +235,13 @@ give any rule its own severity. The <a href="linting.html#cli">command</a> print
 exits 1 on any of them.</p>
 <p><code>no-unused-member</code> reports what other tools miss. A member registered with <code>.impl(() =&gt; ({…}))</code> is
 not tree-shaken, and knip does not report it when it becomes unused.</p>
+<h2 id="linting-a-workspace"><a class="header" href="#linting-a-workspace">Linting a workspace</a></h2>
+<p>Include every workspace package in the project, as in <code>valof-lint 'packages/*/src/**/*.ts'</code> or in
+<code>settings.valof.project</code>. The rules do not follow an import to a file outside the project.</p>
+<p>If the <code>exports</code> of a package lead to built files, add a condition to them that leads to its source,
+and set the condition in
+<a href="https://www.typescriptlang.org/tsconfig/#customConditions"><code>customConditions</code></a> in the tsconfig of
+the importing file.</p>
 <h2 id="enforcing-valof-for-data-types"><a class="header" href="#enforcing-valof-for-data-types">Enforcing Valof for data types</a></h2>
 <p><code>no-data-type-outside-valof</code> reports an exported data type declared outside Valof: an object type,
 an array, a tuple, a primitive, a utility type such as <code>Pick</code>, or an <code>interface</code>. An unexported data

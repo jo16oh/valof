@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-084c0c8a.js";
+            window.path_to_searchindex_js = "searchindex-5325f1dc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-ce6cfea4.js"></script>
@@ -270,12 +270,12 @@ one, and <code>patch</code> only for a Val that holds an object payload.</p>
 </table>
 </div>
 <h3 id="valrecord"><a class="header" href="#valrecord"><code>Val.Record</code></a></h3>
-<p>A <code>Val.Record</code>’s builder takes every step of <code>Val.companion</code> except <code>.implTrait</code>, because a record
-declares no trait. Its companion has no <code>seal</code> and no <code>patch</code>. The seal registered with <code>.implSeal</code>
-receives the object the entries fold into, and the function passed to <code>.implCreate</code> returns entries.
-<code>option</code> accepts only <code>Private&lt;K&gt;</code>, and <code>K</code> cannot be <code>"seal"</code>. The function passed to <code>impl</code> and
-<code>implAssoc</code> receives the members below, <code>create</code> where <code>implCreate</code> registered one, and the members
-that earlier steps registered. <code>Prices</code> stands for a <code>Val.Record</code>’s companion. It has these members:</p>
+<p>A <code>Val.Record</code>’s builder takes every step of <code>Val.companion</code>. Its companion has no <code>seal</code> and no
+<code>patch</code>. The seal registered with <code>.implSeal</code> receives the object the entries fold into, and the
+function passed to <code>.implCreate</code> returns entries. <code>option</code> accepts only <code>Private&lt;K&gt;</code>, and <code>K</code> cannot
+be <code>"seal"</code>. The function passed to <code>impl</code>, <code>implTrait</code> and <code>implAssoc</code> receives the members below,
+<code>create</code> where <code>implCreate</code> registered one, and the members that earlier steps registered. <code>Prices</code>
+stands for a <code>Val.Record</code>’s companion. It has these members:</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -296,7 +296,8 @@ that earlier steps registered. <code>Prices</code> stands for a <code>Val.Record
 <tr><td><code>Prices.keys(record)</code></td><td>the keys, typed as the record type declares them</td></tr>
 <tr><td><code>Prices.values(record)</code></td><td>the values, typed as the record type declares them</td></tr>
 <tr><td><code>Prices.entries(record)</code></td><td>the entries, as <code>[key, value]</code> tuples</td></tr>
-<tr><td><code>Prices.[member](first, ...rest)</code></td><td>runs a member registered with <code>.impl(f)</code> or <code>.implAssoc(f)</code></td></tr>
+<tr><td><code>Prices.dyn&lt;Tr&gt;(record)</code></td><td>boxes <code>record</code> with this companion’s implementation of <code>Tr</code>. The box’s <code>value</code> returns <code>record</code>. Only for a type that declares a trait</td></tr>
+<tr><td><code>Prices.[member](first, ...rest)</code></td><td>runs a member registered with <code>.impl(f)</code>, <code>.implTrait(Tr, f?)</code> or <code>.implAssoc(f)</code></td></tr>
 <tr><td><code>Prices.[member](...rest)(first)</code></td><td>the same, with the first argument last, for a member taking more than one argument</td></tr>
 </tbody>
 </table>
@@ -313,7 +314,8 @@ that earlier steps registered. <code>Prices</code> stands for a <code>Val.Record
 <tr><td><code>PayloadOf&lt;V&gt;</code></td><td>the payload, with the brand removed at every depth</td></tr>
 <tr><td><code>Payload&lt;T&gt;</code></td><td>marks a type as meant for a payload, and checks it against the allowed-type rules</td></tr>
 <tr><td><code>Rec&lt;V&gt;</code></td><td>a Val’s reference to itself, in its own payload</td></tr>
-<tr><td><code>Val.Record&lt;K, R&gt;</code></td><td>a Val of the record type <code>R</code>, such as <code>{ [name: string]: number }</code></td></tr>
+<tr><td><code>Empty</code></td><td>a payload, or a trait’s shape, with no fields</td></tr>
+<tr><td><code>Val.Record&lt;K, R, Tr?&gt;</code></td><td>a Val of the record type <code>R</code>, such as <code>{ [name: string]: number }</code>, optionally implementing traits <code>Tr</code> that have no fields</td></tr>
 </tbody>
 </table>
 </div>
