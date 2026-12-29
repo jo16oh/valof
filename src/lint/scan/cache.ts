@@ -1,8 +1,9 @@
 import { Result as R } from "@praha/byethrow";
 
 import { ParseCache } from "../parse/cache.ts";
-import type { MissingParserError, Parser } from "../parse/parser.ts";
+import type { Parser } from "../parse/parser.ts";
 import type { FilePath } from "../shared/files.ts";
+import type { PeersError } from "../shared/peers.ts";
 import { Names } from "./bindings.ts";
 import { Scan } from "./index.ts";
 import type { Modules } from "./modules.ts";
@@ -28,10 +29,10 @@ export class ScanCache {
    * a file has to be walked, so a run that finds every scan kept never loads the parser.
    */
   async scan(
-    load: () => R.ResultAsync<Parser, MissingParserError>,
+    load: () => R.ResultAsync<Parser, PeersError>,
     sources: readonly (readonly [FilePath, string])[],
     modules: Modules,
-  ): R.ResultAsync<Scan[], MissingParserError> {
+  ): R.ResultAsync<Scan[], PeersError> {
     const kept = sources.map(([file, source]) => {
       const found = this.#scans.get(file);
       const scan = found?.source === source ? found.scan : this.#store?.find(file, source);

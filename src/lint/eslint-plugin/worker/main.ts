@@ -19,8 +19,12 @@ function main(): void {
 
   LinterWorker.serve(
     async ({ project, overlay, model, saved }) => {
+      const resolver = await Resolver.load();
+      if (R.isFailure(resolver))
+        return R.fail(WorkerFailure.seal({ message: resolver.error.message }));
+
       const read = [...project, ...Overlay.keys(overlay).map((file) => FilePath.seal(file))];
-      const configs = (await Resolver.load())?.configs(read) ?? Configs.seal([]);
+      const configs = resolver.value.configs(read);
       const stamp = Configs.stat(configs);
 
       const ran = await run(

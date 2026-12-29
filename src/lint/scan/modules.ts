@@ -26,15 +26,15 @@ const ENDINGS: readonly string[] = [
 /**
  * The files of one run, which its imports resolve against. A relative import is looked up among
  * them first, without reading the disk, so an unsaved buffer resolves. The {@link Resolver} finds
- * what is left, where there is one.
+ * what is left.
  */
 export class Modules {
   readonly #known: ReadonlySet<string>;
-  readonly #resolver: Resolver | undefined;
+  readonly #resolver: Resolver;
   /** Each path the resolver found that the run does not spell, and how the run spells it. */
   readonly #spelled = new Map<string, string | undefined>();
 
-  constructor(files: readonly FilePath[], resolver?: Resolver) {
+  constructor(files: readonly FilePath[], resolver: Resolver) {
     this.#known = new Set(files.map((file) => FilePath.key(file)));
     this.#resolver = resolver;
   }
@@ -58,7 +58,7 @@ export class Modules {
 
   /** The file in the run that the resolver finds for `source`. */
   #onDisk(file: FilePath, source: string): string | undefined {
-    const path = this.#resolver?.resolve(FilePath.key(file), source);
+    const path = this.#resolver.resolve(FilePath.key(file), source);
     if (path === undefined || this.#known.has(path)) return path;
 
     if (!this.#spelled.has(path)) {

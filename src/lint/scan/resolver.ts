@@ -1,6 +1,10 @@
 import { dirname, join } from "node:path";
 
+import { Result as R } from "@praha/byethrow";
+
+import { Parser } from "../parse/parser.ts";
 import { Configs, FilePath } from "../shared/files.ts";
+import { PeersError } from "../shared/peers.ts";
 
 /** The files, by name, that decide how the files under their directory resolve an import. */
 const CONFIG_NAMES: readonly string[] = ["tsconfig.json", "jsconfig.json", "package.json"];
@@ -18,27 +22,28 @@ export class Resolver {
   }
 
   /**
-   * A resolver with nothing cached, or `undefined` where oxc-resolver is not installed. It is an
-   * optional peer dependency that a run does without. A version before 11.25 counts as not
-   * installed: it can be there for another package, and it does not read a tsconfig here.
+   * A resolver with nothing cached. A version before 11.25 is a failure, because it does not read a
+   * tsconfig here. Another package can have installed it.
    */
-  static async load(): Promise<Resolver | undefined> {
+  static async load(): R.ResultAsync<Resolver, PeersError> {
     try {
       const { ResolverFactory } = await import("oxc-resolver");
-      if (!("findTsconfigSync" in ResolverFactory.prototype)) return undefined;
+      if (!("findTsconfigSync" in ResolverFactory.prototype)) return await refuse("old");
 
-      return new Resolver(
-        new ResolverFactory({
-          // Each file's own tsconfig, as an editor finds it.
-          tsconfig: "auto",
-          // An import and a `require` may name different files. A project's own source is under
-          // either.
-          conditionNames: ["types", "import", "require", "node"],
-        }),
+      return R.succeed(
+        new Resolver(
+          new ResolverFactory({
+            // Each file's own tsconfig, as an editor finds it.
+            tsconfig: "auto",
+            // An import and a `require` may name different files. A project's own source is under
+            // either.
+            conditionNames: ["types", "import", "require", "node"],
+          }),
+        ),
       );
     } catch (error) {
       if ((error as { code?: string }).code !== "ERR_MODULE_NOT_FOUND") throw error;
-      return undefined;
+      return refuse("missing");
     }
   }
 
@@ -80,4 +85,15 @@ export class Resolver {
       return [];
     }
   }
+}
+
+/**
+ * The failure for an oxc-resolver that is missing or old. Names oxc-parser too where that is
+ * missing, so the user installs both at once. A run with the resolver does not load the parser here.
+ */
+async function refuse(resolver: "missing" | "old"): R.ResultAsync<never, PeersError> {
+  const parser = R.isFailure(await Parser.load()) ? (["oxc-parser"] as const) : [];
+  const old = resolver === "old";
+
+  return R.fail(new PeersError({ missing: old ? parser : [...parser, "oxc-resolver"], old }));
 }

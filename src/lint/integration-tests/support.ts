@@ -52,7 +52,7 @@ export type Reported = { rule: Kind; at: string };
 /** The package root, which is where the command runs. */
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-/** One run in process, as the command makes it. Throws when a peer is not installed. */
+/** One run in process, as the command makes it. Throws when a peer is missing or too old. */
 export async function lint(
   files: readonly string[],
   options: LintOptions = LintOptions.create(),
