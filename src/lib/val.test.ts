@@ -4665,6 +4665,14 @@ describe("building", () => {
         builder.implCreate.noseal(() => 5);
       });
 
+      test("passes no argument on, where a function with parameters gets past the types", () => {
+        const SectionId = Val.companion<SectionId>()
+          .implCreate.noseal(<A extends string[]>(...given: A) => given[0] ?? "0123abcd")
+          .build();
+        expect(["unsealed"].map(SectionId.create)).toEqual(["0123abcd"]);
+        expect(["unsealed"].map(SectionId.create.nocopy)).toEqual(["0123abcd"]);
+      });
+
       test("types the function's return by the payload, as `implCreate` does", () => {
         type Seat = Val<"Seat", { side: "left" | "right"; at: [string, number] }>;
         const builder = Val.companion<Seat>();
