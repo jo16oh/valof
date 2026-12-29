@@ -25,7 +25,7 @@ export const DataTypeSettings = Val.companion<DataTypeSettings>()
     ({
       constraints = false,
       extraction = false,
-    }: { constraints?: boolean; extraction?: boolean } = {}) => ({
+    }: { constraints?: boolean | undefined; extraction?: boolean | undefined } = {}) => ({
       constraints,
       extraction,
     }),
