@@ -14,10 +14,9 @@ import type { Checked, IsRecord, Validate } from "./validate.ts";
  * resolves, which is what lets a payload reference the Val it belongs to: comparing the payload
  * against its validated form reads its properties, and that is the circularity `Rec` cannot
  * break on its own.
- *
- * `T extends Validate<T>` is the natural spelling. On a type alias that is TS2313 "circular
- * constraint", hence the conditional.
  */
+// `T extends Validate<T>` is the natural spelling. On a type alias that is TS2313 "circular
+// constraint", hence the conditional.
 // `any` satisfies every constraint and every branch below, so it is read first.
 export type Verdicted<T, Tr extends AnyTrait> = 0 extends 1 & T
   ? Invalid<"a payload cannot be `any`; write its type">

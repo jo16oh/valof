@@ -258,10 +258,9 @@ type ValidateFields<T> = {
           : Validate<Exclude<T[K], undefined>, false> | Extract<T[K], undefined>;
 };
 
-/**
- * What `Val` and `Payload` constrain the payload with. A constraint that is
- * `Validate<T>` itself is circular (TS2313). One that reads its result in a conditional is not.
- */
+/** What `Val` and `Payload` constrain the payload with. */
+// A constraint that is `Validate<T>` itself is circular (TS2313). One that reads its result in a
+// conditional is not.
 export type Allowed<T, Owner extends "Val" | "Payload"> = [T] extends [infer X]
   ? [X] extends [AnyVal]
     ? // Passed whole to `Val`, a Val's brand collides with the outer one, so the outer Val resolves
