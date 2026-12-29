@@ -24,12 +24,31 @@ describe("Fits", () => {
     type Lookup = Trait<
       "Lookup",
       Record<never, never>,
-      { has: (self: Self) => boolean; find: (self: Self) => string }
+      {
+        has: (self: Self) => boolean;
+        set: (self: Self) => string;
+        delete: (self: Self) => string;
+        find: (self: Self) => string;
+      }
     >;
-    type Bag = Trait<"Bag", Record<never, never>, { values: (self: Self) => string }>;
+    type Bag = Trait<
+      "Bag",
+      Record<never, never>,
+      {
+        keys: (self: Self) => string;
+        values: (self: Self) => string;
+        entries: (self: Self) => string;
+        fromEntries: (self: Self) => string;
+      }
+    >;
     expectTypeOf<Fits<Collection, Lookup & Bag>>().toEqualTypeOf<
       | "a record's companion has its own `has`; rename the trait's member"
+      | "a record's companion has its own `set`; rename the trait's member"
+      | "a record's companion has its own `delete`; rename the trait's member"
+      | "a record's companion has its own `keys`; rename the trait's member"
       | "a record's companion has its own `values`; rename the trait's member"
+      | "a record's companion has its own `entries`; rename the trait's member"
+      | "a record's companion has its own `fromEntries`; rename the trait's member"
     >();
   });
 });

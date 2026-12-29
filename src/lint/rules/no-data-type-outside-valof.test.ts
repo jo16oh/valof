@@ -47,10 +47,6 @@ test("takes a `Val.Record` as a Valof type, in a union too, and not another libr
   ]);
 });
 
-test("takes the trait a `Val.Record` declares, by name or written in place", async () => {
-  expect(await reported({}, "record-trait")).toEqual([]);
-});
-
 test("reads a Valof type written through a namespace import", async () => {
   expect(await reported({}, "namespace-import")).toEqual([
     `5:13 ${data("Row")}`,

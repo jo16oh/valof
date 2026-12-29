@@ -2953,6 +2953,12 @@ describe("Val.Record", () => {
       const more = { size: (_b: unknown) => 0, set: (_b: unknown) => 0 };
       // @ts-expect-error `set` is the companion's own
       Val.Record.companion<Bag>().implTrait(Sized, () => more);
+      type Word = Val<"RecordExtraWord", { text: string }, Sized>;
+      // @ts-expect-error rejected on a Val too, whose companion's type would not show `set`
+      Val.companion<Word>().implTrait(Sized, () => more);
+    });
+
+    test("keeps its members from being registered again or hidden", () => {
       Val.Record.companion<Bag>()
         .implTrait(Sized, () => ({ size: (_b) => 0 }))
         // @ts-expect-error the trait has a member `label`
