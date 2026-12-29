@@ -497,11 +497,18 @@
   - **A `noseal` generator cannot take arguments.** Whether the generator receives unvalidated input decides it,
     and forbidding arguments closes that path in the types. With no input space, a single run of the development check is nearly exhaustive.
     A constraint of `() => SeedOf<V>` alone still accepts optional and rest parameters, so a separate
-    `Parameters<G> extends []` check fails them with `Invalid<…>`. Allowing arguments would be a backward-compatible addition, so it waits
+    check, `NoArguments<P>`, fails them with `Invalid<…>`. Allowing arguments would be a backward-compatible addition, so it waits
     until a real case appears
-  - **A wrong payload type raises the error at the return value.** The constraint on `G` covers only the argument shape, and
-    when the return type does not match, the argument's type becomes `() => SeedOf<V>`. With `G & (() => SeedOf<V>)`, when the return type
+  - **A wrong payload type raises the error at the return value.** Until 2026-12-29, the constraint on `G` covered only the argument shape, and
+    when the return type did not match, the argument's type became `() => SeedOf<V>`. With `G & (() => SeedOf<V>)`, when the return type
     matches, TypeScript cancels it against one side of the intersection and does not infer `G` (confirmed on 5.9 / 6.0 / 7.0)
+    - **Changed 2026-12-29: `noseal` types a returned literal or tuple by the payload, as `implCreate` does.** On a record,
+      `.implCreate.noseal(() => [["a", 1]])` was a type error, because `G` was inferred with no payload in its constraint, and the tuple became `(string | number)[][]`. A field
+      with a literal union or a tuple had the same problem, on a Val and on a variant. The function's type is now `(...args: P) => SourceOf<V>`, and only `P` is inferred.
+      A plugin's `noseal` still infers the return, because the plugin's builder state records it
+    - **`P` defaults to `[]`.** Without the default, a function generic in its return alone, `<T>() => T`, was a type error
+    - **Rejected: infer the whole function against `(...args: never[]) => SourceOf<V>`,** as `implCreate`'s first signature does. A function whose type is a type parameter
+      was a type error, because the check of its parameters stays deferred. `<T>() => T` was a type error too
   - **Write a generator that takes arguments and always succeeds with `implAssoc` (§6.13) and `Val.of`.** A function that takes only
     validated Vals (`Session.create(user)`) is such a case. This path gets no development check.
     `bypassed-companion` (§14.23) stays as it is and warns on this `Val.of` too. The form can be written but is not recommended, so a
