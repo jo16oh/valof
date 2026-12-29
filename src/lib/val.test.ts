@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 
 import type { LooseArity } from "./dual/index.ts";
-import type { Payload, PayloadOf, Private, Rec, SeedOf, Tag, Unpatchable } from "./index.ts";
+import type { Empty, Payload, PayloadOf, Private, Rec, SeedOf, Tag, Unpatchable } from "./index.ts";
 import { Enum, equals, Trait, Val, type Final, type Impl, type Self } from "./index.ts";
 import { Traits } from "./keys.ts";
 import type { VerdictOf as TraitVerdictOf } from "./trait.ts";
@@ -364,16 +364,27 @@ describe("Val", () => {
 
     // `{}` takes every value but `null` and `undefined`.
     test("an empty payload takes an object, an existing value included, and nothing else", () => {
-      type Marker = Val<"Marker", {}>;
+      type Marker = Val<"Marker", Empty>;
       const Marker = Val.companion<Marker>().build();
       expectTypeOf(Marker.seal({})).toExtend<SeedOf<Marker>>();
       expectTypeOf<string>().not.toExtend<SeedOf<Marker>>();
       expectTypeOf<number[]>().not.toExtend<SeedOf<Marker>>();
       expectTypeOf<Promise<void>>().not.toExtend<SeedOf<Marker>>();
       // A class instance has no implicit index signature, even one with no fields.
-      class Empty {}
+      class Blank {}
       expectTypeOf<Map<string, number>>().not.toExtend<SeedOf<Marker>>();
-      expectTypeOf<Empty>().not.toExtend<SeedOf<Marker>>();
+      expectTypeOf<Blank>().not.toExtend<SeedOf<Marker>>();
+    });
+
+    test("`Empty` adds no field as a Val's payload, a trait's shape, a variant's payload or an enum's shared fields", () => {
+      type Named = Trait<"Named", { name: string }>;
+      type Marked = Trait<"Marked", Empty, { mark: (self: Self) => string }>;
+      type Guest = Val<"Guest", Empty, Named & Marked>;
+      type Command = Enum<"Command", { Check: Empty; Run: Empty & Named }, Empty>;
+      expectTypeOf<SeedOf<Guest>>().toEqualTypeOf<{ readonly name: string }>();
+      expectTypeOf<SeedOf<Command>>().toEqualTypeOf<
+        { readonly _tag: "Check" } | { readonly name: string; readonly _tag: "Run" }
+      >();
     });
 
     test("so does an empty object nested in a payload", () => {
