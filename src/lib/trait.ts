@@ -24,6 +24,7 @@ import type { AnyMembers, Declarable, OneMembers } from "./types/trait/members.t
 import {
   type AssocMembers,
   type Checked,
+  type CollectionNames,
   type Grown,
   type Own,
   type Invalid,
@@ -321,7 +322,7 @@ export type Implement<Tr extends AnyTrait, G, V> = Unbound<Omit<MembersOf<Tr>, k
   Partial<Unbound<Pick<MembersOf<Tr>, Exclude<keyof G, FinalsOf<Tr>> & keyof MembersOf<Tr>>, V>> &
   Partial<Record<FinalsOf<Tr>, never>> &
   // A name the companion takes for its own would replace it.
-  Partial<Record<Exclude<Wired | "match", keyof MembersOf<Tr>>, never>>;
+  Partial<Record<Exclude<Wired | "match" | CollectionNames, keyof MembersOf<Tr>>, never>>;
 
 /**
  * What `Trait.companion` returns, which `impl` adds to and `.build()` closes.
