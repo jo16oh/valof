@@ -2,12 +2,12 @@
 
 ## Design Memo
 
-`notes/design/` holds every design decision and the alternatives rejected along the way. Each
-section has a file of its own. `notes/design/README.md` is the index. Read the files it lists before
-proposing anything about equality, copying, wrapper types, the linter, or new API. Before changing a
-file, read the sections the index's "Code to memo" table lists for its path. Before proposing an
-alternative, search for it with the command the index gives. §9 lists the open questions. New
-deliberation goes in §9. A new section gets a file of its own and a line in the index.
+The design memo holds every design decision and the alternatives rejected along the way. It lives
+outside the repository, indexed at `valof Design Memo`. Read the relevant sections before proposing
+new API or changes to equality, copying, wrapper types, or the linter. Before changing a file, read
+the sections listed for its path in the index's "Code to memo" table. Before proposing an
+alternative, check the `Rejected` and `Withdrawn` pages. §9 lists the open questions, and new
+deliberation goes there.
 
 ## Code Style
 
@@ -189,8 +189,8 @@ resolved type, assign it to an impossible target (`const x: 0 = value`) and read
 ### Docs
 
 Cut machinery the reader never touches, the reasoning behind a choice defended against an
-alternative nobody proposed, and prose restating the example above it. `notes/` is the exception: a
-rejected alternative stays there, since that record is what stops the idea coming back.
+alternative nobody proposed, and prose restating the example above it. The design memo is the
+exception. A rejected alternative stays there, because that record stops the idea coming back.
 
 The README carries what a reader needs before writing code. What they need only once they get it
 wrong goes in the JSDoc of the thing it describes, where the hover arrives together with the type
@@ -222,8 +222,8 @@ Use `## Why` and `## What changed` once the body is long enough to need navigati
 
 Include a label from `.github/release.yml`.
 
-Leave `notes/` out of the body. Where a memo correction drove the code change, say what the code
-does now.
+Leave design memo edits out of the body. Where a memo correction drove the code change, say what the
+code does now.
 
 No `Generated with Claude Code` footer, for the same reason as the commit trailer.
 

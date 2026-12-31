@@ -271,8 +271,8 @@ The reader loses nothing without each of these.
 - **The deliberation behind an instruction.** An instruction says what to do. Why it is better than
   what came before, and why the steps are ordered this way, belong in the commit and PR:
   `Without a record, a re-audit reads every staged change again. Instead, each audit leaves a record`
-  → `Each audit leaves a record`. `notes/` is the exception, since it records the alternatives
-  rejected.
+  → `Each audit leaves a record`. The design memo is the exception, because it records rejected
+  alternatives.
 
 ## 5. Let the sample carry the claim
 
